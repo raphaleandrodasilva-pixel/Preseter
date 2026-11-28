@@ -303,6 +303,8 @@ void CommandRouter::handleLine (const juce::String& line)
 
     if (cmd == "samplerPreload")
     {
+        auto& cache = sampler::InstrumentCache::get();
+        cache.resetPreloadStatus();
         int queued = 0;
         if (auto* array = message["paths"].getArray())
         {
@@ -311,7 +313,7 @@ void CommandRouter::handleLine (const juce::String& line)
                 const auto path = item["path"].toString();
                 if (path.isEmpty())
                     continue;
-                sampler::InstrumentCache::get().preloadAsync (
+                cache.preloadAsync (
                     juce::File (path),
                     intArg (item, "bank", 0),
                     intArg (item, "program", 0));
@@ -319,6 +321,21 @@ void CommandRouter::handleLine (const juce::String& line)
             }
         }
         ok (id, Obj().set ("queued", queued));
+        return;
+    }
+
+    if (cmd == "samplerPreloadStatus")
+    {
+        const auto status = sampler::InstrumentCache::get().preloadStatus();
+        juce::Array<juce::var> errors;
+        for (const auto& error : status.errors)
+            errors.add (error);
+        ok (id, Obj()
+                    .set ("total", status.total)
+                    .set ("done", status.done)
+                    .set ("running", status.running)
+                    .set ("current", status.current)
+                    .set ("errors", errors));
         return;
     }
 

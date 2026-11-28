@@ -137,6 +137,15 @@ export interface EngineSamplerCacheStats {
   evictions?: number;
 }
 
+/** Progresso da pré-carga de samplers pedida na abertura do concert. */
+export interface EngineSamplerPreloadStatus {
+  total: number;
+  done: number;
+  running: boolean;
+  current: string;
+  errors: string[];
+}
+
 /** Estado completo de um plugin, serializado por `getStateInformation`. */
 export interface EnginePluginStateChunk {
   layerId: string;
@@ -368,6 +377,17 @@ export interface EngineCommands {
   samplerPreload: {
     args: { paths: Array<{ path: string; bank?: number; program?: number }> };
     result: { queued: number };
+  };
+  /** Progresso da pré-carga: quantos programas já ficaram prontos. */
+  samplerPreloadStatus: {
+    args: Record<string, never>;
+    result: {
+      total: number;
+      done: number;
+      running: boolean;
+      current: string;
+      errors: string[];
+    };
   };
   /** Troca o arquivo de um layer de sampler já carregado. */
   samplerReload: {

@@ -1,7 +1,8 @@
 # Diagnóstico da troca de patch (T0)
 
 > Documento de trabalho da **T0** de `TROCA-DE-PATCH-SEM-FALHA.md`.
-> Nada aqui foi medido na máquina do Rafael ainda: os números são para preencher.
+> Os números da seção 9 já são medições reais (28/11/2026); as tabelas das seções 3–4
+> continuam para o teste de áudio com a placa.
 
 ## 1. O que a T0 mede
 
@@ -162,6 +163,61 @@ trava), o T5 sobe de prioridade.
 Fica fora deste documento: 40–64 patches com vários layers e plugins podem consumir vários
 GB. Se for feito depois, deve ser opcional, com limite de RAM, carregamento em segundo
 plano e aviso de consumo.
+
+## 9. Medições reais (28/11/2026)
+
+Máquina: Intel i3-6006U (2 núcleos, 4 threads), SSD. Engine Release, Windows.
+Reproduzir com `node scripts/bench-sampler-load.js` (e `--cold`, `--queue`) e
+`node scripts/bench-insert-load.js`.
+
+### 9.1 Carregar instrumento de sampler (`samplerPrepare`)
+
+| Instrumento | Situação | Tempo |
+|---|---|---|
+| Salamander (SFZ, 480 regiões) | cache WAV **vazio** (primeira vez), 48 amostras | 6,9 s (antes) → 2,9–3,3 s (depois, 4 threads) |
+| Salamander | cache WAV pronto | 1 ms (1,3 s no `stageLoad` completo) |
+| Sonatina (SF2, 1516 samples) | 1º programa | 819 ms |
+| Sonatina | programas seguintes | 2–3 ms (clone) |
+| MuseScore_General (SF2) | 1º programa | 1.084 ms |
+| MuseScore_General | programas seguintes | 3–5 ms (clone) |
+| qualquer | `stageLoad` com cache | 1–4 ms |
+
+O que pesa é **converter FLAC para o cache WAV** no primeiro carregamento: 641 arquivos /
+748 MB no Salamander. Em série dava ~92 s (medido: 144 ms por arquivo). Agora a conversão
+roda em paralelo dentro do `Instrument::load` (até 8 threads, uma amostra por thread), então
+o primeiro Full Set cai de ~90 s para ~25–30 s nesta máquina.
+
+### 9.2 Efeitos dos barramentos (`setInsert`)
+
+| Efeito | 1ª carga | Já carregado |
+|---|---|---|
+| calfNXT Reverb (Aux 1) | 98 ms | 13 ms |
+| calfNXT Delay (Aux 2) | 97 ms | 16 ms |
+| calfNXT Equalizer (Master do Patch) | 103 ms | 17 ms |
+| calfNXT Stereo | 97 ms | 13 ms |
+
+Instanciar efeito **não** é o gargalo da primeira troca: 6 inserts ≈ 0,6 s.
+
+### 9.3 Preparação do concert (25 programas do Full Set)
+
+| Fluxo | Tempo total | Latência máx. de comando |
+|---|---|---|
+| Antes: `samplerPrepare` em série na thread de comandos | 3,3 s morno / 66,8 s na 1ª vez | comandos **presos** atrás de cada piano |
+| Depois: `samplerPreload` na thread do motor + polling | 2,7–3,8 s morno / ~25–30 s na 1ª vez | 2–12 ms |
+
+Ou seja: durante a preparação a thread de comandos continua respondendo. Cancelar a
+preparação só para de esperar; o motor termina de carregar em segundo plano.
+
+### 9.4 Troca de patch (`patch-switch` no log)
+
+84 trocas medidas numa sessão: p50 = 307 ms, p90 = 1,75 s, máximo = 19 s (a primeira troca
+depois de abrir o concert de 64 patches). Nessa troca: `stageLoad` 4 ms, `commit` 2 ms,
+`rebuild` segurando a trava 3,5 s (um único `graph.rebuild()`) e 1 xrun.
+
+Para fechar o restante, a linha `patch-switch` agora traz `phases`
+(`stage`, `mix`, `layers`, `strips`, `buses`, `busFx`, `master`, `states`, `layout`). É por
+onde o tempo escondido da primeira troca vai aparecer.
+
 
 ## 9. Preparação do concert (implementado)
 

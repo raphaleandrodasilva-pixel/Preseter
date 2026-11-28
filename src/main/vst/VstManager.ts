@@ -8,6 +8,7 @@ import type {
   EngineParameter,
   EnginePluginInfo,
   EngineSamplerCacheStats,
+  EngineSamplerPreloadStatus,
   EngineSamplerPrepare,
 } from '../../shared/engine-protocol';
 import type {
@@ -585,6 +586,11 @@ export class VstManager extends EventEmitter {
       120_000
     );
     return typeof result.queued === 'number' ? result.queued : 0;
+  }
+
+  /** Progresso da pré-carga em segundo plano (abertura do concert). */
+  async samplerPreloadStatus(): Promise<EngineSamplerPreloadStatus> {
+    return this.engine.request('samplerPreloadStatus', {}, 30_000);
   }
 
   async reloadSampler(

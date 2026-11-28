@@ -99,6 +99,8 @@ private:
 
     bool loadSf2 (const juce::File& file, juce::String& error);
     bool loadSfz (const juce::File& file, juce::String& error);
+    /** Limpa o estado de carga (usado antes de cada passe do SFZ). */
+    void resetLoadState();
     int addSampleFile (const juce::File& file);
     int addSf2Sample (const juce::int16* pcm, juce::int64 frames,
                       const std::shared_ptr<juce::MemoryMappedFile>& map);
@@ -114,6 +116,12 @@ private:
     std::map<juce::String, int> sampleByPath;
     juce::StringArray programs;
     juce::StringArray missingSamples;
+    /**
+     * Primeiro passe do SFZ: em vez de decodificar cada amostra, só anota o
+     * caminho para converter tudo em paralelo depois (ver `load`).
+     */
+    bool collectSampleFiles = false;
+    juce::StringArray sampleFilesToPrewarm;
 };
 
 /** Pasta de cache dos samples convertidos. */
@@ -152,13 +160,26 @@ public:
         juce::int64 evictions = 0;
     };
 
+    /** Situação da pré-carga assíncrona (progresso da abertura do concert). */
+    struct PreloadStatus
+    {
+        int total = 0;
+        int done = 0;
+        bool running = false;
+        juce::String current;
+        juce::StringArray errors;
+    };
+
     static InstrumentCache& get();
 
     std::shared_ptr<Instrument> load (const juce::File& file, int bank, int program,
                                       juce::String& error);
     /** Carrega de forma síncrona e mede; usado para preparar o concert inteiro. */
     bool prepare (const juce::File& file, int bank, int program, PrepareResult& result);
+    /** Zera os contadores antes de enfileirar um lote (abertura do concert). */
+    void resetPreloadStatus();
     void preloadAsync (const juce::File& file, int bank, int program);
+    PreloadStatus preloadStatus() const;
     /** Garante espaço para o conjunto do concert não ser descartado no meio. */
     void reserve (int filesNeeded, int programsNeeded);
     Stats stats() const;
@@ -193,6 +214,10 @@ private:
     std::vector<PreloadJob> preloadQueue;
     std::set<juce::String> preloadQueued;
     bool preloadRunning = false;
+    int preloadTotal = 0;
+    int preloadDone = 0;
+    juce::String preloadCurrent;
+    juce::StringArray preloadErrors;
     int maxFiles = kDefaultMaxFiles;
     int maxEntries = kDefaultMaxEntries;
     juce::int64 hits = 0;

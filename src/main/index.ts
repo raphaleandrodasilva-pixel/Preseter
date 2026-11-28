@@ -36,7 +36,7 @@ import {
   type LibrarySummary,
 } from '../shared/library/format';
 import { SAMPLE_LIBRARY_FILES } from '../shared/collection-presets';
-import { collectConcertPrepareItems } from './concert/prepare';
+import { collectConcertPrepareItems, type SamplerPrepareItem } from './concert/prepare';
 import { findFactoryDrumPattern, toEngineDrumPattern } from '../shared/drum-patterns';
 import { PerformanceMode } from './performance/PerformanceMode';
 import {
@@ -2106,6 +2106,7 @@ class MainWindow {
     // Inserts (efeitos) por channel strip do patch novo: entram em modo staged,
     // antes do commit. Sem reconstruir o grafo a cada slot; o commit faz uma
     // única reconstrução e o patch já fica completo.
+    const stageStarted = Date.now();
     for (const [index, assignment] of assignments.entries()) {
       const layerId = assignment.layerId ?? `${preset.id}:layer:${index}`;
       if (assignment.externalMidi || !activeLayerIds.has(layerId)) continue;
@@ -2131,6 +2132,14 @@ class MainWindow {
     await this.vstManager.commitPatchSwap(silencePrevious);
     const commitMs = Date.now() - commitStartedAt;
 
+    // T0: onde o tempo foi gasto depois do commit (o commit em si fica em
+    // `commitMs`). Serve para achar o que ainda atrasa a primeira troca.
+    const phases: Record<string, number> = { stage: commitStartedAt - stageStarted };
+    const mark = (name: string, started: number): void => {
+      phases[name] = Date.now() - started;
+    };
+    let phaseStarted = Date.now();
+
     // Depois da troca de áudio, o restante é configuração independente. Rodar em
     // paralelo evita segurar a interface em 90% enquanto cada CC é aplicado.
     await Promise.all([
@@ -2138,6 +2147,8 @@ class MainWindow {
       this.applyCurrentAudioInput(preset),
       this.vstManager.setMasterMix(preset.masterMix ?? { volumeDb: 0, muted: false }),
     ]);
+    mark('mix', phaseStarted);
+    phaseStarted = Date.now();
 
     // Sends (Aux) e saída (Output) de cada channel strip (Fase 3.2).
     await Promise.all(
@@ -2170,6 +2181,8 @@ class MainWindow {
         }
       })
     );
+    mark('layers', phaseStarted);
+    phaseStarted = Date.now();
 
     // Channel strips do concert/set (Fase 3.3): ficam carregados fora da troca de
     // patch e recebem os overrides deste patch; o estado dos inserts volta abaixo.
@@ -2185,12 +2198,16 @@ class MainWindow {
         }
       }
     }
+    mark('strips', phaseStarted);
+    phaseStarted = Date.now();
 
     // Barramentos Aux/Output do concert: alinha o motor com o concert e restaura
     // o estado dos efeitos guardado neste patch (Fase 3.2). Em patches antigos,
     // o Output 1 era o Master do Patch: os inserts dele migram para o bus do
     // patch e o Output 1 fica em unidade para não processar o efeito duas vezes.
     await this.applyConcertBuses(preset.master === undefined ? ['output1'] : []);
+    mark('buses', phaseStarted);
+    phaseStarted = Date.now();
     for (const { id, bus } of this.concertBusList()) {
       for (const insert of bus.inserts ?? []) {
         const saved = preset.vstStates[`insert_${id}_${insert.slot}`];
@@ -2211,10 +2228,14 @@ class MainWindow {
         await this.applyInsertPreset(id, insert, auxPreset ?? insert.presetId);
       }
     }
+    mark('busFx', phaseStarted);
+    phaseStarted = Date.now();
 
     // O bus do patch é o Master do Patch: sobrepõe o barramento do concert com
     // a cadeia e o mix salvos neste patch (Master do Patch como bus).
     await this.applyPatchMaster(preset);
+    mark('master', phaseStarted);
+    phaseStarted = Date.now();
 
     // Restaurar também estados de plugins carregados fora da lista de assignments.
     const pluginStates = preset.vstStates;
@@ -2227,6 +2248,8 @@ class MainWindow {
       if (!loaded) continue;
       await this.vstManager.setPluginState(loaded.layerId ?? loaded.id, state);
     }
+    mark('states', phaseStarted);
+    phaseStarted = Date.now();
 
     // Atualizar layout do concert (Fase 4.1): o layout é compartilhado pelos patches.
     const concertLayout = this.concertManager.getState().layout;
@@ -2239,6 +2262,7 @@ class MainWindow {
       name: preset.name,
       programNumber: preset.programNumber,
     });
+    mark('layout', phaseStarted);
 
     // T0: uma linha por troca no audio-session.log.
     try {
@@ -2261,6 +2285,7 @@ class MainWindow {
         silencePrevious,
         stageLoad: layerLoadMs,
         commitMs,
+        phases,
         totalMs: Date.now() - swapStartedAt,
         worst,
         stats,
@@ -3430,6 +3455,37 @@ class MainWindow {
       console.warn('[Preseter] Não foi possível dimensionar o cache de samplers:', error);
     }
 
+    // Os samplers carregam na thread de pré-carga do motor, não na thread de
+    // comandos: a interface continua respondendo (e a troca de patch não fica
+    // presa atrás de um piano de 1,3 s). O primeiro carregamento do Salamander
+    // converte ~640 FLACs para o cache WAV; isso agora roda em paralelo dentro
+    // do motor (ver `Instrument::load`).
+    let cacheStatsBefore: Awaited<ReturnType<typeof this.vstManager.samplerCacheStats>> | null = null;
+    try {
+      cacheStatsBefore = await this.vstManager.samplerCacheStats();
+    } catch {
+      /* diagnóstico opcional */
+    }
+
+    if (plan.samplerPrograms > 0) {
+      try {
+        await this.vstManager.preloadSamplers(
+          plan.items
+            .filter((item): item is SamplerPrepareItem => item.kind === 'sampler')
+            .map((item) => ({ path: item.path, bank: item.bank, program: item.program }))
+        );
+        done = await this.waitForSamplerPreload(token, total, plan.samplerPrograms);
+      } catch (error) {
+        console.warn('[Preseter] Falha na pré-carga dos samplers:', error);
+      }
+    }
+
+    if (token !== this.concertPrepareToken || this.concertPrepareCancelled) {
+      this.sendToRenderer('concert-prepare-cancelled', { done, total });
+      this.audioLog('concert-prepare-cancelled', { done, total });
+      return;
+    }
+
     for (const item of plan.items) {
       if (token !== this.concertPrepareToken || this.concertPrepareCancelled) {
         this.sendToRenderer('concert-prepare-cancelled', { done, total });
@@ -3447,12 +3503,13 @@ class MainWindow {
 
       try {
         if (item.kind === 'sampler') {
+          // Já carregado pela pré-carga: serve para confirmar e colher o erro
+          // exato de um instrumento (cache hit, ~2 ms).
           const result = await this.vstManager.prepareSampler({
             path: item.path,
             bank: item.bank,
             program: item.program,
           });
-          if (result.cacheHit) cacheHits += 1;
           if (!result.ok) {
             errors.push({
               name: item.label,
@@ -3475,7 +3532,8 @@ class MainWindow {
         });
       }
 
-      done += 1;
+      // Os samplers já entraram no contador durante a pré-carga.
+      if (item.kind === 'native') done += 1;
       this.sendToRenderer('concert-prepare-progress', {
         done,
         total,
@@ -3485,11 +3543,17 @@ class MainWindow {
       });
     }
 
-    let cache: unknown = null;
+    let cache: Awaited<ReturnType<typeof this.vstManager.samplerCacheStats>> | null = null;
     try {
       cache = await this.vstManager.samplerCacheStats();
     } catch {
       /* diagnóstico opcional */
+    }
+
+    // Hits de cache reais: os programas que não precisaram ser lidos do zero.
+    if (cache && cacheStatsBefore) {
+      const misses = Math.max(0, (cache.misses ?? 0) - (cacheStatsBefore.misses ?? 0));
+      cacheHits = Math.max(0, plan.samplerPrograms - misses);
     }
 
     if (token !== this.concertPrepareToken) return;
@@ -3511,6 +3575,46 @@ class MainWindow {
       errors: errors.length,
       patches: plan.patchCount,
     });
+  }
+
+  /**
+   * Espera a pré-carga de samplers do motor, reportando o progresso. Como ela
+   * roda numa thread do próprio motor, cancelar aqui só para de esperar — o
+   * instrumento continua carregando em segundo plano e a troca de patch não
+   * fica presa atrás dele.
+   */
+  private async waitForSamplerPreload(
+    token: number,
+    total: number,
+    expected: number
+  ): Promise<number> {
+    let done = 0;
+    let lastProgressAt = Date.now();
+    const deadline = Date.now() + 15 * 60_000;
+
+    for (;;) {
+      const status = await this.vstManager.samplerPreloadStatus().catch(() => null);
+      if (status) {
+        const current = Math.min(expected, status.done);
+        if (current !== done) {
+          done = current;
+          lastProgressAt = Date.now();
+          this.sendToRenderer('concert-prepare-progress', {
+            done,
+            total,
+            name: status.current ?? '',
+            kind: 'sampler',
+            phase: 'loading',
+          });
+        }
+        if (!status.running) return done;
+      }
+
+      if (token !== this.concertPrepareToken || this.concertPrepareCancelled) return done;
+      if (Date.now() > deadline || Date.now() - lastProgressAt > 5 * 60_000) return done;
+
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
   }
 
   /** Pasta das gravações: preferência do usuário ou Música (fallback Documentos). */

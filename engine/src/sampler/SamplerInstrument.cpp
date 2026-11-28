@@ -1,9 +1,11 @@
 #include "SamplerInstrument.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <functional>
 #include <algorithm>
+#include <thread>
 
 namespace preseter
 {
@@ -158,7 +160,13 @@ bool ensureWavCache (const juce::File& source, const juce::File& destination, ju
         return false;
     }
 
-    const auto temp = destination.getSiblingFile (destination.getFileName() + ".tmp");
+    // Nome temporário único por conversão: dois threads podem cair na mesma
+    // amostra ao mesmo tempo (pré-carga do concert + troca de patch). Com um
+    // nome fixo, um apagava o arquivo do outro no meio da escrita.
+    static std::atomic<int> tempCounter { 0 };
+    const auto temp = destination.getSiblingFile (
+        destination.getFileName() + "."
+        + juce::String (tempCounter.fetch_add (1, std::memory_order_relaxed)) + ".tmp");
     temp.deleteFile();
 
     {
@@ -211,6 +219,59 @@ juce::String cacheKeyFor (const juce::File& source)
                          + juce::String (source.getSize()) + "|"
                          + juce::String (source.getLastModificationTime().toMilliseconds());
     return juce::String::toHexString (signature.hashCode64());
+}
+
+/**
+ * Converte para o cache WAV, em paralelo, os arquivos que ainda faltam.
+ *
+ * No primeiro carregamento do Salamander são ~640 FLACs (748 MB) e a conversão
+ * em série levava mais de um minuto. Cada thread decodifica um arquivo de cada
+ * vez, com buffer de 16k amostras, então a memória extra é pequena.
+ */
+void prewarmSampleCache (const juce::StringArray& paths)
+{
+    if (paths.isEmpty())
+        return;
+
+    // Só entra na conversão o que realmente falta: com o cache quente isso é
+    // uma checagem de existência por arquivo, sem criar thread nenhuma.
+    juce::StringArray missing;
+    for (const auto& path : paths)
+    {
+        const juce::File source (path);
+        const auto cached = getSampleCacheFolder().getChildFile (cacheKeyFor (source) + ".wav");
+        if (! (cached.existsAsFile() && cached.getSize() > 64))
+            missing.add (path);
+    }
+
+    const int count = missing.size();
+    if (count == 0)
+        return;
+
+    const int workers = juce::jlimit (1, 8, juce::SystemStats::getNumCpus());
+    std::atomic<int> next { 0 };
+
+    auto work = [&missing, &next, count]
+    {
+        for (;;)
+        {
+            const int index = next.fetch_add (1, std::memory_order_relaxed);
+            if (index >= count)
+                return;
+
+            const juce::File source (missing[index]);
+            const auto cached = getSampleCacheFolder().getChildFile (cacheKeyFor (source) + ".wav");
+            juce::String error;
+            ensureWavCache (source, cached, error);
+        }
+    };
+
+    std::vector<std::thread> pool;
+    pool.reserve ((size_t) juce::jmin (workers, count));
+    for (int i = 0; i < juce::jmin (workers, count); ++i)
+        pool.emplace_back (work);
+    for (auto& thread : pool)
+        thread.join();
 }
 } // namespace
 
@@ -373,6 +434,27 @@ InstrumentCache::Stats InstrumentCache::stats() const
     return result;
 }
 
+void InstrumentCache::resetPreloadStatus()
+{
+    const juce::ScopedLock scopedLock (preloadLock);
+    preloadTotal = 0;
+    preloadDone = 0;
+    preloadCurrent = {};
+    preloadErrors.clear();
+}
+
+InstrumentCache::PreloadStatus InstrumentCache::preloadStatus() const
+{
+    const juce::ScopedLock scopedLock (preloadLock);
+    PreloadStatus status;
+    status.total = preloadTotal;
+    status.done = preloadDone;
+    status.running = preloadRunning;
+    status.current = preloadCurrent;
+    status.errors = preloadErrors;
+    return status;
+}
+
 void InstrumentCache::preloadAsync (const juce::File& file, int bank, int program)
 {
     const auto key = file.getFullPathName()
@@ -387,6 +469,7 @@ void InstrumentCache::preloadAsync (const juce::File& file, int bank, int progra
             return;
         preloadQueued.insert (key);
         preloadQueue.push_back ({ file, bank, program });
+        ++preloadTotal;
         if (! preloadRunning)
         {
             preloadRunning = true;
@@ -407,13 +490,22 @@ void InstrumentCache::preloadAsync (const juce::File& file, int bank, int progra
                 if (preloadQueue.empty())
                 {
                     preloadRunning = false;
+                    preloadCurrent = {};
                     return;
                 }
                 job = preloadQueue.front();
                 preloadQueue.erase (preloadQueue.begin());
+                preloadCurrent = job.file.getFileName() + " — programa "
+                                + juce::String (job.bank) + ":" + juce::String (job.program);
             }
+
             juce::String error;
             load (job.file, job.bank, job.program, error);
+
+            const juce::ScopedLock scopedLock (preloadLock);
+            ++preloadDone;
+            if (error.isNotEmpty())
+                preloadErrors.addIfNotAlreadyThere (error);
         }
     });
 }
@@ -447,6 +539,14 @@ int Instrument::addSf2Sample (const juce::int16* pcm, juce::int64 frames,
 
 int Instrument::addSampleFile (const juce::File& file)
 {
+    // Passe de descoberta: só anota o caminho, sem abrir o arquivo.
+    if (collectSampleFiles)
+    {
+        if (file.existsAsFile() && ! sampleFilesToPrewarm.contains (file.getFullPathName()))
+            sampleFilesToPrewarm.add (file.getFullPathName());
+        return -1;
+    }
+
     const auto key = file.getFullPathName();
     if (const auto found = sampleByPath.find (key); found != sampleByPath.end())
         return found->second;
@@ -487,14 +587,8 @@ int Instrument::addSampleFile (const juce::File& file)
 }
 
 bool Instrument::load (const juce::File& file, juce::String& error)
-{    presets.clear();
-    regions.clear();
-    samples.clear();
-    sampleByPath.clear();
-    programs.clear();
-    missingSamples.clear();
-    selectedProgram = 0;
-    loaded = false;
+{
+    resetLoadState();
     source = file;
     name = file.getFileNameWithoutExtension();
 
@@ -505,6 +599,22 @@ bool Instrument::load (const juce::File& file, juce::String& error)
     }
 
     const auto extension = file.getFileExtension().toLowerCase();
+
+    // Primeiro passe do SFZ: descobre os arquivos de sample sem decodificar
+    // nada e converte os que faltam no cache WAV em paralelo. O passe normal
+    // seguinte encontra tudo pronto e só mapeia (custa milissegundos).
+    if (extension != ".sf2")
+    {
+        collectSampleFiles = true;
+        juce::String ignored;
+        loadSfz (file, ignored);
+        collectSampleFiles = false;
+
+        prewarmSampleCache (sampleFilesToPrewarm);
+        sampleFilesToPrewarm.clear();
+        resetLoadState();
+    }
+
     const bool ok = extension == ".sf2" ? loadSf2 (file, error) : loadSfz (file, error);
     if (! ok)
         return false;
@@ -512,6 +622,18 @@ bool Instrument::load (const juce::File& file, juce::String& error)
     normalizePresets();
     loaded = true;
     return true;
+}
+
+void Instrument::resetLoadState()
+{
+    presets.clear();
+    regions.clear();
+    samples.clear();
+    sampleByPath.clear();
+    programs.clear();
+    missingSamples.clear();
+    selectedProgram = 0;
+    loaded = false;
 }
 
 /**
