@@ -109,4 +109,21 @@ describe('insert resolver', () => {
     });
     expect(result).toEqual({ ref: 'C:/morto/sumiu.vst3', bundled: undefined, ok: false });
   });
+
+  it('não troca um plugin de terceiro por um homônimo empacotado', () => {
+    const result = resolveInsertPlugin(
+      insert({
+        path: 'C:/morto/calfNXTPhaser.vst3',
+        name: 'Outro efeito',
+        pluginId: 'VST3-Outro-1',
+        bundled: undefined,
+      }),
+      {
+        bundledFolders: folders,
+        exists: existing([pluginPath('calfnxt', 'calfNXTPhaser.vst3')]),
+      }
+    );
+    expect(result.ok).toBe(false);
+    expect(result.ref).toBe('C:/morto/calfNXTPhaser.vst3');
+  });
 });

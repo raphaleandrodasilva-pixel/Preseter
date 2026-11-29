@@ -61,6 +61,11 @@ export function bundledPathFor(
 const isUri = (ref: string): boolean =>
   /^[a-z][a-z0-9+.-]*:\/\//i.test(ref) || ref.startsWith('preseter.');
 
+/** Caminho que veio de uma pasta de efeitos empacotados (versões antigas). */
+const looksBundled = (value: string): boolean =>
+  /(?:^|\/)(?:plugins\/(?:calfnxt|guitarix)|(?:calfnxt|guitarix)\/plugins(?:-(?:win|linux))?)\//i
+    .test(normalize(value));
+
 export function resolveInsertPlugin(
   insert: Pick<Insert, 'path' | 'bundled' | 'pluginId' | 'name'>,
   options: InsertResolverOptions
@@ -80,9 +85,11 @@ export function resolveInsertPlugin(
     return { ref: insert.path, bundled, ok: true };
   }
 
-  // 3. Caminho morto: procura o mesmo arquivo (basename) nas pastas atuais.
+  // 3. Caminho morto de um efeito empacotado: procura o mesmo arquivo
+  // (basename) nas pastas atuais. Plugin de terceiro que sumiu NÃO é trocado
+  // por um homônimo do app — fica como não encontrado.
   const fileName = normalize(insert.path ?? '').split('/').filter(Boolean).pop() ?? '';
-  if (fileName) {
+  if (fileName && (insert.bundled || looksBundled(insert.path ?? ''))) {
     for (const [key, folder] of Object.entries(folders)) {
       const target = path.join(folder, fileName);
       if (exists(target)) return { ref: target, bundled: `${key}/${fileName}`, ok: true };
