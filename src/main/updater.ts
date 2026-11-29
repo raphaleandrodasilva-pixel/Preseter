@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
@@ -8,9 +9,17 @@ import { autoUpdater } from 'electron-updater';
  * - O menu Ajuda → Verificar atualizações… mostra o resultado.
  * - Quando o download termina, oferece reiniciar; também instala ao fechar.
  *
- * No `win-unpacked` (não instalado) a verificação manual avisa que só funciona
- * na versão instalada.
+ * Builds não instalados (`win-unpacked`, `linux-unpacked`, portátil) não se
+ * atualizam: o electron-updater baixaria o instalador e não teria onde aplicar,
+ * o que só gera o aviso de "atualização pronta" em uma cópia que nunca muda.
  */
+
+/** `true` quando o app roda de uma pasta de build, não de uma instalação. */
+export function isUnpackedBuild (): boolean {
+  if (process.env.PORTABLE_EXECUTABLE_DIR) return true;
+  const directory = path.dirname(app.getPath('exe'));
+  return /(?:^|[\\/])(?:win|linux|mac)(?:-arm64)?-unpacked$/i.test(directory);
+}
 
 /** `true` quando a checagem foi pedida pelo usuário (mostra os diálogos). */
 let manualCheck = false;
@@ -28,7 +37,7 @@ const show = async (
 export function setupUpdater (isPerformanceMode: () => boolean = () => false): void {
   // Sem app empacotado (dev/testes) o electron-updater não tem instância do
   // Electron; a checagem manual já avisa que só funciona no app instalado.
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || isUnpackedBuild()) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
@@ -85,13 +94,13 @@ export function setupUpdater (isPerformanceMode: () => boolean = () => false): v
 
 /** Verifica atualizações. `manual` mostra o resultado na tela. */
 export async function checkForUpdates (manual = false): Promise<void> {
-  if (!app.isPackaged) {
+  if (!app.isPackaged || isUnpackedBuild()) {
     if (manual) {
       await show(BrowserWindow.getFocusedWindow(), {
         type: 'info',
         title: 'Atualizações',
         message: 'Verificação disponível na versão instalada.',
-        detail: 'O Preseter portátil (win-unpacked) não se atualiza sozinho. Instale pelo instalador oficial para receber atualizações.',
+        detail: 'Esta cópia do Preseter roda fora do instalador e não se atualiza sozinha. Instale pelo instalador oficial (Preseter-Setup.exe) para receber atualizações.',
       });
     }
     return;
@@ -114,6 +123,6 @@ export async function checkForUpdates (manual = false): Promise<void> {
 
 /** Verificação silenciosa no boot (só no app instalado). */
 export function scheduleStartupUpdateCheck (): void {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || isUnpackedBuild()) return;
   setTimeout(() => { void checkForUpdates(false); }, 10_000);
 }
