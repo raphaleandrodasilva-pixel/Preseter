@@ -104,12 +104,20 @@ npm run typecheck # TypeScript (main + renderer)
 
 O Preseter é distribuído sob **AGPL-3.0-or-later** — veja [LICENSE](LICENSE).
 
-Componentes de terceiros mantêm suas licenças:
+Componentes de terceiros mantêm suas licenças. A lista completa, com licença e uso de cada
+um, está na janela **Ajuda → Sobre** do aplicativo e em
+[`src/shared/credits.ts`](src/shared/credits.ts). Resumo:
 
-- **calfNXT / Calf Studio Gear** — GPL-3.0-or-later, fork [boomshop/calfnxt](https://github.com/boomshop/calfnxt) (bundle: `vendor/calfnxt`).
-- **Guitarix** — GPL-3.0-or-later, LV2 portado (bundle: `vendor/guitarix`).
-- **JUCE** — AGPL-3.0 / comercial.
-- **setBfree**, **mda-ePiano**, **OpenWurli**, **ZynAddSubFX** — licenças em `engine/third_party/*`.
+| Grupo | Projetos |
+|---|---|
+| Aplicativo e plataforma | JUCE 8 (AGPL-3.0/comercial), Electron (MIT), Chromium, Node.js, React (MIT), electron-updater, extract-zip, FFmpeg (GPL-3.0+) |
+| Instrumentos nativos | ZynAddSubFX (GPL-2.0+), Dexed (GPL-3.0), setBfree (GPL-2.0+), OpenWurli (GPL-3.0+), Oxo Synth2 (MIT), MDA Piano/ePiano/DX10/JX10 (MIT), mxml (Apache-2.0), rtosc (MIT), TLSF (domínio público), tuning-library e MTS-ESP (MIT) |
+| Efeitos e plugins | Calf Studio Gear/calfNXT (GPL-3.0+), Guitarix (GPL-3.0+), zita-convolver/resampler (GPL-3.0+), FFTW (GPL-2.0+), LV2 SDK (ISC), VST3 SDK e ASIO SDK (Steinberg) |
+| Bibliotecas de som | MuseScore_General (MIT), Sonatina Symphonic Orchestra (CC Sampling Plus 1.0), Salamander Grand Piano (CC BY 3.0) |
+| Presets | Bancos .xiz do Zyn (GPL-2.0+), cartuchos do Dexed (GPL-3.0), presets do Synth2 (MIT), Factory 64 (AGPL-3.0+) |
+
+As licenças completas dos projetos de terceiros acompanham o instalador na pasta
+`licenses/` (Windows: `resources/licenses`).
 
 ## Créditos
 

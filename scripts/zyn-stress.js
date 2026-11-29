@@ -36,6 +36,8 @@ const SWITCHES = Number(value('switches', '100'));
 const JSON_PATH = value('json', path.join(os.tmpdir(), 'zyn-stress.json'));
 
 const child = spawn(ENGINE, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+child.stdin.on('error', () => { /* o motor pode sair antes do fim do stdin */ });
+child.on('error', () => { /* encerrando */ });
 const pending = new Map();
 let nextId = 1;
 let readyResolve;
@@ -146,7 +148,7 @@ async function main() {
 
   // Controles novos: o Part tem de refletir o que o parâmetro mandou.
   let controls = { skipped: true };
-  if (audio && !audio.error) {
+  {
     const velocity = params.find((parameter) => parameter.name === 'Vel Sensitivity');
     const engine = params.find((parameter) => parameter.name === 'AD Engine');
     const cutoff = params.find((parameter) => parameter.name === 'Cutoff');
@@ -156,8 +158,17 @@ async function main() {
     const fxType = params.find((parameter) => parameter.name === 'FX1 Type');
     const bendDown = params.find((parameter) => parameter.name === 'Bend Range Down');
     const splitBend = params.find((parameter) => parameter.name === 'Split Bend');
+    const width = params.find((parameter) => parameter.name === 'Stereo Width');
+    const detune = params.find((parameter) => parameter.name === 'Detune');
+    const filterAmount = params.find((parameter) => parameter.name === 'Filter Env Amount');
+    const vibratoDepth = params.find((parameter) => parameter.name === 'Vibrato Depth');
+    const vibratoRate = params.find((parameter) => parameter.name === 'Vibrato Rate');
+    const filterLfoDepth = params.find((parameter) => parameter.name === 'Filter LFO Depth');
+    const tremoloDepth = params.find((parameter) => parameter.name === 'Tremolo Depth');
+    const padEngine = params.find((parameter) => parameter.name === 'PAD Engine');
     if (velocity && engine && cutoff && resonance && ampAttack && adVolume
-        && fxType && bendDown && splitBend) {
+        && fxType && bendDown && splitBend && width && detune && filterAmount
+        && vibratoDepth && vibratoRate && filterLfoDepth && tremoloDepth && padEngine) {
       await request('setParam', { layerId: LAYER, index: velocity.index, value: 0.8 });
       await request('setParam', { layerId: LAYER, index: cutoff.index, value: 0.8 });
       await request('setParam', { layerId: LAYER, index: resonance.index, value: 0.3 });
@@ -167,11 +178,25 @@ async function main() {
       await request('setParam', { layerId: LAYER, index: fxType.index, value: 2 / 11 });
       await request('setParam', { layerId: LAYER, index: bendDown.index, value: 0.7 });
       await request('setParam', { layerId: LAYER, index: splitBend.index, value: 1 });
-      await sleep(250);
-      const part = (await request('zynDiag', { action: 'stats', layerId: LAYER })).part;
+      // Z4b: detune +17,5 ct (0,75), largura 0% (mono), envelope +32 e LFOs +32.
+      await request('setParam', { layerId: LAYER, index: detune.index, value: 0.75 });
+      await request('setParam', { layerId: LAYER, index: width.index, value: 0 });
+      await request('setParam', { layerId: LAYER, index: filterAmount.index, value: 0.75 });
+      await request('setParam', { layerId: LAYER, index: vibratoDepth.index, value: 0.75 });
+      await request('setParam', { layerId: LAYER, index: vibratoRate.index, value: 0.75 });
+      await request('setParam', { layerId: LAYER, index: filterLfoDepth.index, value: 0.75 });
+      await request('setParam', { layerId: LAYER, index: tremoloDepth.index, value: 0.75 });
+      // PAD on/off exige reload: o próprio reload aplica os macros no Part novo,
+      // então serve de verificação mesmo sem áudio.
+      const padStarted = Date.now();
+      await request('setParam', { layerId: LAYER, index: padEngine.index, value: 1 });
+      await sleep(1500);
+      const part = (await request('zynDiag', { action: 'stats', layerId: LAYER }, 300000)).part;
       controls = {
+        padReloadMs: Date.now() - padStarted,
         velSensitivity: part?.velSensitivity ?? null,
         adEnabled: part?.kit?.[0]?.add ?? null,
+        padEnabled: part?.kit?.[0]?.pad ?? null,
         cutoffData: part?.cutoffData ?? null,
         resonanceData: part?.resonanceData ?? null,
         ampAttack: part?.ampAttack ?? null,
@@ -179,15 +204,30 @@ async function main() {
         fx1Type: part?.fx1Type ?? null,
         bendDownCents: part?.bendRangeDownCents ?? null,
         splitBend: part?.splitBend ?? null,
+        adDetune: part?.adDetune ?? null,
+        adStereo: part?.adStereo ?? null,
+        filterAmount: part?.filterAmount ?? null,
+        vibratoIntensity: part?.vibratoIntensity ?? null,
+        vibratoRate: part?.vibratoRate ?? null,
+        filterLfoIntensity: part?.filterLfoIntensity ?? null,
+        ampLfoIntensity: part?.ampLfoIntensity ?? null,
         ok: part?.velSensitivity === 102
           && part?.kit?.[0]?.add === true
+          && part?.kit?.[0]?.pad === true
           && part?.cutoffData === 102
           && part?.resonanceData === 38
           && typeof part?.ampAttack === 'number' && part.ampAttack > 0.001
           && typeof part?.adVolume === 'number' && part.adVolume > 0
           && part?.fx1Type === 1
           && part?.bendRangeDownCents === 1000
-          && part?.splitBend === true,
+          && part?.splitBend === true
+          && typeof part?.adDetune === 'number' && part.adDetune > 8192
+          && part?.adStereo === false
+          && typeof part?.filterAmount === 'number'
+          && typeof part?.vibratoIntensity === 'number'
+          && typeof part?.vibratoRate === 'number' && part.vibratoRate > 0
+          && typeof part?.filterLfoIntensity === 'number'
+          && typeof part?.ampLfoIntensity === 'number',
       };
     }
   }

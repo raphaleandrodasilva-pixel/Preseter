@@ -427,14 +427,65 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
       <details className="hw-inset p-3" open>
         <summary className="hw-label cursor-pointer select-none">Som</summary>
         <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-4">
-          {['Cutoff', 'Resonance'].map((name) => {
+          {['Cutoff', 'Resonance', 'Filter Env Amount', 'Detune', 'Stereo Width'].map((name) => {
             const item = param(name);
-            return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
+            if (!item) return null;
+            return (
+              <ZynKnob
+                key={name}
+                param={item}
+                onChange={onChange}
+                format={name === 'Detune'
+                  ? (parameter) => `${parameter.text?.trim() || '0'} ct`
+                  : name === 'Stereo Width'
+                    ? (parameter) => `${parameter.text?.trim() || '100'}%`
+                    : undefined}
+              />
+            );
           })}
         </div>
         <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
-          Offset ao vivo do filtro; a profundidade fica nos Controladores. ADSR, LFO, detune e
-          largura ainda exigem recarregar o preset.
+          Cutoff/Resonance são offset ao vivo; os demais partem do preset e valem para notas
+          novas: quantidade do envelope de filtro (0 = neutro), detune fino até ±35 cents (o
+          campo do tipo padrão do Zyn) e largura estéreo (0% = mono, 100% = preset, 200% = dobro).
+        </p>
+      </details>
+
+      <details className="hw-inset p-3">
+        <summary className="hw-label cursor-pointer select-none">LFO</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {[
+            ['Vibrato', ['Vibrato Rate', 'Vibrato Depth'], 'Pitch (AD e PAD)'],
+            ['Filtro', ['Filter LFO Rate', 'Filter LFO Depth'], 'Cutoff do filtro'],
+            ['Tremolo', ['Tremolo Rate', 'Tremolo Depth'], 'Volume (AD e PAD)'],
+          ].map(([label, names, detail]) => (
+            <div key={label as string} className="rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+              <p className="text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
+                {label as string}
+              </p>
+              <p className="mb-2 text-[9px]" style={{ color: '#8E8E93' }}>{detail as string}</p>
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-3">
+                {(names as string[]).map((name) => {
+                  const item = param(name);
+                  if (!item) return null;
+                  return (
+                    <ZynKnob
+                      key={name}
+                      param={item}
+                      onChange={onChange}
+                      format={name.endsWith('Rate')
+                        ? (parameter) => `×${(parameter.text?.trim() || '1.00')}`
+                        : undefined}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
+          Velocidade é um multiplicador da velocidade do preset (×1,00 = neutro); profundidade é
+          um offset (0 = neutro). O SUBsynth não tem LFO no Zyn. Vale para notas novas.
         </p>
       </details>
 
@@ -455,9 +506,10 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
 
       <details className="hw-inset p-3">
         <summary className="hw-label cursor-pointer select-none">Motores</summary>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <EngineSelect name="AD Engine" label="ADsynth" param={param} onChange={onChange} />
           <EngineSelect name="SUB Engine" label="SUBsynth" param={param} onChange={onChange} />
+          <EngineSelect name="PAD Engine" label="PADsynth" param={param} onChange={onChange} />
         </div>
         <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-4">
           {['AD Volume', 'SUB Volume', 'PAD Volume'].map((name) => {
@@ -466,8 +518,8 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           })}
         </div>
         <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
-          “Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. PAD on/off
-          ainda exige recarregar.
+          “Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. Ligar o PAD
+          gera as tabelas do PADsynth e recarrega o preset (pode levar alguns segundos).
         </p>
       </details>
 

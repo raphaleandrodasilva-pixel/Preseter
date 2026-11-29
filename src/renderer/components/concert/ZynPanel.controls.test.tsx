@@ -28,6 +28,16 @@ const params = [
   param(8, 'Legato', 0, 'Off'),
   param(9, 'Cutoff', 0.5, '64'),
   param(10, 'Resonance', 0.5, '64'),
+  param(11, 'Filter Env Amount', 0.5, '0'),
+  param(12, 'Detune', 0.5, '0'),
+  param(13, 'Stereo Width', 0.5, '100'),
+  param(14, 'Vibrato Rate', 0.5, '1.00'),
+  param(15, 'Vibrato Depth', 0.5, '0'),
+  param(16, 'Filter LFO Rate', 0.5, '1.00'),
+  param(17, 'Filter LFO Depth', 0.5, '0'),
+  param(18, 'Tremolo Rate', 0.5, '1.00'),
+  param(19, 'Tremolo Depth', 0.5, '0'),
+  param(20, 'PAD Engine', 0, '-1'),
 ];
 
 const names = [
@@ -78,5 +88,33 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Legato' }));
     expect(onChange).toHaveBeenCalledWith('Legato', 1);
+  });
+
+  it('mostra os controles da segunda leva (Z4b)', () => {
+    renderPanel();
+    expect(screen.getByText('LFO')).toBeInTheDocument();
+    expect(screen.getByLabelText('Stereo Width')).toBeInTheDocument();
+    expect(screen.getByLabelText('Detune')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter Env Amount')).toBeInTheDocument();
+    expect(screen.getByLabelText('Vibrato Depth')).toBeInTheDocument();
+    expect(screen.getByLabelText('Filter LFO Depth')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tremolo Depth')).toBeInTheDocument();
+    expect(screen.getByLabelText('PADsynth')).toBeInTheDocument();
+  });
+
+  it('envia largura, detune e LFO com o nome do parâmetro', () => {
+    const { onChange } = renderPanel();
+
+    fireEvent.change(screen.getByLabelText('Stereo Width'), { target: { value: '1' } });
+    expect(onChange).toHaveBeenCalledWith('Stereo Width', 1);
+
+    fireEvent.change(screen.getByLabelText('Detune'), { target: { value: '0.4' } });
+    expect(onChange).toHaveBeenCalledWith('Detune', 0.4);
+
+    fireEvent.change(screen.getByLabelText('Vibrato Depth'), { target: { value: '0.7' } });
+    expect(onChange).toHaveBeenCalledWith('Vibrato Depth', 0.7);
+
+    fireEvent.change(screen.getByLabelText('PADsynth'), { target: { value: '1' } });
+    expect(onChange).toHaveBeenCalledWith('PAD Engine', 1);
   });
 });

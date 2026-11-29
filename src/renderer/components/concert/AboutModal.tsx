@@ -1,33 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { CREDITS } from '@shared/credits';
 import { ModalShell } from '../ui/ModalShell';
 
 interface AboutModalProps {
   onClose: () => void;
 }
-
-const PROJECTS = [
-  { name: 'Preseter', license: 'AGPL-3.0-or-later', use: 'Aplicativo' },
-  { name: 'setBfree', license: 'GPL-2.0-or-later', use: 'Preseter Organ' },
-  { name: 'MDA ePiano (porte JUCE MIT)', license: 'MIT', use: 'Preseter Tines' },
-  { name: 'MDA Piano (porte JUCE MIT)', license: 'MIT', use: 'Preseter Piano' },
-  { name: 'MDA DX10 (porte JUCE MIT)', license: 'MIT', use: 'Preseter DX10' },
-  { name: 'MDA JX10 (porte JUCE MIT)', license: 'MIT', use: 'Preseter JX10' },
-  { name: 'OpenWurli', license: 'GPL-3.0-or-later', use: 'Preseter Wurly' },
-  { name: 'Oxo Synth2 (Synth2)', license: 'MIT', use: 'Preseter Synth2' },
-  { name: 'Dexed (Pascal Gauthier)', license: 'GPL-3.0', use: 'Preseter Dexed' },
-  { name: 'ZynAddSubFX (Nasca Octavian Paul)', license: 'GPL-2.0-or-later', use: 'Preseter Zyn' },
-  { name: 'tuning-library (Surge Synth Team)', license: 'MIT', use: 'Dentro do Dexed' },
-  { name: 'MTS-ESP Client (ODDSound)', license: 'MIT', use: 'Dentro do Dexed' },
-  { name: 'Mini-XML (mxml)', license: 'Apache-2.0', use: 'Dentro do Preseter Zyn' },
-  { name: 'rtosc', license: 'MIT', use: 'Dentro do Preseter Zyn' },
-  { name: 'MuseScore_General (S. Christian Collins / FluidR3)', license: 'MIT', use: 'Kit do Preseter Drums' },
-  { name: 'calfNXT / Calf Studio Gear', license: 'GPL-3.0-or-later', use: 'Efeitos Preseter' },
-  { name: 'Guitarix', license: 'GPL-3.0-or-later', use: 'Efeitos Preseter de guitarra' },
-  { name: 'zita-convolver / zita-resampler', license: 'GPL-3.0-or-later', use: 'Dentro do Guitarix' },
-  { name: 'FFTW', license: 'GPL-2.0-or-later', use: 'Dentro do Guitarix' },
-  { name: 'Element', license: 'GPL-3.0-or-later', use: 'Referência de áudio ASIO/WASAPI' },
-  { name: 'JUCE', license: 'AGPL-3.0 / comercial', use: 'Motor e interface' },
-];
 
 /** Janela "Sobre o Preseter" aberta pelo menu Ajuda. */
 export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
@@ -47,7 +24,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
 
   return (
     <ModalShell label="Sobre" title="Preseter" onClose={onClose} maxWidth="max-w-2xl">
-      <div className="space-y-5 p-5 text-xs" style={{ color: '#C6C6CB' }}>
+      <div className="max-h-[75vh] space-y-5 overflow-y-auto p-5 text-xs" style={{ color: '#C6C6CB' }}>
         <div className="space-y-2">
           <p className="text-sm font-semibold text-white">Performance ao vivo para tecladistas</p>
           <p>
@@ -62,28 +39,35 @@ export const AboutModal: React.FC<AboutModalProps> = ({ onClose }) => {
           )}
         </div>
 
-        <section className="hw-inset p-3">
-          <h4 className="hw-label mb-2">Projetos e licenças</h4>
-          <ul className="space-y-1.5">
-            {PROJECTS.map((project) => (
-              <li key={project.name} className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-semibold text-white">
-                  {project.name}
-                  <span className="ml-2 font-normal" style={{ color: '#8E8E93' }}>
-                    {project.use}
+        {CREDITS.map((group) => (
+          <section key={group.title} className="hw-inset p-3">
+            <h4 className="hw-label mb-1">{group.title}</h4>
+            {group.note && (
+              <p className="mb-2 text-[10px]" style={{ color: '#8E8E93' }}>{group.note}</p>
+            )}
+            <ul className="space-y-1.5">
+              {group.entries.map((entry) => (
+                <li key={entry.name} className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-semibold text-white">
+                    {entry.name}
+                    <span className="ml-2 font-normal" style={{ color: '#8E8E93' }}>
+                      {entry.use}
+                    </span>
                   </span>
-                </span>
-                <span className="font-mono text-[10px]" style={{ color: '#8E8E93' }}>
-                  {project.license}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+                  <span className="font-mono text-[10px]" style={{ color: '#8E8E93' }}>
+                    {entry.license}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
 
         <p className="text-[10px]" style={{ color: '#8E8E93' }}>
           O Preseter é distribuído sob AGPL-3.0-or-later. As licenças completas dos projetos de
           terceiros acompanham o instalador na pasta <span className="font-mono">licenses</span>.
+          O código-fonte de cada componente está disponível no repositório de origem de cada
+          projeto; os ports e alterações do Preseter estão neste repositório.
         </p>
       </div>
     </ModalShell>

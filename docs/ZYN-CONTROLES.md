@@ -253,6 +253,40 @@ implementado é o dos **envelopes globais** de cada kit item; os envelopes por v
 preset usa `AmpEnvelope`/`FilterEnvelope` da voz) ficam `a confirmar`. Os volumes são offsets
 sobre o preset; o controle de volume só aparece quando o motor existe no preset.
 
+### 7.1 Z4b implementado
+
+| Grupo | Controles | Parâmetros |
+|---|---|---|
+| Som | Quantidade do envelope de filtro | `Filter Env Amount` — offset em `PA_val` (−64..+64; 0 = neutro) |
+| Som | Detune | `Detune` — ±35 cents somados a `PDetune` do AD/SUB/PAD (escala do tipo padrão do Zyn) |
+| Som | Largura estéreo | `Stereo Width` — 0% = mono (`PStereo` desligado), 100% = preset, 200% = dobro do `PBandwidth` |
+| LFO | Vibrato (pitch) | `Vibrato Rate` (×0,25–×4 da velocidade do preset) e `Vibrato Depth` (−64..+64 em `Pintensity`) |
+| LFO | LFO de filtro | `Filter LFO Rate` / `Filter LFO Depth` |
+| LFO | Tremolo (amp) | `Tremolo Rate` / `Tremolo Depth` |
+| Motores | PADsynth liga/desliga | `PAD Engine` (−1/0/1) — macro **assado**: cria `PADnoteParameters` se o preset não tiver, roda `applyparameters` e recarrega o preset no worker, com o fade da troca |
+
+Detalhes de implementação:
+
+- O parse do preset guarda os valores originais em `EngineBases` (detune, quantidade do
+  envelope, largura, intensidade/velocidade dos LFOs), então cada macro é **base + offset** e
+  não acumula ao arrastar o knob.
+- LFO, detune, largura e `PA_val` são lidos pelo Zyn no **NoteOn** (o `ADnote` copia
+  `LFOParams` para o `LFO` da voz): valem para notas novas, como os envelopes.
+- O SUBsynth não tem LFO no Zyn; vibrato/tremolo/LFO de filtro atuam no AD e no PAD.
+- O PAD é o único macro que precisa de reload. `ZynProcessor` escuta `padEngine` no APVTS e
+  agenda (`AsyncUpdater`) a recarga; o worker gera as tabelas fora da thread de áudio e
+  instala com o fade de 8 ms. O valor já assado fica em `bakedPadEngine` para não recarregar
+  duas vezes.
+- O painel ganhou o grupo **LFO**, o `PADsynth` em **Motores** e os três knobs novos em
+  **Som**, todos com duplo clique no padrão.
+- `zynDiag` (action `stats`) expõe `adDetune`, `adStereo`, `adBandwidth`, `filterAmount`,
+  `vibratoIntensity`, `vibratoRate`, `filterLfoIntensity` e `ampLfoIntensity` para o stress
+  test conferir que o `Part` recebeu o valor.
+- Teste: `node scripts/zyn-stress.js --no-audio --switches=5` → `controls.ok: true`
+  (PAD ligado, detune 12 288, mono, `filterAmount` 96, LFOs 32). O som de cada controle
+  continua `a confirmar` com a placa.
+
+
 **Cutoff/Ressonância** usam os controladores internos, seguros na thread de áudio. O ADSR, os
 volumes e os FX são aplicados diretamente aos parâmetros do `Part` (os FX via
 `changeeffectrt`/`seteffectparrt`, com o pool TLSF).

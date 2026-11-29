@@ -12,6 +12,7 @@
 #include "Params/SUBnoteParameters.h"
 #include "Params/PADnoteParameters.h"
 #include "Params/EnvelopeParams.h"
+#include "Params/LFOParams.h"
 #include "Effects/EffectMgr.h"
 #include "Output.h"
 #include "tlsf.h"
@@ -208,6 +209,15 @@ struct EnvelopeBase
     float decay = 0.009f;
     float release = 0.009f;
     int sustain = 64;
+    /** `PA_val`: quantidade do envelope (no filtro é a profundidade da modulação). */
+    int amount = 64;
+};
+
+/** Estado de um LFO do preset: profundidade (0–127) e velocidade em Hz. */
+struct LfoBase
+{
+    int intensity = 0;
+    float rate = 1.0f;
 };
 
 /** Valores do preset usados como base dos macros. */
@@ -222,6 +232,18 @@ struct EngineBases
     std::array<EnvelopeBase, NUM_KIT_ITEMS> subFilter {};
     std::array<EnvelopeBase, NUM_KIT_ITEMS> padAmp {};
     std::array<EnvelopeBase, NUM_KIT_ITEMS> padFilter {};
+    /** `PDetune` cru do preset (8192 = sem detune). */
+    std::array<int, NUM_KIT_ITEMS> adDetune {};
+    std::array<int, NUM_KIT_ITEMS> subDetune {};
+    std::array<int, NUM_KIT_ITEMS> padDetune {};
+    /** `PBandwidth` do AD: escala junto com a largura estéreo. */
+    std::array<int, NUM_KIT_ITEMS> adBandwidth {};
+    std::array<LfoBase, NUM_KIT_ITEMS> adFreqLfo {};
+    std::array<LfoBase, NUM_KIT_ITEMS> adAmpLfo {};
+    std::array<LfoBase, NUM_KIT_ITEMS> adFilterLfo {};
+    std::array<LfoBase, NUM_KIT_ITEMS> padFreqLfo {};
+    std::array<LfoBase, NUM_KIT_ITEMS> padAmpLfo {};
+    std::array<LfoBase, NUM_KIT_ITEMS> padFilterLfo {};
 };
 
 struct ZynInstance
@@ -236,7 +258,9 @@ struct ZynInstance
     std::unique_ptr<zyn::Part> part;
 };
 
-class ZynProcessor final : public juce::AudioProcessor
+class ZynProcessor final : public juce::AudioProcessor,
+                           private juce::AsyncUpdater,
+                           private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     ZynProcessor()
@@ -256,10 +280,15 @@ public:
         loader = std::make_unique<Loader> (*this);
         if (! loader->startThread (juce::Thread::Priority::low))
             loader.reset();
+
+        apvts.addParameterListener ("padEngine", this);
     }
 
     ~ZynProcessor() override
     {
+        // Nenhum reload pode começar depois que o processor está indo embora.
+        cancelPendingUpdate();
+        apvts.removeParameterListener ("padEngine", this);
         if (loader != nullptr)
             loader->stopThread (5000);
     }
@@ -637,6 +666,26 @@ public:
                         ? (int) part.kit[0].adpars->GlobalPar.AmpEnvelope->PS_val : 0)
                     .set ("filterAttack", part.kit[0].adpars != nullptr && part.kit[0].adpars->GlobalPar.FilterEnvelope != nullptr
                         ? part.kit[0].adpars->GlobalPar.FilterEnvelope->A_dt : 0.0f)
+                    .set ("filterAmount", part.kit[0].adpars != nullptr && part.kit[0].adpars->GlobalPar.FilterEnvelope != nullptr
+                        ? (int) part.kit[0].adpars->GlobalPar.FilterEnvelope->PA_val : 0)
+                    .set ("adDetune", part.kit[0].adpars != nullptr
+                        ? (int) part.kit[0].adpars->GlobalPar.PDetune : 0)
+                    .set ("adStereo", part.kit[0].adpars != nullptr
+                        ? part.kit[0].adpars->GlobalPar.PStereo : false)
+                    .set ("adBandwidth", part.kit[0].adpars != nullptr
+                        ? (int) part.kit[0].adpars->GlobalPar.PBandwidth : 0)
+                    .set ("vibratoIntensity", part.kit[0].adpars != nullptr
+                        && part.kit[0].adpars->GlobalPar.FreqLfo != nullptr
+                        ? (int) part.kit[0].adpars->GlobalPar.FreqLfo->Pintensity : -1)
+                    .set ("vibratoRate", part.kit[0].adpars != nullptr
+                        && part.kit[0].adpars->GlobalPar.FreqLfo != nullptr
+                        ? part.kit[0].adpars->GlobalPar.FreqLfo->freq : 0.0f)
+                    .set ("filterLfoIntensity", part.kit[0].adpars != nullptr
+                        && part.kit[0].adpars->GlobalPar.FilterLfo != nullptr
+                        ? (int) part.kit[0].adpars->GlobalPar.FilterLfo->Pintensity : -1)
+                    .set ("ampLfoIntensity", part.kit[0].adpars != nullptr
+                        && part.kit[0].adpars->GlobalPar.AmpLfo != nullptr
+                        ? (int) part.kit[0].adpars->GlobalPar.AmpLfo->Pintensity : -1)
                     .set ("fx1Type", part.partefx[0]->geteffect())
                     .set ("fx2Type", part.partefx[1]->geteffect())
                     .set ("fx3Type", part.partefx[2]->geteffect())
@@ -741,6 +790,22 @@ private:
         /** -1 = manter o que veio no preset; 0 = desligar; 1 = ligar. */
         int adEngine = -1;
         int subEngine = -1;
+        /** PADsynth exige `applyparameters` (tabelas): o reload roda no worker. */
+        int padEngine = -1;
+
+        /** Offset em `PA_val` do envelope de filtro (0 = neutro, 64 = máximo). */
+        int filterEnvAmount = 0;
+        /** Detune fino em cents somado ao preset (0 = neutro). */
+        float detune = 0.0f;
+        /** Largura estéreo: 100% = preset, 0% = mono, 200% = dobro. */
+        float stereoWidth = 100.0f;
+        /** Multiplicadores da velocidade e offsets da profundidade dos LFOs. */
+        float vibratoRate = 1.0f;
+        int vibratoDepth = 0;
+        float filterLfoRate = 1.0f;
+        int filterLfoDepth = 0;
+        float ampLfoRate = 1.0f;
+        int ampLfoDepth = 0;
 
         /** -1 = manter; 0..10 = tipo; P1..P3 só valem quando o tipo é escolhido. */
         int fxType[3] = { -1, -1, -1 };
@@ -777,6 +842,12 @@ private:
                 && filterAttack == other.filterAttack && filterDecay == other.filterDecay
                 && filterRelease == other.filterRelease && filterSustain == other.filterSustain
                 && adEngine == other.adEngine && subEngine == other.subEngine
+                && padEngine == other.padEngine
+                && filterEnvAmount == other.filterEnvAmount && detune == other.detune
+                && stereoWidth == other.stereoWidth
+                && vibratoRate == other.vibratoRate && vibratoDepth == other.vibratoDepth
+                && filterLfoRate == other.filterLfoRate && filterLfoDepth == other.filterLfoDepth
+                && ampLfoRate == other.ampLfoRate && ampLfoDepth == other.ampLfoDepth
                 && fxType[0] == other.fxType[0] && fxType[1] == other.fxType[1]
                 && fxType[2] == other.fxType[2]
                 && fxParam[0][0] == other.fxParam[0][0] && fxParam[0][1] == other.fxParam[0][1]
@@ -880,6 +951,8 @@ private:
     int pendingPos = kZynBlockSize;
 
     std::atomic<bool> macrosDirty { true };
+    /** Valor de `padEngine` já assado no instrumento atual (para não recarregar à toa). */
+    std::atomic<int> bakedPadEngine { -1 };
     std::atomic<int> voiceCount { 0 };
     /** Posição atual da alavanca (-8192..8191), levada para o próximo preset. */
     std::atomic<int> pitchWheel { 0 };
@@ -943,6 +1016,17 @@ private:
         addBool ("sustainReceive", "Sustain Receive", true);
         addInt ("adEngine", "AD Engine", -1, 1, -1);
         addInt ("subEngine", "SUB Engine", -1, 1, -1);
+        addInt ("padEngine", "PAD Engine", -1, 1, -1);
+
+        addInt ("filterEnvAmount", "Filter Env Amount", -64, 64, 0);
+        addFloat ("detune", "Detune", -35.0f, 35.0f, 0.5f, 0.0f);
+        addFloat ("stereoWidth", "Stereo Width", 0.0f, 200.0f, 1.0f, 100.0f);
+        addFloat ("vibratoRate", "Vibrato Rate", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("vibratoDepth", "Vibrato Depth", -64, 64, 0);
+        addFloat ("filterLfoRate", "Filter LFO Rate", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("filterLfoDepth", "Filter LFO Depth", -64, 64, 0);
+        addFloat ("ampLfoRate", "Tremolo Rate", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("ampLfoDepth", "Tremolo Depth", -64, 64, 0);
 
         addInt ("bendRangeDown", "Bend Range Down", -24, 24, 0);
         addBool ("splitBend", "Split Bend", false);
@@ -1021,6 +1105,17 @@ private:
         state.sustainReceive = value ("sustainReceive") >= 0.5f;
         state.adEngine = (int) std::lround (value ("adEngine"));
         state.subEngine = (int) std::lround (value ("subEngine"));
+        state.padEngine = (int) std::lround (value ("padEngine"));
+
+        state.filterEnvAmount = (int) std::lround (value ("filterEnvAmount"));
+        state.detune = value ("detune");
+        state.stereoWidth = value ("stereoWidth");
+        state.vibratoRate = value ("vibratoRate");
+        state.vibratoDepth = (int) std::lround (value ("vibratoDepth"));
+        state.filterLfoRate = value ("filterLfoRate");
+        state.filterLfoDepth = (int) std::lround (value ("filterLfoDepth"));
+        state.ampLfoRate = value ("ampLfoRate");
+        state.ampLfoDepth = (int) std::lround (value ("ampLfoDepth"));
 
         state.bendRangeDown = (int) std::lround (value ("bendRangeDown"));
         state.splitBend = value ("splitBend") >= 0.5f;
@@ -1127,22 +1222,81 @@ private:
         part.ctl.fmamp.receive = macros.fmAmpReceive;
         part.ctl.setfmamp();
 
-        // Volumes dos motores são offsets sobre o valor do preset (base capturada no load).
+        // Volumes dos motores são offsets sobre o valor do preset (base capturada
+        // no load). Detune, largura estéreo, LFOs e a quantidade do envelope de
+        // filtro também partem do preset, guardado em `EngineBases`.
+        const bool stereoOn = macros.stereoWidth > 0.0f;
+        const float widthScale = juce::jlimit (0.0f, 2.0f, macros.stereoWidth / 100.0f);
+        /** 100% = preset: não mexe em `PStereo`/`PBandwidth` de quem já é mono. */
+        const bool overrideWidth = std::abs (macros.stereoWidth - 100.0f) > 0.5f;
+
+        /** `PDetune` é 8192 = 0 cents; no tipo padrão, 8192 unidades = 35 cents. */
+        const auto detuned = [] (int base, float cents)
+        {
+            return (unsigned short) juce::jlimit (
+                0, 16383, (int) std::lround ((double) base + (double) cents / 35.0 * 8192.0));
+        };
+
+        const auto applyLfo = [] (zyn::LFOParams* lfo, const LfoBase& base,
+                                  float rateScale, int depthOffset)
+        {
+            if (lfo == nullptr)
+                return;
+            if (rateScale != 1.0f)
+                lfo->freq = juce::jlimit (0.01f, 40.0f, base.rate * rateScale);
+            if (depthOffset != 0)
+                lfo->Pintensity = (unsigned char) juce::jlimit (0, 127, base.intensity + depthOffset);
+        };
+
         for (int n = 0; n < NUM_KIT_ITEMS; ++n)
         {
             if (part.kit[n].adpars != nullptr)
-                part.kit[n].adpars->GlobalPar.Volume =
-                    instance.bases.adVolume[(size_t) n] + macros.adVolume;
+            {
+                auto* ad = part.kit[n].adpars;
+                auto& global = ad->GlobalPar;
+                global.Volume = instance.bases.adVolume[(size_t) n] + macros.adVolume;
+                global.PDetune = detuned (instance.bases.adDetune[(size_t) n], macros.detune);
+                if (overrideWidth)
+                {
+                    global.PStereo = stereoOn;
+                    global.PBandwidth = (unsigned char) juce::jlimit (
+                        0, 127, (int) std::lround (instance.bases.adBandwidth[(size_t) n] * widthScale));
+                }
+                applyLfo (global.FreqLfo, instance.bases.adFreqLfo[(size_t) n],
+                          macros.vibratoRate, macros.vibratoDepth);
+                applyLfo (global.AmpLfo, instance.bases.adAmpLfo[(size_t) n],
+                          macros.ampLfoRate, macros.ampLfoDepth);
+                applyLfo (global.FilterLfo, instance.bases.adFilterLfo[(size_t) n],
+                          macros.filterLfoRate, macros.filterLfoDepth);
+            }
             if (part.kit[n].subpars != nullptr)
-                part.kit[n].subpars->Volume = instance.bases.subVolume[(size_t) n] + macros.subVolume;
+            {
+                auto* sub = part.kit[n].subpars;
+                sub->Volume = instance.bases.subVolume[(size_t) n] + macros.subVolume;
+                sub->PDetune = detuned (instance.bases.subDetune[(size_t) n], macros.detune);
+                if (overrideWidth)
+                    sub->Pstereo = stereoOn;
+            }
             if (part.kit[n].padpars != nullptr)
-                part.kit[n].padpars->PVolume = (unsigned char) juce::jlimit (
+            {
+                auto* pad = part.kit[n].padpars;
+                pad->PVolume = (unsigned char) juce::jlimit (
                     0, 127, instance.bases.padVolume[(size_t) n] + macros.padVolume);
+                pad->PDetune = detuned (instance.bases.padDetune[(size_t) n], macros.detune);
+                if (overrideWidth)
+                    pad->PStereo = stereoOn;
+                applyLfo (pad->FreqLfo, instance.bases.padFreqLfo[(size_t) n],
+                          macros.vibratoRate, macros.vibratoDepth);
+                applyLfo (pad->AmpLfo, instance.bases.padAmpLfo[(size_t) n],
+                          macros.ampLfoRate, macros.ampLfoDepth);
+                applyLfo (pad->FilterLfo, instance.bases.padFilterLfo[(size_t) n],
+                          macros.filterLfoRate, macros.filterLfoDepth);
+            }
         }
 
         const auto applyEnvelope = [] (zyn::EnvelopeParams* envelope, const EnvelopeBase& base,
                                        float attackScale, float decayScale, int sustainOffset,
-                                       float releaseScale)
+                                       float releaseScale, int amountOffset)
         {
             if (envelope == nullptr)
                 return;
@@ -1150,6 +1304,7 @@ private:
             envelope->D_dt = juce::jlimit (0.001f, 10.0f, base.decay * decayScale);
             envelope->R_dt = juce::jlimit (0.001f, 10.0f, base.release * releaseScale);
             envelope->PS_val = (unsigned char) juce::jlimit (0, 127, base.sustain + sustainOffset);
+            envelope->PA_val = (unsigned char) juce::jlimit (0, 127, base.amount + amountOffset);
         };
 
         for (int n = 0; n < NUM_KIT_ITEMS; ++n)
@@ -1159,30 +1314,30 @@ private:
                 auto* ad = part.kit[n].adpars;
                 applyEnvelope (ad->GlobalPar.AmpEnvelope, instance.bases.adAmp[(size_t) n],
                                macros.ampAttack, macros.ampDecay, macros.ampSustain,
-                               macros.ampRelease);
+                               macros.ampRelease, 0);
                 applyEnvelope (ad->GlobalPar.FilterEnvelope, instance.bases.adFilter[(size_t) n],
                                macros.filterAttack, macros.filterDecay, macros.filterSustain,
-                               macros.filterRelease);
+                               macros.filterRelease, macros.filterEnvAmount);
             }
             if (part.kit[n].subpars != nullptr)
             {
                 auto* sub = part.kit[n].subpars;
                 applyEnvelope (sub->AmpEnvelope, instance.bases.subAmp[(size_t) n],
                                macros.ampAttack, macros.ampDecay, macros.ampSustain,
-                               macros.ampRelease);
+                               macros.ampRelease, 0);
                 applyEnvelope (sub->GlobalFilterEnvelope, instance.bases.subFilter[(size_t) n],
                                macros.filterAttack, macros.filterDecay, macros.filterSustain,
-                               macros.filterRelease);
+                               macros.filterRelease, macros.filterEnvAmount);
             }
             if (part.kit[n].padpars != nullptr)
             {
                 auto* pad = part.kit[n].padpars;
                 applyEnvelope (pad->AmpEnvelope, instance.bases.padAmp[(size_t) n],
                                macros.ampAttack, macros.ampDecay, macros.ampSustain,
-                               macros.ampRelease);
+                               macros.ampRelease, 0);
                 applyEnvelope (pad->FilterEnvelope, instance.bases.padFilter[(size_t) n],
                                macros.filterAttack, macros.filterDecay, macros.filterSustain,
-                               macros.filterRelease);
+                               macros.filterRelease, macros.filterEnvAmount);
             }
         }
 
@@ -1195,6 +1350,8 @@ private:
             for (int n = 0; n < NUM_KIT_ITEMS; ++n)
                 if (part.kit[n].subpars != nullptr)
                     part.kit[n].Psubenabled = macros.subEngine == 1;
+        // O PADsynth não entra aqui: ligar/desligar exige gerar as tabelas
+        // (`applyparameters`), então é um macro "assado" no reload.
 
         // FX internos: tipo e 3 parâmetros. Só mexe quando o tipo foi escolhido.
         for (int i = 0; i < 3; ++i)
@@ -1217,6 +1374,57 @@ private:
             return;
         lastMacros = macros;
         writeMacros (part, macros, *instance);
+    }
+
+    /** O PADsynth precisa regerar as tabelas: o reload é pedido ao worker. */
+    void parameterChanged (const juce::String& parameterID, float newValue) override
+    {
+        if (parameterID != "padEngine")
+            return;
+        if ((int) std::lround (newValue) == bakedPadEngine.load (std::memory_order_relaxed))
+            return;
+        triggerAsyncUpdate();
+    }
+
+    /**
+     * Macros que só valem depois de `applyparameters` (tabelas do PADsynth).
+     * Roda no worker/load, antes de aplicar os parâmetros.
+     */
+    void applyBakedMacros (ZynInstance& fresh)
+    {
+        const int pad = (int) std::lround (value ("padEngine"));
+        bakedPadEngine.store (pad, std::memory_order_relaxed);
+        if (pad < 0 || fresh.part == nullptr)
+            return;
+
+        for (int n = 0; n < NUM_KIT_ITEMS; ++n)
+        {
+            auto& item = fresh.part->kit[n];
+            const bool hasEngine = item.adpars != nullptr || item.subpars != nullptr;
+            if (! hasEngine && n != 0)
+                continue;
+
+            if (pad == 1 && item.padpars == nullptr)
+            {
+                item.padpars = new zyn::PADnoteParameters (
+                    *fresh.synth, fresh.fft.get(), fresh.absTime.get());
+                item.padpars->defaults();
+            }
+            if (item.padpars != nullptr)
+                item.Ppadenabled = pad == 1;
+        }
+    }
+
+    /** Message thread: recarrega o preset com o fade da troca de programa. */
+    void handleAsyncUpdate() override
+    {
+        if (programs.empty())
+            return;
+        const int target = juce::jlimit (0, (int) programs.size() - 1, currentProgram);
+        if (loader != nullptr)
+            loader->request (target);
+        else
+            loadProgramOnWorker (target);
     }
 
     /** Monta um instrumento novo (padrão do Zyn) fora da thread de áudio. */
@@ -1259,6 +1467,18 @@ private:
                 base.decay = envelope->D_dt;
                 base.release = envelope->R_dt;
                 base.sustain = (int) envelope->PS_val;
+                base.amount = (int) envelope->PA_val;
+            }
+            return base;
+        };
+
+        const auto captureLfo = [] (zyn::LFOParams* lfo)
+        {
+            LfoBase base;
+            if (lfo != nullptr)
+            {
+                base.intensity = (int) lfo->Pintensity;
+                base.rate = lfo->freq;
             }
             return base;
         };
@@ -1271,6 +1491,11 @@ private:
                 fresh.bases.adVolume[(size_t) n] = ad->GlobalPar.Volume;
                 fresh.bases.adAmp[(size_t) n] = captureEnvelope (ad->GlobalPar.AmpEnvelope);
                 fresh.bases.adFilter[(size_t) n] = captureEnvelope (ad->GlobalPar.FilterEnvelope);
+                fresh.bases.adDetune[(size_t) n] = (int) ad->GlobalPar.PDetune;
+                fresh.bases.adBandwidth[(size_t) n] = (int) ad->GlobalPar.PBandwidth;
+                fresh.bases.adFreqLfo[(size_t) n] = captureLfo (ad->GlobalPar.FreqLfo);
+                fresh.bases.adAmpLfo[(size_t) n] = captureLfo (ad->GlobalPar.AmpLfo);
+                fresh.bases.adFilterLfo[(size_t) n] = captureLfo (ad->GlobalPar.FilterLfo);
             }
             if (fresh.part->kit[n].subpars != nullptr)
             {
@@ -1278,6 +1503,7 @@ private:
                 fresh.bases.subVolume[(size_t) n] = sub->Volume;
                 fresh.bases.subAmp[(size_t) n] = captureEnvelope (sub->AmpEnvelope);
                 fresh.bases.subFilter[(size_t) n] = captureEnvelope (sub->GlobalFilterEnvelope);
+                fresh.bases.subDetune[(size_t) n] = (int) sub->PDetune;
             }
             if (fresh.part->kit[n].padpars != nullptr)
             {
@@ -1285,6 +1511,10 @@ private:
                 fresh.bases.padVolume[(size_t) n] = pad->PVolume;
                 fresh.bases.padAmp[(size_t) n] = captureEnvelope (pad->AmpEnvelope);
                 fresh.bases.padFilter[(size_t) n] = captureEnvelope (pad->FilterEnvelope);
+                fresh.bases.padDetune[(size_t) n] = (int) pad->PDetune;
+                fresh.bases.padFreqLfo[(size_t) n] = captureLfo (pad->FreqLfo);
+                fresh.bases.padAmpLfo[(size_t) n] = captureLfo (pad->AmpLfo);
+                fresh.bases.padFilterLfo[(size_t) n] = captureLfo (pad->FilterLfo);
             }
         }
     }
@@ -1297,6 +1527,7 @@ private:
     void finishInstance (ZynInstance& fresh, ZynLoadProfile* profile = nullptr)
     {
         const auto applyStart = diagTicksNow();
+        applyBakedMacros (fresh);
         fresh.part->applyparameters();
         if (profile != nullptr)
             profile->applyParametersMs = diagElapsedMs (applyStart);
