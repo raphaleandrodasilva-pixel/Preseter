@@ -17,7 +17,7 @@ import { checkForUpdates, isUnpackedBuild, setupUpdater } from './updater';
 
 const exeAt = (directory: string): void => {
   vi.mocked(app.getPath).mockImplementation((name: string) =>
-    name === 'exe' ? `${directory}\\Preseter.exe` : `${directory}\\${name}`
+    name === 'exe' ? `${directory}/Preseter.exe` : `${directory}/${name}`
   );
 };
 
@@ -42,21 +42,24 @@ describe('updater', () => {
   });
 
   it('reconhece build não instalado', () => {
-    exeAt('C:\\repo\\release\\win-unpacked');
+    exeAt('C:/repo/release/win-unpacked');
     expect(isUnpackedBuild()).toBe(true);
 
     exeAt('/home/user/preseter/release/linux-unpacked');
     expect(isUnpackedBuild()).toBe(true);
 
-    exeAt('C:\\Users\\rapha\\AppData\\Local\\Programs\\Preseter');
+    exeAt('/home/user/.local/share/Preseter');
     expect(isUnpackedBuild()).toBe(false);
 
-    process.env.PORTABLE_EXECUTABLE_DIR = 'C:\\portable';
+    exeAt('C:/Users/rapha/AppData/Local/Programs/Preseter');
+    expect(isUnpackedBuild()).toBe(false);
+
+    process.env.PORTABLE_EXECUTABLE_DIR = 'C:/portable';
     expect(isUnpackedBuild()).toBe(true);
   });
 
   it('não verifica atualização em cópia não instalada', async () => {
-    exeAt('C:\\repo\\release\\win-unpacked');
+    exeAt('C:/repo/release/win-unpacked');
     await checkForUpdates(false);
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
 
@@ -69,11 +72,11 @@ describe('updater', () => {
   });
 
   it('verifica na versão instalada e não registra o updater na cópia solta', async () => {
-    exeAt('C:\\Users\\rapha\\AppData\\Local\\Programs\\Preseter');
+    exeAt('/home/user/.local/share/Preseter');
     await checkForUpdates(false);
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1);
 
-    exeAt('C:\\repo\\release\\win-unpacked');
+    exeAt('C:/repo/release/win-unpacked');
     setupUpdater(() => false);
     expect(autoUpdater.on).not.toHaveBeenCalled();
   });
