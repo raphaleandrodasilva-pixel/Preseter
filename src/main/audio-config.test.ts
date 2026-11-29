@@ -24,14 +24,14 @@ const asioDevice: NonNullable<AudioDeviceSnapshot['current']> = {
 };
 
 describe('audio configuration matching', () => {
-  it('defaults legacy ASIO settings to following the device but preserves explicit choices', () => {
+  it('does not force ASIO into following the device', () => {
     expect(normalizeAudioSettings({ type: 'ASIO', sampleRate: 44100, bufferSize: 512 }))
       .toMatchObject({
-        followDevice: true,
         useDefaultChannels: true,
         sampleRate: 44100,
         bufferSize: 512,
       });
+    expect(normalizeAudioSettings({ type: 'ASIO' }).followDevice).toBeUndefined();
     expect(normalizeAudioSettings({ type: 'ASIO', followDevice: false })).toMatchObject({
       followDevice: false,
       useDefaultChannels: true,
@@ -119,5 +119,74 @@ describe('audio configuration matching', () => {
     });
     expect(resolved.settings.input).toBeUndefined();
     expect(audioOptionsMatch(fallback, resolved.settings)).toBe(true);
+  });
+
+  it('keeps the manual rate/buffer when the driver accepted them', () => {
+    const options: AudioStartOptions = {
+      type: 'ASIO',
+      input: 'ASIO4ALL v2',
+      output: 'ASIO4ALL v2',
+      inputs: 0,
+      outputs: 2,
+      sampleRate: 48000,
+      bufferSize: 256,
+      followDevice: false,
+    };
+
+    const resolved = resolveAudioSettings(options, snapshot({
+      ...asioDevice,
+      sampleRate: 48000,
+      bufferSize: 256,
+    }));
+
+    expect(resolved.fellBack).toBe(false);
+    expect(resolved.settings).toMatchObject({
+      sampleRate: 48000,
+      bufferSize: 256,
+      followDevice: false,
+    });
+  });
+
+  it('keeps the manual choice when the driver ignores it (UI avisa)', () => {
+    const options: AudioStartOptions = {
+      type: 'ASIO',
+      input: 'ASIO4ALL v2',
+      output: 'ASIO4ALL v2',
+      inputs: 0,
+      outputs: 2,
+      sampleRate: 48000,
+      bufferSize: 256,
+      followDevice: false,
+    };
+
+    const resolved = resolveAudioSettings(options, snapshot(asioDevice));
+
+    expect(resolved.fellBack).toBe(false);
+    expect(resolved.settings).toMatchObject({
+      sampleRate: 48000,
+      bufferSize: 256,
+      followDevice: false,
+    });
+  });
+
+  it('stores the actual driver values when following the device', () => {
+    const options: AudioStartOptions = {
+      type: 'ASIO',
+      inputs: 0,
+      outputs: 2,
+      useDefaultChannels: true,
+      sampleRate: 48000,
+      bufferSize: 256,
+      followDevice: true,
+    };
+
+    const resolved = resolveAudioSettings(options, snapshot(asioDevice));
+
+    expect(resolved.fellBack).toBe(false);
+    expect(resolved.settings).toMatchObject({
+      sampleRate: 44100,
+      bufferSize: 512,
+      followDevice: true,
+    });
   });
 });

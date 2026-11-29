@@ -17,6 +17,7 @@ import {
   PreseterConcertFile,
   RecentConcert,
   SessionState,
+  Insert,
 } from '../../shared/types';
 import {
   buildConcertFile,
@@ -69,6 +70,8 @@ export interface LegacyConcertPayload {
 export class ConcertManager extends EventEmitter {
   private file: PreseterConcertFile;
   private filePath: string | null = null;
+  /** Normaliza os inserts (caminho + referência portátil) antes de gravar. */
+  private insertNormalizer: ((insert: Insert) => Insert) | null = null;
   private savedSignature: string;
   private recent: RecentConcert[] = [];
   private session: SessionState = { concertPath: null, lastPatchId: null };
@@ -158,6 +161,36 @@ export class ConcertManager extends EventEmitter {
     this.writeSession({ lastPatchId: id });
   }
 
+  /** Define como normalizar inserts (caminho + `bundled`) antes de salvar. */
+  setInsertNormalizer(normalize: ((insert: Insert) => Insert) | null): void {
+    this.insertNormalizer = normalize;
+  }
+
+  /** Aplica o normalizador em todos os inserts do concert aberto. */
+  private normalizeInserts(normalize: (insert: Insert) => Insert): void {
+    const visit = (inserts?: Insert[]): void => {
+      for (const insert of inserts ?? []) {
+        const next = normalize(insert);
+        if (next.path !== insert.path || next.bundled !== insert.bundled) {
+          insert.path = next.path;
+          insert.bundled = next.bundled;
+        }
+      }
+    };
+
+    for (const patch of this.file.patches) {
+      for (const assignment of patch.plugins ?? []) visit(assignment.inserts);
+      visit(patch.master?.inserts);
+    }
+    for (const set of this.file.sets) {
+      for (const strip of set.strips ?? []) visit(strip.inserts);
+    }
+    for (const strip of this.file.concert.strips ?? []) visit(strip.inserts);
+    const buses = this.file.concert.settings.buses;
+    for (const bus of buses.aux ?? []) visit(bus.inserts);
+    for (const bus of buses.outputs ?? []) visit(bus.inserts);
+  }
+
   // === Ciclo de vida do concert ===
 
   newConcert(
@@ -201,6 +234,7 @@ export class ConcertManager extends EventEmitter {
     if (!filePath) {
       throw new Error('O concert ainda não tem um arquivo; escolha onde salvá-lo.');
     }
+    if (this.insertNormalizer) this.normalizeInserts(this.insertNormalizer);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, serializeConcertFile(this.file), 'utf8');
     this.filePath = filePath;

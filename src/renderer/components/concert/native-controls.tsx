@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { MidiLearnContext } from './midi-learn';
 
 /** Controles compartilhados pelas janelas dos instrumentos nativos. */
 
@@ -93,10 +94,16 @@ interface KnobProps {
   onReset?: () => void;
   /** Passo da roda do mouse (normalizado); shift usa um quinto dele. */
   step?: number;
+  /** Nome do parâmetro no motor (para o MIDI learn); padrão: o label. */
+  learnKey?: string;
 }
 
-export const Knob: React.FC<KnobProps> = ({ label, value, display, onChange, onReset, step = KNOB_WHEEL_STEP }) => {
+export const Knob: React.FC<KnobProps> = ({
+  label, value, display, onChange, onReset, step = KNOB_WHEEL_STEP, learnKey,
+}) => {
   const interaction = useKnobInteraction(value, onChange, step);
+  const learnLookup = useContext(MidiLearnContext);
+  const learn = learnLookup?.(learnKey ?? label) ?? null;
 
   return (
     <div className="flex min-w-[74px] flex-col items-center gap-1">
@@ -110,6 +117,14 @@ export const Knob: React.FC<KnobProps> = ({ label, value, display, onChange, onR
         onPointerMove={interaction.onPointerMove}
         onPointerUp={interaction.onPointerUp}
         onPointerCancel={interaction.onPointerUp}
+        onContextMenu={learn
+          ? (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (learn.armed) learn.cancel();
+            else learn.arm();
+          }
+          : undefined}
         onDoubleClick={onReset
           ? (event) => { event.preventDefault(); event.stopPropagation(); onReset(); }
           : undefined}
@@ -133,6 +148,43 @@ export const Knob: React.FC<KnobProps> = ({ label, value, display, onChange, onR
       </div>
       <span className="text-[10px] font-semibold text-white">{display}</span>
       <span className="text-[9px]" style={{ color: '#8E8E93' }}>{label}</span>
+      {learn && (
+        <button
+          type="button"
+          aria-label={`MIDI de ${label}`}
+          className="rounded px-1.5 py-0.5 text-[8px] font-semibold"
+          style={learn.armed
+            ? { background: '#FF9F0A', color: '#1C1C1E' }
+            : learn.mapping
+              ? { background: 'rgba(10,132,255,0.18)', color: '#64B5FF', border: '1px solid rgba(10,132,255,0.45)' }
+              : { background: 'rgba(255,255,255,0.04)', color: '#8E8E93', border: '1px solid #3A3A3C' }}
+          title={learn.armed
+            ? 'Ouvindo o próximo CC · Esc cancela'
+            : learn.mapping
+              ? `CC ${learn.mapping.source.controllerNumber} na ch ${(learn.mapping.source.channel ?? 0) + 1} · clique para remover`
+              : 'Aprender MIDI (próximo CC) · botão direito no knob também arma'}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (learn.armed) learn.cancel();
+            else if (learn.mapping) learn.clear();
+            else learn.arm();
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (learn.mapping) learn.clear();
+            else if (learn.armed) learn.cancel();
+            else learn.arm();
+          }}
+        >
+          {learn.armed
+            ? 'Ouvindo…'
+            : learn.mapping
+              ? `CC ${learn.mapping.source.controllerNumber}`
+              : 'MIDI'}
+        </button>
+      )}
     </div>
   );
 };
@@ -241,6 +293,7 @@ export const ParamKnob: React.FC<ParamKnobProps> = ({
     <div className="flex flex-col items-center gap-1">
       <Knob
         label={label}
+        learnKey={paramName}
         value={normalized}
         display={display ? display(real) : `${real.toFixed(decimals)}`}
         onChange={(value) => setNamed(paramName, value)}

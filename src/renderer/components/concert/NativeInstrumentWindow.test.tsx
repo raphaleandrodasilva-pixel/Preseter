@@ -292,3 +292,49 @@ describe('NativeInstrumentWindow — Preseter Synth2', () => {
     expect(onLearnMapping).not.toHaveBeenCalled();
   });
 });
+
+describe('MIDI learn nos instrumentos nativos', () => {
+  it('mostra o CC mapeado, arma com o botão direito e cancela com Esc', async () => {
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(PIANO_PARAMS));
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
+      pluginFor('preseter.piano', ['mda Piano']),
+    ]);
+
+    const onLearnMapping = vi.fn();
+    const onClearMapping = vi.fn();
+    render(
+      <AppProvider>
+        <NativeInstrumentWindow
+          kind="piano"
+          layerId="patch:layer:0"
+          assignment={assignmentFor('preseter.piano')}
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+          mappings={[{
+            id: 'm1',
+            source: { type: 'cc', channel: 0, controllerNumber: 74 },
+            patchId: 'patch-1',
+            pluginPath: 'preseter.piano',
+            parameterId: '1',
+            paramOwner: 'patch:layer:0',
+          }]}
+          onLearnMapping={onLearnMapping}
+          onClearMapping={onClearMapping}
+        />
+      </AppProvider>
+    );
+
+    const badge = await screen.findByRole('button', { name: 'MIDI de Release' });
+    expect(badge).toHaveTextContent('CC 74');
+
+    fireEvent.click(badge);
+    expect(onClearMapping).toHaveBeenCalledWith('1');
+
+    fireEvent.contextMenu(screen.getByLabelText('Release'));
+    expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('Ouvindo…');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('CC 74');
+    expect(onLearnMapping).not.toHaveBeenCalled();
+  });
+});

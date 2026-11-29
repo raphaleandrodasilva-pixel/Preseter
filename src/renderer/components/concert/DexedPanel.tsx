@@ -31,6 +31,7 @@ const DexedKnob: React.FC<{
 }> = ({ param, onChange }) => (
   <Knob
     label={shortName(param.name)}
+    learnKey={param.name}
     value={param.value}
     display={displayOf(param)}
     onChange={(value) => void onChange(param.name, value)}

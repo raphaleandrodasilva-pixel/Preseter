@@ -101,9 +101,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
     const output = savedOutput || activeOutput;
     setAudioInput(input && selectedType?.inputs.includes(input) ? input : '');
     setAudioOutput(output && selectedType?.outputs.includes(output) ? output : '');
-    setSampleRate(audioDevices.current?.sampleRate ?? audioSettings?.sampleRate ?? 48000);
-    setBufferSize(audioDevices.current?.bufferSize ?? audioSettings?.bufferSize ?? 512);
-    setFollowDevice(audioSettings?.followDevice ?? /asio/i.test(savedType));
+    const follow = audioSettings?.followDevice ?? false;
+    setSampleRate(follow
+      ? (audioDevices.current?.sampleRate ?? audioSettings?.sampleRate ?? 48000)
+      : (audioSettings?.sampleRate ?? audioDevices.current?.sampleRate ?? 48000));
+    setBufferSize(follow
+      ? (audioDevices.current?.bufferSize ?? audioSettings?.bufferSize ?? 512)
+      : (audioSettings?.bufferSize ?? audioDevices.current?.bufferSize ?? 512));
+    setFollowDevice(follow);
     const channels = audioSettings?.outputs ?? audioDevices.current?.outputChannels ?? 2;
     setAudioOutputPairs(Math.max(1, Math.min(4, Math.ceil(channels / 2))));
   }, [audioDevices, audioSettings]);
@@ -147,15 +152,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
       ? currentAudio.availableSampleRates
       : [44100, 48000, 88200, 96000, 176400, 192000]),
   ];
-  if (currentAudio && !availableSampleRates.includes(currentAudio.sampleRate))
-    availableSampleRates.push(currentAudio.sampleRate);
+  for (const value of [currentAudio?.sampleRate, sampleRate]) {
+    if (value && !availableSampleRates.includes(value)) availableSampleRates.push(value);
+  }
   const availableBufferSizes = [
     ...(currentAudio?.availableBufferSizes?.length
       ? currentAudio.availableBufferSizes
       : [64, 128, 256, 480, 512, 1024, 2048]),
   ];
-  if (currentAudio && !availableBufferSizes.includes(currentAudio.bufferSize))
-    availableBufferSizes.push(currentAudio.bufferSize);
+  for (const value of [currentAudio?.bufferSize, bufferSize]) {
+    if (value && !availableBufferSizes.includes(value)) availableBufferSizes.push(value);
+  }
   const audioLatencyMs =
     currentAudio && currentAudio.sampleRate > 0
       ? (currentAudio.bufferSize / currentAudio.sampleRate) * 1000
@@ -365,7 +372,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                       // o usuário escolhe. Sem entrada escolhida aplicamos inputs: 0.
                       setAudioInput('');
                       setAudioOutput('');
-                      setFollowDevice(/asio/i.test(nextType));
+                      setFollowDevice(false);
                     }}
                     className="hw-inset mt-1 w-full px-2 py-2 text-xs text-slate-100"
                   >
@@ -478,11 +485,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                   <span>
                     <span className="font-semibold text-white">Seguir o dispositivo</span>
                     <span className="mt-0.5 block" style={{ color: '#9A9AA0' }}>
-                      Não força taxa nem buffer; usa o que o driver abriu. Recomendado para
-                      ASIO quando a interface trabalha em 48 kHz e o app estava em 44.1 kHz.
+                      Não envia taxa nem buffer: usa o que o driver abriu. Desmarcado (padrão), a
+                      sua escolha é aplicada; se o driver recusar, o app avisa aqui embaixo.
                     </span>
                   </span>
                 </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="hw-squarebtn px-3 py-1.5 text-[10px] disabled:opacity-40"
+                    style={{ color: '#EDEDEF' }}
+                    disabled={audioBusy || !currentAudio}
+                    onClick={() => {
+                      if (!currentAudio) return;
+                      setSampleRate(currentAudio.sampleRate);
+                      setBufferSize(currentAudio.bufferSize);
+                      setFollowDevice(false);
+                      setAudioNotice(
+                        `Configuração do driver: ${currentAudio.sampleRate} Hz · buffer ${currentAudio.bufferSize}. Clique em “Aplicar e iniciar áudio”.`
+                      );
+                    }}
+                    title="Copia a taxa e o buffer que o driver está usando para os campos acima"
+                  >
+                    Usar a configuração do driver
+                  </button>
+                  {currentAudio && (
+                    <span className="text-[10px]" style={{ color: '#8E8E93' }}>
+                      Driver agora: {currentAudio.sampleRate} Hz · buffer {currentAudio.bufferSize}
+                    </span>
+                  )}
+                </div>
                 <label className="block text-xs" style={{ color: '#9A9AA0' }}>
                   Saídas estéreo
                   <select
@@ -504,20 +536,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                   <button
                     onClick={async () => {
                       setAudioBusy(true);
-                      const started = await startAudio({
-                        type: audioType || undefined,
-                        input: audioInput || undefined,
-                        output: audioOutput || undefined,
-                        inputs: audioInput ? 2 : 0,
-                        outputs: audioOutputPairs * 2,
-                        useDefaultChannels: /asio/i.test(audioType),
-                        ...(followDevice ? { followDevice: true } : { sampleRate, bufferSize }),
-                      });
-                      if (!started) {
-                        const channels = audioSettings?.outputs ?? audioDevices?.current?.outputChannels ?? 2;
-                        setAudioOutputPairs(Math.max(1, Math.min(4, Math.ceil(channels / 2))));
+                      setAudioNotice(null);
+                      try {
+                        const result = await startAudio({
+                          type: audioType || undefined,
+                          input: audioInput || undefined,
+                          output: audioOutput || undefined,
+                          inputs: audioInput ? 2 : 0,
+                          outputs: audioOutputPairs * 2,
+                          useDefaultChannels: /asio/i.test(audioType),
+                          followDevice,
+                          sampleRate,
+                          bufferSize,
+                        });
+                        const current = result?.devices.current ?? null;
+                        if (!result || !current) {
+                          const channels = audioSettings?.outputs ?? audioDevices?.current?.outputChannels ?? 2;
+                          setAudioOutputPairs(Math.max(1, Math.min(4, Math.ceil(channels / 2))));
+                          setAudioNotice(result ? 'Áudio reiniciado, mas nenhum dispositivo abriu.' : 'Falha ao iniciar o áudio.');
+                        } else if (followDevice) {
+                          setAudioNotice(
+                            `Áudio reiniciado: ${current.type} · ${current.sampleRate} Hz · buffer ${current.bufferSize} (definido pelo driver).`
+                          );
+                        } else if (current.sampleRate !== sampleRate || current.bufferSize !== bufferSize) {
+                          setAudioNotice(
+                            `O driver abriu ${current.sampleRate} Hz · buffer ${current.bufferSize} (pedido ${sampleRate} Hz · ${bufferSize}). Em ASIO, ajuste no Painel do driver.`
+                          );
+                        } else {
+                          setAudioNotice(
+                            `Áudio reiniciado: ${current.type} · ${current.sampleRate} Hz · buffer ${current.bufferSize}.`
+                          );
+                        }
+                      } finally {
+                        setAudioBusy(false);
                       }
-                      setAudioBusy(false);
                     }}
                     disabled={audioBusy}
                     className="flex-1 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
@@ -571,8 +623,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                         setAudioNotice('Painel do driver aberto. Feche-o para continuar.');
                         try {
                           await window.electronAPI.audioControlPanel();
+                          const restarted = await window.electronAPI.audioRestart();
                           await refreshAudioSettings();
-                          setAudioNotice('Painel do driver fechado.');
+                          const current = restarted.devices.current;
+                          setAudioNotice(current
+                            ? `Áudio reiniciado com a configuração do driver: ${current.type} · ${current.sampleRate} Hz · buffer ${current.bufferSize}.`
+                            : 'Painel do driver fechado; o áudio reiniciou sem dispositivo.');
                         } catch (error) {
                           setAudioNotice(
                             error instanceof Error ? error.message : 'Não foi possível abrir o painel do driver.'

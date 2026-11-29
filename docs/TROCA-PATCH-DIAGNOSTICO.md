@@ -262,3 +262,20 @@ converte os samples na primeira preparação (uma vez só, fica no cache em disc
 > confirmar que o silêncio na troca desapareceu.
 
 
+
+## 10. Inserts de efeito: caminho portátil (1.3.7)
+
+O patch guardava o **caminho absoluto** do plugin de cada insert. Quando o app mudava de pasta
+(portátil → instalado, update, outro PC), todos os efeitos do patch paravam de carregar — sintoma
+O insert ainda não está carregado na janela do efeito. Medi 118 inserts mortos no Factory 64 e 83 em
+cada Factory 40 Efeitos.
+
+Agora cada insert guarda também undled (calfnxt/calfNXTPhaser.vst3, guitarix/gx_amp.lv2),
+resolvido contra a pasta atual do app na carga (ordem: undled → path → nome do arquivo nas pastas
+empacotadas → pluginId/catálogo). Ao salvar, os inserts antigos são normalizados.
+
+- src/main/vst/insert-resolver.ts — resolvedor (com testes em insert-resolver.test.ts).
+- ConcertManager.setInsertNormalizer — reescreve caminho + undled antes de gravar.
+- scripts/repair-concert-effects.js — corrige arquivos existentes (--write, gera .bak).
+- Falha de resolução vai para o log como insert-missing (antes morria calada).
+

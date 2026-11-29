@@ -12,7 +12,6 @@ export function normalizeAudioSettings(saved: Partial<SavedAudioSettings> = {}):
   const type = settings.type?.toLowerCase();
   return {
     ...settings,
-    ...(settings.followDevice === undefined && type?.includes('asio') ? { followDevice: true } : {}),
     ...(type?.includes('asio') ? { useDefaultChannels: true } : {}),
     ...(type === 'windows audio' ? { type: 'Windows Audio (Low Latency Mode)' } : {}),
   };
@@ -52,26 +51,35 @@ export function resolveAudioSettings(
 ): { settings: SavedAudioSettings; fellBack: boolean } {
   const settings: SavedAudioSettings = { ...options, enabled: true };
   const current = devices.current;
+  if (!current) return { settings, fellBack: false };
+
+  // Seguindo o dispositivo, taxa/buffer salvos são os que o driver abriu (é o
+  // que a tela mostra). Escolhendo manualmente, a escolha do usuário é mantida
+  // — a UI avisa quando o driver ignorar.
+  const withDeviceValues: SavedAudioSettings = options.followDevice
+    ? { ...settings, sampleRate: current.sampleRate, bufferSize: current.bufferSize }
+    : settings;
+
   const requestedType = options.type?.trim();
   const requestedOutput = options.output?.trim();
   const requestedInput = options.input?.trim();
-  const isAsio = current?.type.toLowerCase().includes('asio') === true;
-  const requestedDeviceChanged = !!current && (
+  const isAsio = current.type.toLowerCase().includes('asio');
+  const requestedDeviceChanged = (
     (!!requestedOutput && current.name.toLowerCase() !== requestedOutput.toLowerCase())
     || (isAsio && !!requestedInput
       && current.name.toLowerCase() !== requestedInput.toLowerCase())
   );
-  const fellBack = !!current && (
+  const fellBack = (
     (!!requestedType && current.type.toLowerCase() !== requestedType.toLowerCase())
     || requestedDeviceChanged
   );
 
-  if (!fellBack || !current) return { settings, fellBack: false };
+  if (!fellBack) return { settings: withDeviceValues, fellBack: false };
 
   return {
     fellBack: true,
     settings: {
-      ...settings,
+      ...withDeviceValues,
       type: current.type,
       input: isAsio ? current.name : undefined,
       output: current.name,

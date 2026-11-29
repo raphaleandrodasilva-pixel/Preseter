@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { audioOptionsMatch, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
 import { VstManager } from './vst/VstManager';
+import { resolveInsertPlugin } from './vst/insert-resolver';
 import { VstPresetLibrary } from './vst/VstPresetLibrary';
 import { PresetManager } from './preset/PresetManager';
 import { LayoutManager } from './layout/LayoutManager';
@@ -20,20 +21,13 @@ import { analyzeCollectionConcert } from './collection/generateCollection';
 import { buildLibraryFromConcert } from './library/exportLibrary';
 import {
   describeMissing,
-  generateLibrary,
-  inspectLibrary,
   installedPlugins,
-  listLibraries,
   needsBundledEffectsScan,
-  readLibraryFile,
   type LibraryEnvironment,
 } from './library/LibraryService';
 import {
-  EXTERNAL_LIBRARY_SOURCE,
   LIBRARY_FILE_NAME,
   safeFileName,
-  type LibraryFile,
-  type LibrarySummary,
 } from '../shared/library/format';
 import { SAMPLE_LIBRARY_FILES } from '../shared/collection-presets';
 import { collectConcertPrepareItems, type SamplerPrepareItem } from './concert/prepare';
@@ -164,8 +158,6 @@ class MainWindow {
   private backgroundScan = false;
   private vstManager: VstManager;
   private vstPresetLibrary: VstPresetLibrary;
-  /** Último arquivo de biblioteca escolhido no diálogo. */
-  private externalLibraryPath: string | null = null;
   /** Os efeitos do app já foram procurados nesta sessão. */
   private bundledEffectsScanned = false;
   private vstWatchers: fs.FSWatcher[] = [];
@@ -239,6 +231,7 @@ class MainWindow {
     this.presetManager = new PresetManager();
     this.layoutManager = new LayoutManager();
     this.concertManager = new ConcertManager();
+    this.concertManager.setInsertNormalizer((insert) => this.normalizeInsertRef(insert));
     this.audioSettingsPath = path.join(app.getPath('userData'), 'audio-settings.json');
     this.audioLogPath = path.join(app.getPath('userData'), 'audio-session.log');
     this.preferencesPath = path.join(app.getPath('userData'), 'preferences.json');
@@ -1137,55 +1130,6 @@ class MainWindow {
     });
 
 
-    // === Bibliotecas (Arquivo → Gerar Biblioteca…) ===
-
-    ipcMain.handle('library-list', () => ({
-      libraries: listLibraries(this.librariesFolder()).map(
-        ({ filePath: _filePath, ...summary }): LibrarySummary => summary
-      ),
-      defaultFolder: path.join(app.getPath('documents'), 'Preseter', 'Bibliotecas'),
-    }));
-
-    ipcMain.handle('library-inspect', async (_event, source: unknown) => {
-      const library = this.readLibrarySource(source);
-      return inspectLibrary(library, String(source), await this.libraryEnvironment(), (labels) => this.collectionIdsFor(labels));
-    });
-
-    ipcMain.handle('library-pick-file', async () => {
-      const options: Electron.OpenDialogOptions = {
-        title: 'Escolher arquivo de biblioteca',
-        properties: ['openFile'],
-        filters: [{ name: 'Biblioteca do Preseter', extensions: ['json'] }],
-      };
-      const picked = this.window
-        ? await dialog.showOpenDialog(this.window, options)
-        : await dialog.showOpenDialog(options);
-      const filePath = picked.filePaths[0];
-      if (picked.canceled || !filePath) return null;
-      const library = readLibraryFile(filePath);
-      this.externalLibraryPath = filePath;
-      return inspectLibrary(library, EXTERNAL_LIBRARY_SOURCE, await this.libraryEnvironment(), (labels) => this.collectionIdsFor(labels));
-    });
-
-    ipcMain.handle('library-pick-folder', async (_event, current?: unknown) => {
-      const options: Electron.OpenDialogOptions = {
-        title: 'Onde salvar a biblioteca',
-        defaultPath: typeof current === 'string' && current ? current : app.getPath('documents'),
-        properties: ['openDirectory', 'createDirectory'],
-      };
-      const picked = this.window
-        ? await dialog.showOpenDialog(this.window, options)
-        : await dialog.showOpenDialog(options);
-      return picked.canceled ? null : picked.filePaths[0] ?? null;
-    });
-
-    ipcMain.handle('library-generate', async (_event, source: unknown, folder: unknown) => {
-      if (typeof folder !== 'string' || !path.isAbsolute(folder)) {
-        throw new Error('Escolha uma pasta válida para salvar a biblioteca.');
-      }
-      return generateLibrary(this.readLibrarySource(source), await this.libraryEnvironment(), folder);
-    });
-
     // === Loja ===
 
     ipcMain.handle('store-list', () => this.storeService.snapshot());
@@ -1546,7 +1490,7 @@ class MainWindow {
 
     ipcMain.handle('audio-start', async (_event, options: AudioStartOptions) => {
       const request = { ...options, useDefaultChannels: options.useDefaultChannels ?? false };
-      const devices = await this.startAudioLogged(request, 'settings');
+      const devices = await this.startAudioLogged(request, 'settings', true);
       this.writeAudioSettings(resolveAudioSettings(request, devices).settings);
       return { devices, settings: this.readAudioSettings() };
     });
@@ -1628,6 +1572,16 @@ class MainWindow {
     ipcMain.handle('concert-get', () => this.concertManager.getState());
 
     ipcMain.handle('concert-new', async (_event, templateId?: string) => {
+      // Um template só abre com o que ele exige já no computador: evita
+      // concert com patches mudos (a UI já bloqueia, isto protege menu/atalho).
+      const readiness = this.templateReadiness(templateId ?? 'vazio');
+      if (readiness.missing.length > 0) {
+        const names = readiness.missing.map((item) => item.name).join(', ');
+        throw new Error(
+          `Falta instalar para abrir este template: ${names}. Use a Loja para baixar antes de criar o concert.`
+        );
+      }
+
       let plugins = this.vstManager.getScannedPlugins();
       if (templateId === 'fullset' && plugins.length === 0) {
         try {
@@ -2113,7 +2067,12 @@ class MainWindow {
       const inserts = [...(assignment.inserts ?? [])].sort((a, b) => a.slot - b.slot);
       for (const insert of inserts) {
         try {
-          await this.vstManager.stageInsert(layerId, insert.slot, insert.path, insert.bypass ?? false);
+          await this.vstManager.stageInsert(
+            layerId,
+            insert.slot,
+            this.insertRef(insert),
+            insert.bypass ?? false
+          );
         } catch (error) {
           console.warn(`[Preseter] Não foi possível carregar o efeito "${insert.name}":`, error);
           continue;
@@ -2367,6 +2326,45 @@ class MainWindow {
   }
 
   /**
+   * Resolve o plugin de um insert: `bundled` (pasta atual do app) → caminho →
+   * nome do arquivo nas pastas empacotadas → pluginId/catálogo. Sem isso, um
+   * update que muda a pasta do app deixava todos os efeitos sem carregar.
+   */
+  private resolveInsert (insert: Insert): { ref: string; bundled?: string; ok: boolean } {
+    const folders: Record<string, string> = {};
+    const calfnxt = bundledPluginFolder(app.getAppPath(), process.resourcesPath, app.isPackaged);
+    const guitarix = bundledGuitarixFolder(app.getAppPath(), process.resourcesPath, app.isPackaged);
+    if (calfnxt) folders.calfnxt = calfnxt;
+    if (guitarix) folders.guitarix = guitarix;
+    return resolveInsertPlugin(insert, {
+      bundledFolders: folders,
+      scanned: this.vstManager.getScannedPlugins(),
+    });
+  }
+
+  /** Caminho para o motor + referência portátil gravada no patch. */
+  private insertRef (insert: Insert): string {
+    const resolved = this.resolveInsert(insert);
+    if (resolved.bundled && insert.bundled !== resolved.bundled) insert.bundled = resolved.bundled;
+    if (resolved.ref && insert.path !== resolved.ref) insert.path = resolved.ref;
+    if (!resolved.ok) {
+      console.warn('[Preseter] Efeito não encontrado:', insert.name, insert.path ?? '');
+      this.audioLog('insert-missing', { name: insert.name, path: insert.path ?? null });
+    }
+    return resolved.ref;
+  }
+
+  /** Normaliza um insert para gravar: caminho atual + `bundled` quando aplicável. */
+  private normalizeInsertRef (insert: Insert): Insert {
+    const resolved = this.resolveInsert(insert);
+    return {
+      ...insert,
+      path: resolved.ok ? resolved.ref : insert.path,
+      ...(resolved.bundled ? { bundled: resolved.bundled } : {}),
+    };
+  }
+
+  /**
    * Aplica um preset do catálogo num insert (índice → valor 0..1). Só roda
    * quando o patch não tem estado salvo para aquele slot, para não sobrescrever
    * o ajuste do usuário.
@@ -2376,7 +2374,9 @@ class MainWindow {
     insert: Insert,
     presetId: string | undefined
   ): Promise<void> {
-    const values = effectPresetValues(insert.path, presetId, { aux: /^aux[1-4]$/.test(ownerId) });
+    const values = effectPresetValues(insert.bundled ?? insert.path, presetId, {
+      aux: /^aux[1-4]$/.test(ownerId),
+    });
     if (values.length === 0) return;
     for (const { index, value } of values) {
       try {
@@ -2405,6 +2405,8 @@ class MainWindow {
     }
 
     const wanted = [...(inserts ?? [])].sort((a, b) => a.slot - b.slot);
+    // Resolve antes de comparar: o caminho salvo pode ser de outra instalação.
+    for (const insert of wanted) this.insertRef(insert);
     for (const slotState of current) {
       const want = wanted.find((item) => item.slot === slotState.slot);
       if (slotState.loaded && (!want || !samePluginPath(want.path, slotState.path))) {
@@ -2692,7 +2694,6 @@ class MainWindow {
           { label: 'Novo Concert', accelerator: 'CmdOrCtrl+N', click: () => this.sendMenuAction({ action: 'new' }) },
           { label: 'Abrir…', accelerator: 'CmdOrCtrl+O', click: () => this.sendMenuAction({ action: 'open' }) },
           { label: 'Abrir Recente', submenu: recentSubmenu },
-          { label: 'Gerar Biblioteca…', click: () => this.sendMenuAction({ action: 'generate-library' }) },
           { label: 'Exportar como Biblioteca…', click: () => void this.exportConcertAsLibrary() },
           { type: 'separator' },
           { label: 'Salvar', accelerator: 'CmdOrCtrl+S', click: () => this.sendMenuAction({ action: 'save' }) },
@@ -2821,18 +2822,6 @@ class MainWindow {
         detail: error instanceof Error ? error.message : String(error),
       });
     }
-  }
-
-  /** Só lê uma biblioteca da lista do app ou o arquivo escolhido no diálogo. */
-  private readLibrarySource(source: unknown): LibraryFile {
-    if (source === EXTERNAL_LIBRARY_SOURCE) {
-      if (!this.externalLibraryPath) throw new Error('Nenhum arquivo de biblioteca foi escolhido.');
-      return readLibraryFile(this.externalLibraryPath);
-    }
-    const entry = listLibraries(this.librariesFolder()).find((item) => item.id === source);
-    if (!entry) throw new Error('Biblioteca não encontrada.');
-    if (entry.error) throw new Error(entry.error);
-    return readLibraryFile(entry.filePath);
   }
 
   private async libraryEnvironment(): Promise<LibraryEnvironment> {
@@ -3294,9 +3283,10 @@ class MainWindow {
 
   private startAudioLogged(
     options: AudioStartOptions,
-    reason: string
+    reason: string,
+    force = false
   ): Promise<AudioDeviceSnapshot> {
-    return this.enqueueAudioOperation(() => this.startAudioNow(options, reason));
+    return this.enqueueAudioOperation(() => this.startAudioNow(options, reason, force));
   }
 
   private ensureAudioForPlugins(): Promise<AudioDeviceSnapshot> {
@@ -3306,12 +3296,13 @@ class MainWindow {
 
   private async startAudioNow(
     options: AudioStartOptions,
-    reason: string
+    reason: string,
+    force = false
   ): Promise<AudioDeviceSnapshot> {
-    this.audioLog('start-request', { reason, options });
+    this.audioLog('start-request', { reason, options, force });
     try {
       const current = await this.vstManager.getAudioDevices().catch(() => null);
-      if (current && audioOptionsMatch(current, options)) {
+      if (!force && current && audioOptionsMatch(current, options)) {
         this.audioLog('start-skip', { reason, current: current.current });
         return current;
       }

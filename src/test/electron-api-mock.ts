@@ -124,15 +124,6 @@ export function createElectronApiMock(): ElectronApiMock {
     collectionCancel: vi.fn(async () => true),
     collectionOpenFolder: vi.fn(async () => true),
     collectionOpenInstaller: vi.fn(async () => true),
-    libraryList: vi.fn(async () => ({ libraries: [], defaultFolder: 'C:/Documentos/Preseter' })),
-    libraryInspect: vi.fn(async () => {
-      throw new Error('libraryInspect sem mock');
-    }),
-    libraryPickFile: vi.fn(async () => null),
-    libraryPickFolder: vi.fn(async () => null),
-    libraryGenerate: vi.fn(async () => {
-      throw new Error('libraryGenerate sem mock');
-    }),
     storeList: vi.fn(async () => emptyStoreSnapshot()),
     storeSourcesGet: vi.fn(async () => ({
       path: '',

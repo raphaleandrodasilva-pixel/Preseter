@@ -137,15 +137,17 @@ export const TemplatePrepareModal: React.FC<TemplatePrepareModalProps> = ({
               {busy ? 'Baixando…' : 'Baixar o que falta'}
             </button>
           )}
-          <button
-            type="button"
-            className="rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-40"
-            style={{ background: complete ? '#30D158' : '#3A3A3C', color: complete ? '#0B1A10' : '#E5E5EA' }}
-            disabled={busy}
-            onClick={onProceed}
-          >
-            {complete ? 'Criar concert' : 'Criar mesmo assim'}
-          </button>
+          {complete && (
+            <button
+              type="button"
+              className="rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:opacity-40"
+              style={{ background: '#30D158', color: '#0B1A10' }}
+              disabled={busy}
+              onClick={onProceed}
+            >
+              Criar concert
+            </button>
+          )}
         </div>
       </div>
     </div>

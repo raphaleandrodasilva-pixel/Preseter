@@ -12,6 +12,7 @@ import { VstPresetLibrary } from './VstPresetLibrary';
 import { PRESETER_SOUNDS } from '../../shared/preseter-sounds';
 import { staticNativePrograms } from '../../shared/native-presets';
 import { VST_PRESET_CATEGORIES, categorizePreset } from '../../shared/vst-presets';
+import { COLLECTION_SETS } from '../../shared/collection-presets';
 import { findEffect } from '../../shared/effects/catalog';
 import { makeTempDir, removeTempDir } from '../../test/helpers/temp';
 
@@ -48,6 +49,31 @@ describe('presets dos instrumentos nativos', () => {
     expect(at(1190)).toBe('Fábrica/the_mysterious_bank · 0001-strings_pad');
     expect(at(1263)).toBe('Fábrica/the_mysterious_bank_3 · 0011-portal2_lead');
     expect(at(1308)).toBe('Fábrica/the_mysterious_bank_4 · 0027-funky_lead');
+  });
+
+  it('os pads do Full Set usam presets do Zyn (índices guardados)', () => {
+    const zyn = scanZynPrograms(ZYN_BANKS);
+    const display = (index: number) => zyn[index]?.display;
+    const layerOf = (patchName: string) => {
+      for (const [, patches] of COLLECTION_SETS) {
+        const patch = patches.find(([name]) => name === patchName);
+        if (patch) return patch[1][0];
+      }
+      return undefined;
+    };
+
+    const cases: Array<[string, number, string]> = [
+      ['Warm String Pad', 1118, 'Fábrica/Strings · 0010-Strings Pad1'],
+      ['Warm Analog Pad', 973, 'Fábrica/olivers-other · 0014-Warm Pad'],
+      ['Ambient Texture', 442, 'Fábrica/Cris Owl Alvarez · 0031-ambient pad 2'],
+    ];
+
+    for (const [patchName, index, expected] of cases) {
+      const layer = layerOf(patchName);
+      expect(layer?.nativeInstrument).toBe('zyn');
+      expect(layer?.programIndex).toBe(index);
+      expect(display(index)).toBe(expected);
+    }
   });
 
   it('mostra nomes e coleções legíveis', () => {

@@ -10,7 +10,6 @@ import { ConcertShell } from './concert/ConcertShell';
 import { TemplatePicker } from './concert/TemplatePicker';
 import { AboutModal } from './concert/AboutModal';
 import { HelpModal } from './concert/HelpModal';
-import { LibraryGeneratorModal } from './concert/LibraryGeneratorModal';
 import { TemplatePrepareModal } from './concert/TemplatePrepareModal';
 import type { TemplateReadiness } from '@shared/template-requirements';
 import { AppLoadingOverlay } from './ui/AppLoadingOverlay';
@@ -72,8 +71,13 @@ const AppContent: React.FC = () => {
       }
       setPendingTemplate({ id: templateId, readiness });
     } catch {
-      // Sem a análise, cria o concert como antes.
-      await chooseTemplate(templateId);
+      // Sem a análise, tenta criar; se o main recusar (biblioteca faltando),
+      // mostra o motivo em vez de falhar calado.
+      try {
+        await chooseTemplate(templateId);
+      } catch (failure) {
+        showToast(failure instanceof Error ? failure.message : 'Não foi possível criar o concert.');
+      }
     }
   };
 
@@ -374,7 +378,6 @@ const AppContent: React.FC = () => {
       </div>
       {infoModal === 'about' && <AboutModal onClose={closeInfoModal} />}
       {infoModal === 'help' && <HelpModal onClose={closeInfoModal} />}
-      {infoModal === 'library' && <LibraryGeneratorModal onClose={closeInfoModal} />}
       {templatePickerOpen && (
         <TemplatePicker
           templates={concertTemplates}
@@ -396,7 +399,9 @@ const AppContent: React.FC = () => {
           onProceed={() => {
             const id = pendingTemplate.id;
             setPendingTemplate(null);
-            void chooseTemplate(id);
+            void chooseTemplate(id).catch((error) => {
+              showToast(error instanceof Error ? error.message : 'Não foi possível criar o concert.');
+            });
           }}
         />
       )}

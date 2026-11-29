@@ -103,6 +103,19 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
     return unsubscribe;
   }, [learnIndex, onLearnMapping, subscribeMidiLearn]);
 
+  // Esc cancela o "ouvindo" (não remove mapeamentos existentes).
+  useEffect(() => {
+    if (learnIndex === null) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setLearnIndex(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [learnIndex]);
+
   const mappingFor = (index: number): ConcertMapping | undefined =>
     mappings.find((mapping) =>
       mapping.parameterId === String(index)

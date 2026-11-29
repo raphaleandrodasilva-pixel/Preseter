@@ -450,7 +450,7 @@ export interface RecentConcert {
 
 /** Ação disparada pelo menu nativo "Arquivo". */
 export type MenuAction =
-  | { action: 'new' | 'open' | 'generate-library' | 'save' | 'save-as' | 'close' | 'undo' | 'redo' | 'help' | 'about' }
+  | { action: 'new' | 'open' | 'save' | 'save-as' | 'close' | 'undo' | 'redo' | 'help' | 'about' }
   | { action: 'open-recent'; path: string };
 
 /** Resumo de um template de concert mostrado no seletor (Fase 2.3). */
@@ -705,6 +705,12 @@ export interface Insert {
   pluginId: string;
   name: string;
   path: string;
+  /**
+   * Referência portátil de um efeito empacotado com o app
+   * (ex.: `calfnxt/calfNXTPhaser.vst3`, `guitarix/gx_amp.lv2`). Resolvida
+   * contra a pasta atual do app na carga; o `path` fica como fallback.
+   */
+  bundled?: string;
   /** Quando true, o efeito fica carregado mas fora da cadeia de áudio. */
   bypass: boolean;
   /**

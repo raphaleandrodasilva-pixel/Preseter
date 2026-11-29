@@ -10,6 +10,7 @@ import {
   AudioDeviceSnapshot,
   AudioInputSettings,
   AudioInputState,
+  AudioSettingsSnapshot,
   AudioStartOptions,
   MidiThruBlock,
   PlaybackState,
@@ -120,7 +121,7 @@ export interface AppContextType {
   /** true quando o seletor de templates está aberto. */
   templatePickerOpen: boolean;
   /** Modal de ajuda/sobre aberto pelo menu Ajuda. */
-  infoModal: 'help' | 'about' | 'library' | null;
+  infoModal: 'help' | 'about' | null;
   closeInfoModal: () => void;
   /** true quando o template MIDI externo pediu para abrir o editor. */
   externalMidiSetupPending: boolean;
@@ -260,7 +261,7 @@ export interface AppContextType {
   setVstLayerOutput: (layerId: string, output: number) => Promise<boolean>;
   /** `rescan` varre os drivers de áudio de novo (ao abrir as configurações). */
   refreshAudioSettings: (rescan?: boolean) => Promise<void>;
-  startAudio: (options: AudioStartOptions) => Promise<boolean>;
+  startAudio: (options: AudioStartOptions) => Promise<AudioSettingsSnapshot | null>;
   stopAudio: () => Promise<boolean>;
   updatePreferences: (update: Partial<AppPreferences>) => Promise<AppPreferences | null>;
 
@@ -446,7 +447,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [concertRevision, setConcertRevision] = useState(0);
   const [concertTemplates, setConcertTemplates] = useState<ConcertTemplateSummary[]>([]);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
-  const [infoModal, setInfoModal] = useState<'help' | 'about' | 'library' | null>(null);
+  const [infoModal, setInfoModal] = useState<'help' | 'about' | null>(null);
   const [externalMidiSetupPending, setExternalMidiSetupPending] = useState(false);
   /** true depois que o estado do concert foi carregado do main (libera o sync). */
   const concertReady = useRef(false);
@@ -1341,8 +1342,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else if (action.action === 'open') {
           const state = await window.electronAPI.concertOpen();
           if (state) await openConcertState(state);
-        } else if (action.action === 'generate-library') {
-          setInfoModal('library');
         } else if (action.action === 'open-recent') {
           await openConcertState(await window.electronAPI.concertOpenRecent(action.path));
         } else if (action.action === 'save') {
@@ -2333,10 +2332,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAudioDevices(snapshot.devices);
       setAudioSettings(snapshot.settings);
       setMidiError(null);
-      return true;
+      return snapshot;
     } catch (error) {
       setMidiError(error instanceof Error ? error.message : 'Falha ao iniciar o áudio.');
-      return false;
+      return null;
     }
   }, []);
 

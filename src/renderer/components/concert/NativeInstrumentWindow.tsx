@@ -4,6 +4,7 @@ import type { EngineParameter } from '@shared/engine-protocol';
 import { useAppContext } from '../../context/AppContext';
 import { ChoiceButton, Knob, NumberField, ParamKnob } from './native-controls';
 import { Synth2Panel } from './Synth2Panel';
+import { MidiLearnProvider } from './midi-learn';
 import { DrumMachinePanel } from './DrumMachinePanel';
 import { DexedPanel } from './DexedPanel';
 import { ZynPanel } from './ZynPanel';
@@ -87,6 +88,7 @@ const MdaKnob: React.FC<{
   return (
     <Knob
       label={label}
+      learnKey={name}
       value={value}
       display={format(value)}
       onChange={(next) => void setNamed(name, next)}
@@ -589,7 +591,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
           ? Math.round(1 + 31 * valueOf('polyphony'))
           : 64;
 
-  return (
+  const surface = (
     <div className="pointer-events-none fixed inset-0 z-[90]">
       <div
         className="pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl shadow-2xl"
@@ -955,5 +957,20 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
         </div>
       </div>
     </div>
+  );
+
+  // O Synth2 já tem o próprio botão MIDI; os demais ganham o learn compartilhado.
+  if (kind === 'synth2') return surface;
+
+  return (
+    <MidiLearnProvider
+      layerId={layerId}
+      params={params}
+      mappings={mappings}
+      onLearnMapping={onLearnMapping}
+      onClearMapping={onClearMapping}
+    >
+      {surface}
+    </MidiLearnProvider>
   );
 };

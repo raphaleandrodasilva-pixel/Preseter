@@ -59,6 +59,7 @@ const ZynKnob: React.FC<{
 }> = ({ param, onChange, format }) => (
   <Knob
     label={param.name}
+    learnKey={param.name}
     value={param.value}
     display={format ? format(param) : displayOf(param)}
     onChange={(value) => void onChange(param.name, value)}

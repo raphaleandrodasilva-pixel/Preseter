@@ -143,10 +143,12 @@ describe('SettingsModal — formatos do dispositivo de áudio', () => {
 
     const rates = await screen.findByLabelText('Taxa de amostragem') as HTMLSelectElement;
     const buffers = screen.getByLabelText('Tamanho do buffer') as HTMLSelectElement;
+    // As opções vêm do dispositivo; com "Seguir" desmarcado, o valor mostrado é
+    // a escolha salva (mesmo fora da lista do driver, para não sumir sozinha).
     expect(Array.from(rates.options, (option) => Number(option.value))).toEqual([44100, 48000]);
-    expect(Array.from(buffers.options, (option) => Number(option.value))).toEqual([128, 256]);
-    expect(rates.value).toBe('48000');
-    expect(buffers.value).toBe('256');
+    expect(Array.from(buffers.options, (option) => Number(option.value))).toEqual([128, 256, 512]);
+    expect(rates.value).toBe('44100');
+    expect(buffers.value).toBe('512');
   });
 
   it('keeps fallback choices when a backend does not report supported formats', async () => {
@@ -227,7 +229,7 @@ describe('SettingsModal — dispositivos de áudio selecionados', () => {
     await waitFor(() => {
       expect((screen.getByLabelText('Entrada') as HTMLSelectElement).value).toBe('ASIO Input 1');
       expect((screen.getByLabelText('Saída') as HTMLSelectElement).value).toBe('ASIO Output 1');
-      expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).not.toBeChecked();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Geral' }));
@@ -235,7 +237,7 @@ describe('SettingsModal — dispositivos de áudio selecionados', () => {
     await waitFor(() => {
       expect((screen.getByLabelText('Entrada') as HTMLSelectElement).value).toBe('ASIO Input 1');
       expect((screen.getByLabelText('Saída') as HTMLSelectElement).value).toBe('ASIO Output 1');
-      expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).not.toBeChecked();
     });
   });
 
@@ -327,7 +329,7 @@ describe('SettingsModal — dispositivos de áudio selecionados', () => {
     fireEvent.change(screen.getByLabelText('Backend de áudio'), {
       target: { value: 'ASIO' },
     });
-    expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).not.toBeChecked();
   });
 
   it('preserves an explicit manual ASIO configuration', async () => {
@@ -362,5 +364,51 @@ describe('SettingsModal — dispositivos de áudio selecionados', () => {
     await waitFor(() => {
       expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).not.toBeChecked();
     });
+  });
+
+  it('aplica a taxa e o buffer escolhidos e avisa quando o driver ignora', async () => {
+    const devices = createAudioDeviceSnapshot({
+      running: true,
+      asioSupported: true,
+      asioDriverAvailable: true,
+      current: {
+        type: 'ASIO',
+        name: 'ASIO4ALL v2',
+        sampleRate: 44100,
+        bufferSize: 512,
+        inputChannels: 0,
+        outputChannels: 2,
+        outputLatencyMs: 13,
+      },
+      audioTypes: [{ type: 'ASIO', outputs: ['ASIO4ALL v2'], inputs: [] }],
+    });
+    const settings = createSavedAudioSettings({
+      type: 'ASIO',
+      followDevice: false,
+      sampleRate: 48000,
+      bufferSize: 256,
+    });
+    vi.mocked(window.electronAPI.audioSettingsGet).mockResolvedValue(
+      createAudioSettingsSnapshot({ devices, settings })
+    );
+    vi.mocked(window.electronAPI.audioStart).mockResolvedValue({ devices, settings });
+
+    render(
+      <AppProvider>
+        <SettingsModal initialTab="audio" onClose={vi.fn()} />
+      </AppProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: /Seguir o dispositivo/ })).not.toBeChecked();
+      expect((screen.getByLabelText('Taxa de amostragem') as HTMLSelectElement).value).toBe('48000');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar e iniciar áudio' }));
+
+    await waitFor(() => expect(window.electronAPI.audioStart).toHaveBeenCalledWith(
+      expect.objectContaining({ followDevice: false, sampleRate: 48000, bufferSize: 256 })
+    ));
+    expect(await screen.findByText(/O driver abriu 44100 Hz · buffer 512/)).toBeInTheDocument();
   });
 });

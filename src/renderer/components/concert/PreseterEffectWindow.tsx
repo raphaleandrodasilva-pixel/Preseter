@@ -364,6 +364,19 @@ export const PreseterEffectWindow: React.FC<PreseterEffectWindowProps> = ({
     return unsubscribe;
   }, [learnIndex, onLearnMapping, subscribeMidiLearn]);
 
+  // Esc cancela o "ouvindo" sem fechar a janela do efeito.
+  useEffect(() => {
+    if (learnIndex === null) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setLearnIndex(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [learnIndex]);
+
   return (
     <div className="pointer-events-none fixed inset-0 z-[90]">
       <div

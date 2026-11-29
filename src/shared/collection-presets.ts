@@ -330,7 +330,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       }),
     ], PATCH_FX({ r: { preset: 'chamber', db: -14 } })],
     ['Warm String Pad', [
-      N('jx', -3, 0, 127, 'Pad de cordas', 29),
+      N('zyn', -3, 0, 127, 'Pad de cordas', 1118),
     ], PATCH_FX({
       inserts: [FX('calfNXT Chorus', 'ensemble')],
       r: { preset: 'hall', db: -10 },
@@ -486,7 +486,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       d: { preset: 'pingpong', db: -14 },
     })],
     ['Warm Analog Pad', [
-      N('jx', -3, 0, 127, 'Pad analógico', 27),
+      N('zyn', -3, 0, 127, 'Pad analógico', 973),
     ], PATCH_FX({
       inserts: [FX('calfNXT Chorus', 'ensemble')],
       r: { preset: 'hall', db: -10 },
@@ -509,7 +509,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       inserts: [FX('calfNXT Harmonics', 'bass')],
     })],
     ['Ambient Texture', [
-      N('jx', -3, 0, 127, 'Textura ambiente', 48),
+      N('zyn', -3, 0, 127, 'Textura ambiente', 442),
     ], PATCH_FX({
       inserts: [FX('calfNXT Chorus', 'wide'), FX('calfNXT Stereo', 'wide')],
       r: { preset: 'arena', db: -8 },
