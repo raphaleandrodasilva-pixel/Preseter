@@ -82,6 +82,8 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
       'Cada layer tem faixa de notas/velocity, transpose e mapeamento de CC.',
       'MIDI externo: ative o strip de MIDI externo e escolha o dispositivo de saída.',
       'CC1 (modulação) controla o Leslie do órgão e o tremolo dos pianos elétricos.',
+      'MIDI learn: em qualquer knob dos instrumentos nativos, clique em MIDI (ou botão direito) e mande um CC. Esc cancela; clique no CC para remover.',
+      'Áudio: desmarque “Seguir o dispositivo” para aplicar a taxa e o buffer que você escolher. Se o driver recusar, o app avisa; no ASIO o buffer também se ajusta no Painel do driver.',
     ],
   },
   {
