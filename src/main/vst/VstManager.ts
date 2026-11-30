@@ -219,11 +219,20 @@ export class VstManager extends EventEmitter {
    * é silenciado na hora ou mantido até as caudas acabarem. Limpa do cache os layers
    * que não pertencem mais ao patch.
    */
-  async commitPatchSwap(silencePrevious: boolean): Promise<{ active: string[]; lingering: string[] }> {
-    const result = await this.engine.request('commitPatchSwap', { silence: silencePrevious });
+  async commitPatchSwap(
+    silencePrevious: boolean,
+    layers?: string[],
+    exclusive = false
+  ): Promise<{ active: string[]; lingering: string[]; staged?: string[] }> {
+    const result = await this.engine.request('commitPatchSwap', {
+      silence: silencePrevious,
+      ...(layers !== undefined ? { layers, exclusive } : {}),
+    });
     const active = new Set(result.active);
+    const staged = new Set(result.staged ?? []);
     for (const layerId of [...this.loadedPlugins.keys()]) {
-      if (active.has(layerId)) continue;
+      // Patch aquecido continua carregado (staged), só não toca.
+      if (active.has(layerId) || staged.has(layerId)) continue;
       this.loadedPlugins.delete(layerId);
       this.emit('plugin-unloaded', layerId);
     }
@@ -384,6 +393,17 @@ export class VstManager extends EventEmitter {
   /** T0: estatísticas da troca de patch (trava, MIDI, xruns). */
   async swapStats(reset = false): Promise<Record<string, unknown>> {
     return this.engine.request('swapStats', { reset });
+  }
+
+  /** RSS e CPU do processo do engine (aquecimento do concert). */
+  async processStats(): Promise<{ rssBytes?: number; cpuSeconds?: number }> {
+    return this.engine.request('processStats', {});
+  }
+
+  /** Mantém o layer montado (mudo) quando a cauda do patch acaba: voltar fica instantâneo. */
+  async keepLayerMounted(layerId: string, on: boolean): Promise<boolean> {
+    const result = await this.engine.request('keepLayerMounted', { layerId, on });
+    return result?.ok === true;
   }
 
   /** P10: interpolação dos samplers (linear por padrão; hermitian muda o som). */

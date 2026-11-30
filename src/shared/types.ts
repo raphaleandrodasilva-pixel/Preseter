@@ -38,6 +38,13 @@ export interface ConcertPrepareState {
   elapsedMs: number;
   cacheHits: number;
   errors: Array<{ name: string; error: string }>;
+  /** Aquecimento dos patches: quantos já estão montados e o total. */
+  warmupDone?: number;
+  warmupTotal?: number;
+  /** Patches que não couberam na RAM (carregam na primeira visita). */
+  warmupSkipped?: number;
+  /** RSS do engine ao fim do aquecimento, em MB. */
+  warmupRssMb?: number;
 }
 
 /** Resultado detalhado da última varredura de plugins. */

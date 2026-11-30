@@ -837,6 +837,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             currentName: data.name,
             phase: data.phase,
             elapsedMs: Date.now() - previous.startedAt,
+            ...(data.warmup
+              ? { warmupDone: data.warmup.done, warmupTotal: data.warmup.total }
+              : {}),
           }
         : previous);
     });
@@ -853,6 +856,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             elapsedMs: data.elapsedMs,
             cacheHits: data.cacheHits,
             errors: data.errors ?? [],
+            ...(data.warmup
+              ? {
+                  warmupDone: data.warmup.done,
+                  warmupTotal: data.warmup.total,
+                  warmupSkipped: data.warmup.skipped,
+                  warmupRssMb: data.warmup.rssMb,
+                }
+              : {}),
           }
         : previous);
     });

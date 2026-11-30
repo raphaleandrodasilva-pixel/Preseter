@@ -254,7 +254,7 @@ async function setInsert (owner, insert, staged) {
   }
 }
 
-async function stageLoadLayer (layer) {
+async function stageLoadLayer (layer, options = {}) {
   const started = Date.now();
   try {
     await request('stageLoad', {
@@ -412,6 +412,58 @@ async function switchTo (patch, options = {}) {
 
   const busInserts = buildBusInserts(data);
   const rows = [];
+
+  // Aquecimento: monta todos os patches (staged) e depois s? promove cada um.
+  if (flag('warm')) {
+    console.log('aquecendo todos os patches (staged, sem commit)...');
+    const staged = [];
+    const stageStart = Date.now();
+    for (const patch of patches) {
+      const ids = [];
+      for (const layer of patch.layers) {
+        const result = await stageLoadLayer(layer, { noAdopt: true });
+        if (result.ok) ids.push(layer.layerId);
+        else console.log('  falhou', patch.name, layer.name ?? layer.layerId, result.error);
+      }
+      for (const layer of patch.layers) {
+        for (const insert of layer.inserts) {
+          const result = await setInsert(layer.layerId, insert, true);
+          if (!result.ok) console.log('  insert falhou', patch.name, insert.pluginId, result.error);
+        }
+      }
+      if (ids.length > 0) staged.push({ name: patch.name, ids });
+    }
+    const rssAfterStage = (await request('processStats')).rssBytes ?? 0;
+    console.log(`  ${staged.length} patches montados em ${Date.now() - stageStart} ms, RSS ${Math.round(rssAfterStage / 1048576)} MB`);
+
+    const commits = [];
+    for (const entry of staged) {
+      await request('swapStats', { reset: true });
+      const started = Date.now();
+      const result = await request('commitPatchSwap', { silence: false, layers: entry.ids, exclusive: true });
+      const stats = await request('swapStats');
+      commits.push({
+        name: entry.name,
+        ms: Date.now() - started,
+        active: (result.active ?? []).length,
+        staged: (result.staged ?? []).length,
+        gap: Number((stats.maxCallbackGapMs ?? 0).toFixed(2)),
+        xruns: stats.xruns ?? 0,
+      });
+    }
+    const times = commits.map((item) => item.ms).sort((a, b) => a - b);
+    const pick = (q) => times[Math.min(times.length - 1, Math.floor(q * times.length))];
+    console.log(`commits: n=${times.length} p50=${pick(0.5)} p90=${pick(0.9)} max=${times[times.length - 1]} ms; ` +
+      `gapMax=${Math.max(...commits.map((c) => c.gap))} ms; xruns=${commits.reduce((sum, c) => sum + c.xruns, 0)}`);
+    console.log(`por commit: ativos=${commits[0].active}, ainda montados=${commits[0].staged}`);
+    for (const item of [...commits].sort((a, b) => b.ms - a.ms).slice(0, 5))
+      console.log(`  lento: ${item.name} ${item.ms} ms (gap ${item.gap}, xruns ${item.xruns})`);
+    const finalRss = (await request('processStats')).rssBytes ?? 0;
+    console.log(`RSS final: ${Math.round(finalRss / 1048576)} MB`);
+    try { await request('quit', {}, 3000); } catch { /* */ }
+    child.stdin.end();
+    return;
+  }
 
   // P7.1 (prova de conceito): todos os patches carregados, sem commit.
   let allPoC = null;

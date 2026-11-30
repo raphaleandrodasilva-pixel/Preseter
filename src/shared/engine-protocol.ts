@@ -191,6 +191,8 @@ export interface EnginePatchSwapCommitted {
   active: string[];
   /** Layers do patch anterior que continuam soando as caudas. */
   lingering: string[];
+  /** Layers de patches aquecidos que continuam montados e mudos. */
+  staged?: string[];
 }
 
 export interface EngineScanResult {
@@ -207,6 +209,13 @@ export interface EngineCommands {
   quit: { args: {}; result: null };
   devices: { args: {}; result: EngineDevices };
   swapStats: { args: { reset?: boolean }; result: Record<string, unknown> };
+  /** Diagnóstico: RSS e CPU do processo do engine (usado pelo aquecimento). */
+  processStats: {
+    args: {};
+    result: { rssBytes?: number; cpuSeconds?: number; [key: string]: unknown };
+  };
+  /** Marca um layer como "patch aquecido": continua montado (staged) após as caudas. */
+  keepLayerMounted: { args: { layerId: string; on?: boolean }; result: { ok: boolean } };
   /** P10: interpolação dos samplers nativos (linear = padrão). */
   samplerInterpolation: { args: { hermite?: boolean }; result: { hermite: boolean } };
   /** T0/abertura do concert: prepara um instrumento de sampler e mede. */
@@ -276,7 +285,10 @@ export interface EngineCommands {
     result: EngineLoadedPlugin;
   };
   /** Efetiva a troca: ativa o patch encadeado e silencia ou drena o anterior. */
-  commitPatchSwap: { args: { silence?: boolean }; result: EnginePatchSwapCommitted };
+  commitPatchSwap: {
+    args: { silence?: boolean; layers?: string[]; exclusive?: boolean };
+    result: EnginePatchSwapCommitted;
+  };
   unload: { args: { layerId?: string }; result: { unloaded: boolean } };
   setLayerRange: {
     args: { layerId: string; minNote: number; maxNote: number };

@@ -3269,7 +3269,7 @@ bool* Engine::insertSlotBypass (const juce::String& ownerId, int slot)
 }
 
 void Engine::loadPlugin (const juce::String& idOrPath, const juce::String& requestedLayerId,
-                         int minNote, int maxNote, Done done, bool staged, bool pinned)
+                         int minNote, int maxNote, Done done, bool staged, bool pinned, bool allowAdopt)
 {
     juce::PluginDescription description;
     if (! findDescription (idOrPath, description))
@@ -3295,7 +3295,8 @@ void Engine::loadPlugin (const juce::String& idOrPath, const juce::String& reque
 
     // Reaproveita a instância do mesmo plugin do patch atual (ou de um que ainda toca).
     // Strips do concert/set (pinned) não são reaproveitados: continuam carregados.
-    if (staged)
+    // O aquecimento (`allowAdopt = false`) nunca toma a instância de um patch que está tocando.
+    if (staged && allowAdopt)
     {
         for (int i = 0; i < (int) layers.size(); ++i)
         {
@@ -3431,9 +3432,9 @@ void Engine::loadPlugin (const juce::String& idOrPath, const juce::String& reque
 }
 
 void Engine::stagePlugin (const juce::String& idOrPath, const juce::String& layerId,
-                          int minNote, int maxNote, Done done)
+                          int minNote, int maxNote, Done done, bool allowAdopt)
 {
-    loadPlugin (idOrPath, layerId, minNote, maxNote, std::move (done), true);
+    loadPlugin (idOrPath, layerId, minNote, maxNote, std::move (done), true, false, allowAdopt);
 }
 
 void Engine::loadSampler (const juce::String& filePath, const juce::String& requestedLayerId,                          int bank, int program, int minNote, int maxNote,
@@ -3710,16 +3711,24 @@ void Engine::resetZynDiagnostics (const juce::String& layerId)
         layer.native->resetZynDiagnostics();
 }
 
-juce::var Engine::commitPatchSwap (bool silencePrevious)
+juce::var Engine::commitPatchSwap (bool silencePrevious, const juce::StringArray& promote, bool exclusive)
 {
     ScopedOpTimer timer (*this, GraphOp::commit);
+    // `exclusive` com lista vazia = "não promove ninguém" (patch sem layers).
+    const bool promoteAll = ! exclusive && promote.isEmpty();
     for (auto& layer : layers)
     {
         // Strips do concert/set não pertencem a nenhum patch: seguem como estão.
         if (layer.pinned)
             continue;
+
+        const bool wanted = promoteAll || promote.contains (layer.id);
+
         if (layer.role == Layer::Role::staged || layer.role == Layer::Role::adopted)
         {
+            // Patch aquecido que não é o pedido continua `staged` (mudo, sem CPU).
+            if (! wanted)
+                continue;
             layer.role = Layer::Role::active;
             // T3: o patch novo entra com um fade curto no strip; sem ele, a
             // descontinuidade na troca de conexões vira estalo.
@@ -3728,7 +3737,7 @@ juce::var Engine::commitPatchSwap (bool silencePrevious)
                     : nullptr)
                 strip->startFadeIn();
         }
-        else if (layer.role == Layer::Role::active)
+        else if (layer.role == Layer::Role::active && ! wanted)
         {
             layer.role = Layer::Role::lingering;
         }
@@ -3751,18 +3760,30 @@ juce::var Engine::commitPatchSwap (bool silencePrevious)
     updateSoloState();
     updateTailTimer();
 
-    juce::Array<juce::var> active, lingering;
+    juce::Array<juce::var> active, lingering, staged;
     for (const auto& layer : layers)
     {
         if (layer.role == Layer::Role::active)
             active.add (layer.id);
         else if (layer.role == Layer::Role::lingering)
             lingering.add (layer.id);
+        else if (layer.role == Layer::Role::staged || layer.role == Layer::Role::adopted)
+            staged.add (layer.id);
     }
 
     return Obj()
         .set ("active", juce::var (active))
-        .set ("lingering", juce::var (lingering));
+        .set ("lingering", juce::var (lingering))
+        .set ("staged", juce::var (staged));
+}
+
+bool Engine::setLayerKeepMounted (const juce::String& requestedLayerId, bool keepMounted)
+{
+    const int index = findLayer (resolveLayerId (requestedLayerId));
+    if (index < 0)
+        return false;
+    layers[(size_t) index].keepMounted = keepMounted;
+    return true;
 }
 
 bool Engine::unloadPlugin (const juce::String& requestedLayerId, bool rebuildNow)
@@ -5564,6 +5585,7 @@ void Engine::updateTailTimer()
 void Engine::drainLingeringLayers()
 {
     juce::StringArray toUnload;
+    bool demoted = false;
     for (auto& layer : layers)
     {
         if (layer.role != Layer::Role::lingering)
@@ -5580,13 +5602,26 @@ void Engine::drainLingeringLayers()
             layer.silentChecks = 0;
 
         if (layer.silentChecks >= 4)   // ~0,5 s de silêncio
-            toUnload.add (layer.id);
+        {
+            // Patch aquecido continua montado: mudo e sem CPU, para voltar
+            // instantâneo. Ao fechar o concert ele é descarregado de verdade.
+            if (layer.keepMounted)
+            {
+                layer.role = Layer::Role::staged;
+                layer.silentChecks = 0;
+                demoted = true;
+            }
+            else
+            {
+                toUnload.add (layer.id);
+            }
+        }
     }
 
     for (const auto& id : toUnload)
         unloadPlugin (id, false);
 
-    if (! toUnload.isEmpty())
+    if (! toUnload.isEmpty() || demoted)
         rebuildConnections();
 
     updateTailTimer();

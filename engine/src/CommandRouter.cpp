@@ -511,17 +511,30 @@ void CommandRouter::handleLine (const juce::String& line)
             return;
         }
 
-        engine.stagePlugin (key, layerId, minNote, maxNote, [this, id] (juce::var result, juce::String error)
+        engine.stagePlugin (key, layerId, minNote, maxNote,
+                            [this, id] (juce::var result, juce::String error)
         {
             if (error.isNotEmpty()) fail (id, error);
             else                    ok (id, result);
-        });
+        }, ! boolArg (message, "noAdopt", false));
+        return;
+    }
+
+    if (cmd == "keepLayerMounted")
+    {
+        ok (id, Obj().set ("ok", engine.setLayerKeepMounted (
+            message["layerId"].toString(), boolArg (message, "on", false))));
         return;
     }
 
     if (cmd == "commitPatchSwap")
-    {
-        ok (id, engine.commitPatchSwap (boolArg (message, "silence", false)));
+    {        juce::StringArray promote;
+        if (auto* array = message["layers"].getArray())
+            for (const auto& item : *array)
+                if (item.isString())
+                    promote.add (item.toString());
+        ok (id, engine.commitPatchSwap (boolArg (message, "silence", false), promote,
+                                        boolArg (message, "exclusive", false)));
         return;
     }
 

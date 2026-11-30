@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, screen, session, Menu, MenuItemConstructorOptions, nativeImage, shell } from 'electron';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
+import * as os from 'node:os';
 import * as path from 'path';
 import { audioOptionsMatch, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
 import { VstManager } from './vst/VstManager';
@@ -144,6 +145,17 @@ function bundledPluginFolders(): string[] {
   return folders.filter((folder) => folder.length > 0 && fs.existsSync(folder));
 }
 
+/** Um patch montado pelo aquecimento (layers em `staged`, sem tocar). */
+interface WarmPatchInfo {
+  layerIds: string[];
+  /** Impressão digital do patch: se mudar (layer, programa, estado), remonta. */
+  signature: string;
+  layerLoadMs: Array<{ name: string; ms: number }>;
+  restoredStateKeys: Set<string>;
+  restoredLayers: Set<string>;
+  drumsFallback: Set<string>;
+}
+
 class MainWindow {
   private window: BrowserWindow | null = null;
   private splash: BrowserWindow | null = null;
@@ -185,6 +197,13 @@ class MainWindow {
   private concertPreparePromise: Promise<void> | null = null;
   private concertPrepareToken = 0;
   private concertPrepareCancelled = false;
+  /**
+   * Patches montados pelo aquecimento do concert (layers em `staged`). A troca
+   * para um deles só promove; não recarrega nada. Limpo ao fechar/trocar.
+   */
+  private warmPatches = new Map<string, WarmPatchInfo>();
+  /** O aquecimento coube inteiro na RAM? Se sim, patches visitados também ficam montados. */
+  private warmWholeConcert = false;
   /** Serializa start/stop/restart de áudio: uma abertura por vez. */
   private audioOperationQueue: Promise<unknown> = Promise.resolve();
   private patchLoadInFlight: { id: string; promise: Promise<boolean> } | null = null;
@@ -1903,36 +1922,24 @@ class MainWindow {
     return run;
   }
 
-  private async loadPresetNow(presetId: string): Promise<boolean> {
-    const preset = this.concertManager.getPreset(presetId);
-    if (!preset) return false;
-
-    // Abrir um concert prepara todos os instrumentos. Se um patch for pedido
-    // durante essa preparação (atalho, clique, restauração), espera terminar:
-    // o palco só toca com os instrumentos prontos.
-    if (this.concertPreparePromise) {
-      try {
-        await this.concertPreparePromise;
-      } catch {
-        /* a preparação já registra os próprios erros */
-      }
-    }
-
-    // T0: zera os contadores do engine para medir esta troca.
-    const swapStartedAt = Date.now();
-    try {
-      await this.vstManager.swapStats(true);
-    } catch {
-      /* diagnóstico não pode impedir a troca */
-    }
-
-    this.lastLoadedPresetId = preset.id;
-    this.concertManager.setLastPatchId(preset.id);
-
+  /**
+   * Monta os layers e inserts de um patch, sem efetivar a troca. ? o mesmo
+   * caminho da troca normal: serve para carregar o patch pedido e tamb?m para
+   * aquecer os patches do concert antes de liberar o palco.
+   */
+  private async stagePatchForLoad(
+    preset: Preset,
+    options: { reportProgress?: boolean; allowAdopt?: boolean } = {}
+  ): Promise<{
+    activeLayerIds: Set<string>;
+    layerLoadMs: Array<{ name: string; ms: number }>;
+    restoredStateKeys: Set<string>;
+    restoredLayers: Set<string>;
+    drumsFallback: Set<string>;
+  }> {
     const assignments = preset.plugins ?? [];
     const activeLayerIds = new Set<string>();
 
-    const silencePrevious = this.readPreferences().silencePreviousPatch;
 
     // Carrega o patch novo em modo encadeado, reaproveitando instâncias iguais, e só
     // depois troca o grafo de uma vez. O patch anterior segue soando até as caudas acabarem.
@@ -1947,7 +1954,7 @@ class MainWindow {
       const layerId = assignment.layerId ?? `${preset.id}:layer:${index}`;
       // Timbre MIDI externo: não carrega plugin nem entra no grafo de áudio.
       if (assignment.externalMidi) continue;
-      this.sendToRenderer('preset-load-progress', {
+      if (options.reportProgress !== false) this.sendToRenderer('preset-load-progress', {
         presetId: preset.id,
         current: index + 1,
         total: assignments.length,
@@ -1998,7 +2005,7 @@ class MainWindow {
                       }
                     : {}),
                 }
-              : {}
+              : (options.allowAdopt === false ? { noAdopt: true } : {})
         );
       } catch (error) {
         if (!nativeDrums) throw error;
@@ -2105,8 +2112,91 @@ class MainWindow {
       }
     }
 
+    return { activeLayerIds, layerLoadMs, restoredStateKeys, restoredLayers, drumsFallback };
+  }
+
+  private async loadPresetNow(presetId: string): Promise<boolean> {
+    const preset = this.concertManager.getPreset(presetId);
+    if (!preset) return false;
+
+    // Abrir um concert prepara todos os instrumentos. Se um patch for pedido
+    // durante essa preparação (atalho, clique, restauração), espera terminar:
+    // o palco só toca com os instrumentos prontos.
+    if (this.concertPreparePromise) {
+      try {
+        await this.concertPreparePromise;
+      } catch {
+        /* a preparação já registra os próprios erros */
+      }
+    }
+
+    // T0: zera os contadores do engine para medir esta troca.
+    const swapStartedAt = Date.now();
+    try {
+      await this.vstManager.swapStats(true);
+    } catch {
+      /* diagnóstico não pode impedir a troca */
+    }
+
+    this.lastLoadedPresetId = preset.id;
+    this.concertManager.setLastPatchId(preset.id);
+
+    const assignments = preset.plugins ?? [];
+
+    const stageStarted = Date.now();
+
+    const silencePrevious = this.readPreferences().silencePreviousPatch;
+
+    // Patch aquecido na abertura do concert: os layers j? est?o montados em
+    // `staged`, ent?o a troca s? promove ? n?o carrega nada de novo.
+    const warmEntry = this.warmPatches.get(preset.id);
+    const warm = warmEntry !== undefined && warmEntry.signature === this.patchSignature(preset)
+      ? warmEntry
+      : undefined;
+    if (warmEntry !== undefined && warm === undefined)
+      await this.dropWarmPatch(preset.id);
+    let activeLayerIds: Set<string>;
+    let layerLoadMs: Array<{ name: string; ms: number }>;
+    let restoredStateKeys: Set<string>;
+    let restoredLayers: Set<string>;
+    let drumsFallback: Set<string>;
+
+    if (warm !== undefined) {
+      activeLayerIds = new Set(warm.layerIds);
+      layerLoadMs = warm.layerLoadMs;
+      restoredStateKeys = warm.restoredStateKeys;
+      restoredLayers = warm.restoredLayers;
+      drumsFallback = warm.drumsFallback;
+    } else {
+      const staged = await this.stagePatchForLoad(preset);
+      activeLayerIds = staged.activeLayerIds;
+      layerLoadMs = staged.layerLoadMs;
+      restoredStateKeys = staged.restoredStateKeys;
+      restoredLayers = staged.restoredLayers;
+      drumsFallback = staged.drumsFallback;
+    }
     const commitStartedAt = Date.now();
-    await this.vstManager.commitPatchSwap(silencePrevious);
+    await this.vstManager.commitPatchSwap(silencePrevious, [...activeLayerIds], true);
+
+    // Patch que veio do aquecimento continua montado: quando as caudas acabam
+    // ele vira `staged` (mudo) em vez de ser descarregado.
+    if (warm !== undefined) {
+      for (const layerId of activeLayerIds) {
+        void this.vstManager.keepLayerMounted(layerId, true).catch(() => undefined);
+      }
+    } else if (this.warmWholeConcert) {
+      for (const layerId of activeLayerIds) {
+        void this.vstManager.keepLayerMounted(layerId, true).catch(() => undefined);
+      }
+      this.warmPatches.set(preset.id, {
+        layerIds: [...activeLayerIds],
+        signature: this.patchSignature(preset),
+        layerLoadMs,
+        restoredStateKeys,
+        restoredLayers,
+        drumsFallback,
+      });
+    }
     const commitMs = Date.now() - commitStartedAt;
 
     // T0: onde o tempo foi gasto depois do commit (o commit em si fica em
@@ -3422,6 +3512,165 @@ class MainWindow {
     return preferences.soundsFolder?.trim() || path.join(app.getPath('home'), 'PreseterSons');
   }
 
+  /** Impressão digital do patch: layers, programas/arquivos, inserts e estado salvo. */
+  private patchSignature(preset: Preset): string {
+    const layers = (preset.plugins ?? []).map((assignment) => [
+      assignment.layerId,
+      assignment.pluginId,
+      assignment.path,
+      assignment.programIndex,
+      assignment.bank,
+      assignment.samplePath,
+      assignment.minNote,
+      assignment.maxNote,
+      (assignment.inserts ?? []).map((insert) => [insert.slot, insert.pluginId, insert.path, insert.bypass]),
+    ]);
+    return createHash('sha1')
+      .update(JSON.stringify({ layers, states: preset.vstStates, master: preset.master, masterMix: preset.masterMix }))
+      .digest('hex');
+  }
+
+  /** Descarta um patch aquecido (patch editado, removido ou que não cabe mais). */
+  private async dropWarmPatch(presetId: string): Promise<void> {
+    const info = this.warmPatches.get(presetId);
+    if (info === undefined) return;
+    this.warmPatches.delete(presetId);
+    for (const layerId of info.layerIds) {
+      try {
+        await this.vstManager.keepLayerMounted(layerId, false);
+        await this.vstManager.unloadPlugin(layerId);
+      } catch {
+        /* o layer já pode ter saído */
+      }
+    }
+  }
+
+  /**
+   * Descarrega o aquecimento anterior (menos o patch que está tocando). Chamado
+   * ao abrir/trocar de concert: nada vaza de um concert para o outro.
+   */
+  private async clearWarmPatches(): Promise<void> {
+    const activePrefix = this.lastLoadedPresetId ? `${this.lastLoadedPresetId}:` : null;
+    const layerIds: string[] = [];
+    for (const info of this.warmPatches.values())
+      for (const layerId of info.layerIds)
+        if (activePrefix === null || !layerId.startsWith(activePrefix))
+          layerIds.push(layerId);
+
+    this.warmPatches.clear();
+    this.warmWholeConcert = false;
+
+    for (const layerId of layerIds) {
+      try {
+        await this.vstManager.keepLayerMounted(layerId, false);
+        await this.vstManager.unloadPlugin(layerId);
+      } catch {
+        /* o layer já pode ter saído */
+      }
+    }
+  }
+
+  /**
+   * Aquecimento do concert: monta cada patch (layers + inserts + estado salvo)
+   * em `staged`, mudo e sem CPU. A troca para um patch aquecido vira só um
+   * commit — vale para qualquer instrumento (sampler, nativo ou VST).
+   *
+   * Teto: 60 % da RAM livre no início. Se não couber, aquece os primeiros e
+   * devolve `skipped` para a interface avisar quantos ficaram de fora.
+   */
+  private async warmConcertPatches(
+    token: number,
+    onProgress: (done: number, total: number, name: string) => void
+  ): Promise<{
+    done: number;
+    total: number;
+    skipped: number;
+    rssMb: number;
+    failed: Array<{ name: string; error: string }>;
+  }> {
+    const queue = [...this.concertManager.getPresets()]
+      .sort((a, b) => (a.programNumber ?? 0) - (b.programNumber ?? 0))
+      .filter((preset) => preset.id !== this.lastLoadedPresetId
+        && (preset.plugins ?? []).some((item) => !item.externalMidi));
+
+    const total = queue.length;
+    const failed: Array<{ name: string; error: string }> = [];
+    let done = 0;
+    let skipped = 0;
+    if (total === 0) return { done, total, skipped, rssMb: 0, failed };
+
+    const cap = Math.max(256 * 1024 * 1024, os.freemem() * 0.6);
+    let averageBytes = 0;
+
+    const rss = async (): Promise<number> => {
+      try {
+        return (await this.vstManager.processStats()).rssBytes ?? 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    for (const [index, preset] of queue.entries()) {
+      if (token !== this.concertPrepareToken || this.concertPrepareCancelled) {
+        skipped = total - index;
+        break;
+      }
+      if (this.warmPatches.has(preset.id)) {
+        done += 1;
+        continue;
+      }
+
+      const before = await rss();
+      if (averageBytes > 0 && before + averageBytes > cap) {
+        skipped = total - index;
+        break;
+      }
+
+      onProgress (index, total, preset.name);
+      try {
+        const staged = await this.stagePatchForLoad(preset, { reportProgress: false, allowAdopt: false });
+        if (staged.activeLayerIds.size === 0)
+          continue; // patch sem layer de áudio: nada para montar
+
+        this.warmPatches.set(preset.id, {
+          layerIds: [...staged.activeLayerIds],
+          signature: this.patchSignature(preset),
+          layerLoadMs: staged.layerLoadMs,
+          restoredStateKeys: staged.restoredStateKeys,
+          restoredLayers: staged.restoredLayers,
+          drumsFallback: staged.drumsFallback,
+        });
+        for (const layerId of staged.activeLayerIds)
+          void this.vstManager.keepLayerMounted(layerId, true).catch(() => undefined);
+        done += 1;
+        onProgress (done, total, preset.name);
+      } catch (error) {
+        failed.push({
+          name: preset.name,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+
+      const after = await rss();
+      const delta = Math.max(0, after - before);
+      if (done === 1) averageBytes = delta;
+      else if (done > 1) averageBytes = (averageBytes * (done - 1) + delta) / done;
+
+      if (after > cap) {
+        skipped = total - index - 1;
+        break;
+      }
+    }
+
+    return {
+      done,
+      total,
+      skipped: Math.max(0, skipped),
+      rssMb: Math.round((await rss()) / 1048576),
+      failed,
+    };
+  }
+
   /**
    * Prepara o concert inteiro antes de liberar o palco: todo instrumento de
    * sampler (o que pesa na troca) e os bancos dos nativos, um por vez.
@@ -3457,9 +3706,11 @@ class MainWindow {
   }
 
   private async runConcertPrepare(token: number): Promise<void> {
+    // Concert novo: o aquecimento do anterior não serve mais.
+    await this.clearWarmPatches();
     const plan = collectConcertPrepareItems(this.concertManager.getPresets(), this.soundsFolder());
-    if (plan.items.length === 0) return;
-
+    // Mesmo sem instrumentos para preparar (concert só de VST), o aquecimento
+    // dos patches abaixo continua valendo.
     const total = plan.items.length;
     const startedAt = Date.now();
     const errors: Array<{ name: string; error: string }> = [];
@@ -3567,6 +3818,43 @@ class MainWindow {
       });
     }
 
+    // Aquecimento: monta os patches do concert (layers + inserts + estado) em
+    // `staged` para a troca ser só um commit. É o que evita a "primeira visita"
+    // lenta em cada patch — vale para qualquer instrumento.
+    let warmup: {
+      done: number;
+      total: number;
+      skipped: number;
+      rssMb: number;
+      failed: Array<{ name: string; error: string }>;
+    } = { done: 0, total: 0, skipped: 0, rssMb: 0, failed: [] };
+    try {
+      warmup = await this.warmConcertPatches(token, (warmDone, warmTotal, name) => {
+        this.sendToRenderer('concert-prepare-progress', {
+          done,
+          total,
+          name,
+          kind: 'patch',
+          phase: 'loading',
+          warmup: { done: warmDone, total: warmTotal },
+        });
+      });
+      this.warmWholeConcert = warmup.total > 0 && warmup.skipped === 0 && warmup.done === warmup.total;
+      for (const failure of warmup.failed) errors.push(failure);
+    } catch (error) {
+      console.warn('[Preseter] Falha no aquecimento dos patches:', error);
+      errors.push({
+        name: 'Aquecimento do concert',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    if (token !== this.concertPrepareToken || this.concertPrepareCancelled) {
+      this.sendToRenderer('concert-prepare-cancelled', { done, total });
+      this.audioLog('concert-prepare-cancelled', { done, total });
+      return;
+    }
+
     let cache: Awaited<ReturnType<typeof this.vstManager.samplerCacheStats>> | null = null;
     try {
       cache = await this.vstManager.samplerCacheStats();
@@ -3590,6 +3878,7 @@ class MainWindow {
       cacheHits,
       errors,
       cache,
+      warmup,
     });
     this.audioLog('concert-prepare', {
       total,
@@ -3598,6 +3887,7 @@ class MainWindow {
       cacheHits,
       errors: errors.length,
       patches: plan.patchCount,
+      warmup,
     });
   }
 

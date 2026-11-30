@@ -169,10 +169,11 @@ public:
 
     /** idOrPath é um id retornado por scan/plugins ou o caminho do .vst3. */
     void loadPlugin (const juce::String& idOrPath, const juce::String& layerId,
-                     int minNote, int maxNote, Done done, bool staged = false, bool pinned = false);
+                     int minNote, int maxNote, Done done, bool staged = false, bool pinned = false,
+                     bool allowAdopt = true);
     /** Carrega um instrumento em modo encadeado, para troca de patch sem corte. */
     void stagePlugin (const juce::String& idOrPath, const juce::String& layerId,
-                      int minNote, int maxNote, Done done);
+                      int minNote, int maxNote, Done done, bool allowAdopt = true);
     /**
      * Carrega o sampler nativo (SF2/SFZ) num layer. `options` aceita
      * polyphony, attack, decay, sustain, release, cutoff, resonance,
@@ -202,10 +203,13 @@ public:
     /** Diagnóstico Z0 do Preseter Zyn: zera contadores. */
     void resetZynDiagnostics (const juce::String& layerId = {});
     /** Efetiva a troca de patch: ativa os layers encadeados e silencia (ou drena) o patch anterior. */
-    juce::var commitPatchSwap (bool silencePrevious);
+    juce::var commitPatchSwap (bool silencePrevious, const juce::StringArray& promote = {},
+                               bool exclusive = false);
     /** Descarrega um layer. `rebuildNow = false` deixa a reconstrução do grafo
         para quem chamou (uma só por troca de patch, em vez de uma por layer). */
     bool unloadPlugin (const juce::String& layerId = {}, bool rebuildNow = true);
+    /** Patch aquecido: mantém a instância montada (vira `staged`) quando a cauda acaba. */
+    bool setLayerKeepMounted (const juce::String& layerId, bool keepMounted);
     juce::String setLayerRange (const juce::String& layerId, int minNote, int maxNote);
     /** Liga/desliga o MIDI de um layer (usado na geração em lote de presets). */
     juce::String setLayerMidiEnabled (const juce::String& layerId, bool enabled);
@@ -549,6 +553,12 @@ private:
         bool pinned = false;
         /** Leituras seguidas de silêncio usadas para descarregar as caudas do patch anterior. */
         int silentChecks = 0;
+        /**
+         * Patch aquecido (pré-carregado): quando as caudas acabam, em vez de
+         * descarregar vira `staged` (mudo, sem CPU) e continua montado — voltar
+         * para ele fica instantâneo. Limpo ao fechar o concert.
+         */
+        bool keepMounted = false;
         /** Nível dos sends post-fader para cada Aux, em dB (kSendOffDb ou menos = desligado). */
         std::array<float, kAuxBuses> sendLevelDb = sendLevelsOff();
         /** Nós de ganho dos sends, criados quando o send é ligado. */

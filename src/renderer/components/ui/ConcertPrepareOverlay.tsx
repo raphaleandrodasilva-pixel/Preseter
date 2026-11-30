@@ -28,11 +28,16 @@ export const ConcertPrepareOverlay: React.FC = () => {
   const finished = concertPrepare.finished;
   const problems = concertPrepare.errors.length > 0;
   const needsAttention = finished && (concertPrepare.cancelled || problems);
+  const warmupTotal = concertPrepare.warmupTotal ?? 0;
+  const warmupDone = concertPrepare.warmupDone ?? 0;
+  const warmupRunning = !finished && warmupTotal > 0 && concertPrepare.done >= concertPrepare.total;
   const percent = finished
     ? 100
-    : concertPrepare.total > 0
-      ? Math.round((concertPrepare.done / concertPrepare.total) * 100)
-      : 0;
+    : warmupRunning
+      ? Math.round((warmupDone / Math.max(1, warmupTotal)) * 100)
+      : concertPrepare.total > 0
+        ? Math.round((concertPrepare.done / concertPrepare.total) * 100)
+        : 0;
   const elapsedMs = finished
     ? concertPrepare.elapsedMs
     : Math.max(0, now - concertPrepare.startedAt);
@@ -46,10 +51,14 @@ export const ConcertPrepareOverlay: React.FC = () => {
       ? `Preparação cancelada em ${concertPrepare.done}/${concertPrepare.total} instrumentos.`
       : problems
         ? `${concertPrepare.done}/${concertPrepare.total} instrumentos; ${concertPrepare.errors.length} com problema.`
-        : `${concertPrepare.done}/${concertPrepare.total} instrumentos prontos.`
-    : concertPrepare.phase === 'loading'
-      ? `Carregando ${concertPrepare.done + 1}/${concertPrepare.total}${current}`
-      : `${concertPrepare.done}/${concertPrepare.total}${current}`;
+        : warmupTotal > 0
+          ? `${concertPrepare.done}/${concertPrepare.total} instrumentos e ${warmupDone}/${warmupTotal} patches aquecidos.`
+          : `${concertPrepare.done}/${concertPrepare.total} instrumentos prontos.`
+    : warmupRunning
+      ? `Aquecendo patch ${Math.min(warmupDone + 1, warmupTotal)}/${warmupTotal}${current}`
+      : concertPrepare.phase === 'loading'
+        ? `Carregando ${concertPrepare.done + 1}/${concertPrepare.total}${current}`
+        : `${concertPrepare.done}/${concertPrepare.total}${current}`;
 
   return (
     <div
@@ -96,6 +105,16 @@ export const ConcertPrepareOverlay: React.FC = () => {
         {!finished && (
           <div className="mt-3 text-[11px]" style={{ color: '#7A7A80' }}>
             O patch atual continua soando. O palco libera quando todos os instrumentos estiverem prontos.
+          </div>
+        )}
+
+        {finished && (concertPrepare.warmupSkipped ?? 0) > 0 && (
+          <div
+            className="mt-3 rounded-lg border px-3 py-2 text-[11px]"
+            style={{ borderColor: '#7A5A1F', background: 'rgba(122,90,31,0.25)', color: '#FFD79A' }}
+          >
+            Cabem {warmupDone} de {warmupTotal} patches na RAM.
+            {' '}{concertPrepare.warmupSkipped} patch(es) carregam na primeira visita.
           </div>
         )}
 

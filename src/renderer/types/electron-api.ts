@@ -294,8 +294,10 @@ export interface ElectronAPI {
     done: number;
     total: number;
     name: string;
-    kind: 'sampler' | 'native';
+    kind: 'sampler' | 'native' | 'patch';
     phase: 'loading' | 'done';
+    /** Fase de aquecimento dos patches (montagem em `staged`). */
+    warmup?: { done: number; total: number };
   }) => void) => void;
   onConcertPrepareDone: (callback: (data: {
     total: number;
@@ -304,6 +306,8 @@ export interface ElectronAPI {
     cacheHits: number;
     errors: Array<{ name: string; error: string }>;
     cache: unknown;
+    /** Resultado do aquecimento: quantos patches couberam e quantos ficaram. */
+    warmup?: { done: number; total: number; skipped: number; rssMb: number };
   }) => void) => void;
   onConcertPrepareCancelled: (callback: (data: { done: number; total: number }) => void) => void;
   onVstPresetsUpdated: (callback: (result: VstPresetListResult) => void) => () => void;
