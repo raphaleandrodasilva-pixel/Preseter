@@ -141,6 +141,7 @@ target_sources(PreseterEngine PRIVATE
     src/native/MdaJxFactory.cpp
     src/native/DexedFactory.cpp
     src/native/ZynFactory.cpp
+    src/test/ZynControlsTest.cpp
     ${PRESETER_ZYN_SOURCES}
     ${PRESETER_ZYN_DIR}/src/globals.cpp
     ${PRESETER_ZYN_DIR}/src/version.cpp
