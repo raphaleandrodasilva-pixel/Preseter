@@ -31,6 +31,7 @@ import {
 } from '../shared/library/format';
 import { SAMPLE_LIBRARY_FILES } from '../shared/collection-presets';
 import { collectConcertPrepareItems, type SamplerPrepareItem } from './concert/prepare';
+import { PatchLoadDebounce } from './concert/patch-load-queue';
 import { findFactoryDrumPattern, toEngineDrumPattern } from '../shared/drum-patterns';
 import { PerformanceMode } from './performance/PerformanceMode';
 import {
@@ -177,6 +178,8 @@ class MainWindow {
   private lastLoadedPresetId: string | null = null;
   /** Fila para não carregar patches concorrentemente. */
   private patchLoadQueue: Promise<unknown> = Promise.resolve();
+  /** Só a última troca pedida roda quando várias chegam em sequência. */
+  private patchLoadDebounce = new PatchLoadDebounce();
   /** Preparação do concert (instrumentos prontos antes de liberar o palco). */
   private concertPreparePromise: Promise<void> | null = null;
   private concertPrepareToken = 0;
@@ -1873,10 +1876,15 @@ class MainWindow {
       return this.patchLoadInFlight.promise;
     }
 
-    const run = this.patchLoadQueue.then(
-      () => this.loadPresetNow(presetId),
-      () => this.loadPresetNow(presetId)
-    );
+    // Troca rápida 1→2→3: só o último pedido da fila roda. A carga que já
+    // começou termina (o engine não cancela no meio), mas as intermediárias
+    // são puladas — sem layer órfão e sem pagar o custo de cada uma.
+    this.patchLoadDebounce.request(presetId);
+    const runPatch = () => this.patchLoadDebounce.shouldRun(presetId)
+      ? this.loadPresetNow(presetId)
+      : Promise.resolve(false);
+
+    const run = this.patchLoadQueue.then(runPatch, runPatch);
     this.patchLoadInFlight = { id: presetId, promise: run };
     this.patchLoadQueue = run.then(() => undefined, () => undefined);
     void run.finally(() => {

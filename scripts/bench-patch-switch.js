@@ -91,6 +91,88 @@ const pct = (list, fraction) => {
   return sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))];
 };
 
+/** L?? um WAV PCM16/float32 e devolve in??cio, pico e buracos de sil??ncio (P1.2). */
+function analyzeWav (file) {
+  const buffer = fs.readFileSync(file);
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF') return { error: 'n??o ?? WAV' };
+  let pos = 12;
+  let format = 1;
+  let channels = 1;
+  let sampleRate = 48000;
+  let bits = 16;
+  let dataOffset = -1;
+  let dataSize = 0;
+  while (pos + 8 <= buffer.length) {
+    const id = buffer.toString('ascii', pos, pos + 4);
+    const size = buffer.readUInt32LE(pos + 4);
+    if (id === 'fmt ') {
+      format = buffer.readUInt16LE(pos + 8);
+      channels = buffer.readUInt16LE(pos + 10);
+      sampleRate = buffer.readUInt32LE(pos + 12);
+      bits = buffer.readUInt16LE(pos + 22);
+    } else if (id === 'data') {
+      dataOffset = pos + 8;
+      dataSize = size;
+      break;
+    }
+    pos += 8 + size + (size & 1);
+  }
+  if (dataOffset < 0) return { error: 'sem data' };
+  const bytesPerSample = bits / 8;
+  const frames = Math.floor(dataSize / (bytesPerSample * channels));
+  const read = (frame, channel) => {
+    const offset = dataOffset + (frame * channels + channel) * bytesPerSample;
+    if (format === 3 && bits === 32) return buffer.readFloatLE(offset);
+    if (bits === 16) return buffer.readInt16LE(offset) / 32768;
+    if (bits === 24) {
+      const raw = buffer[offset] | (buffer[offset + 1] << 8) | (buffer[offset + 2] << 16);
+      const signed = raw & 0x800000 ? raw - 0x1000000 : raw;
+      return signed / 8388608;
+    }
+    return 0;
+  };
+  const threshold = 0.005;
+  let onset = -1;
+  let peak = 0;
+  for (let frame = 0; frame < frames && onset < 0; frame += 1) {
+    for (let channel = 0; channel < channels; channel += 1) {
+      const value = Math.abs(read(frame, channel));
+      if (value > threshold) { onset = frame; break; }
+    }
+  }
+  let longestGap = 0;
+  let gapStart = -1;
+  let lastAudible = onset;
+  const gapLimit = Math.round(sampleRate * 0.001);
+  for (let frame = Math.max(0, onset); frame < frames; frame += 1) {
+    let level = 0;
+    for (let channel = 0; channel < channels; channel += 1) level = Math.max(level, Math.abs(read(frame, channel)));
+    peak = Math.max(peak, level);
+    if (level >= 0.001) lastAudible = frame;
+  }
+  // Buraco = sil?ncio entre o ataque e a ?ltima amostra aud?vel (a cauda n?o conta).
+  for (let frame = Math.max(0, onset); frame <= lastAudible; frame += 1) {
+    let level = 0;
+    for (let channel = 0; channel < channels; channel += 1) level = Math.max(level, Math.abs(read(frame, channel)));
+    if (level < 0.001) {
+      if (gapStart < 0) gapStart = frame;
+    } else if (gapStart >= 0) {
+      longestGap = Math.max(longestGap, frame - gapStart);
+      gapStart = -1;
+    }
+  }
+  if (gapStart >= 0 && lastAudible > onset) longestGap = Math.max(longestGap, lastAudible - gapStart);
+  return {
+    sampleRate,
+    durationMs: Math.round((frames / sampleRate) * 1000),
+    onsetMs: onset < 0 ? null : Math.round((onset / sampleRate) * 1000),
+    peak: Number(peak.toFixed(3)),
+    longestGapMs: Math.round((longestGap / sampleRate) * 1000),
+    silent: onset < 0 || peak < 0.01,
+    gapLimitMs: Math.round((gapLimit / sampleRate) * 1000),
+  };
+}
+
 function resolveSample (file) {
   if (!file) return '';
   if (path.isAbsolute(file)) return file;
@@ -314,6 +396,20 @@ async function switchTo (patch, options = {}) {
   });
   if (flag('verbose')) console.log('first', rows[0]);
 
+  // P1.2: a nota que entra logo depois da troca soa? (WAV do proprio engine)
+  let firstNote = null;
+  if (flag('note')) {
+    const wav = path.join(os.tmpdir(), 'preseter-first-note.wav');
+    await request('recordStart', { path: wav });
+    await request('noteOn', { note: 60, velocity: 100 });
+    await sleep(1000);
+    await request('noteOff', { note: 60 });
+    await sleep(200);
+    await request('recordStop', {});
+    firstNote = analyzeWav(wav);
+    console.log('1a nota:', JSON.stringify(firstNote));
+  }
+
   // 5 patches, depois a sequência.
   const warm = patches.slice(1, 6);
   for (const patch of warm) {
@@ -356,6 +452,7 @@ async function switchTo (patch, options = {}) {
       rssAfter: prepared.rssBytes,
     },
     first: rows[0],
+    firstNote,
     warm: summarize(rows.slice(1, 6)),
     loop: summarize(loop),
     process: {
