@@ -159,7 +159,7 @@ export const Knob: React.FC<KnobProps> = ({
               ? { background: 'rgba(10,132,255,0.18)', color: '#64B5FF', border: '1px solid rgba(10,132,255,0.45)' }
               : { background: 'rgba(255,255,255,0.04)', color: '#8E8E93', border: '1px solid #3A3A3C' }}
           title={learn.armed
-            ? 'Ouvindo o próximo CC · Esc cancela'
+            ? 'Aprender: toque um CC · Esc cancela'
             : learn.mapping
               ? `CC ${learn.mapping.source.controllerNumber} na ch ${(learn.mapping.source.channel ?? 0) + 1} · clique para remover`
               : 'Aprender MIDI (próximo CC) · botão direito no knob também arma'}
@@ -179,7 +179,7 @@ export const Knob: React.FC<KnobProps> = ({
           }}
         >
           {learn.armed
-            ? 'Ouvindo…'
+            ? 'Aprender…'
             : learn.mapping
               ? `CC ${learn.mapping.source.controllerNumber}`
               : 'MIDI'}

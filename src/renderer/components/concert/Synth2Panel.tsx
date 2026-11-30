@@ -275,9 +275,9 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
           style={learning
             ? { background: '#FF9F0A', color: '#1A1A1A' }
             : { background: 'rgba(255,255,255,0.05)', color: '#8E8E93', border: '1px solid #3A3A3C' }}
-          title={learning ? 'Ouvindo o próximo CC…' : 'Aprender MIDI (próximo CC)'}
+          title={learning ? 'Aprender: toque um CC (Esc cancela)' : 'Aprender MIDI (próximo CC)'}
         >
-          {learning ? 'Ouvindo…' : 'MIDI'}
+          {learning ? 'Aprender…' : 'MIDI'}
         </button>
         {mapping && (
           <span className="flex items-center gap-1 text-[8px]" style={{ color: '#64D2FF' }}>

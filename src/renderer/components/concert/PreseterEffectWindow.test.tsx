@@ -237,8 +237,8 @@ describe('PreseterEffectWindow', () => {
     expect(onClearMapping).toHaveBeenCalledWith('5');
 
     fireEvent.contextMenu(screen.getByLabelText('Tamanho da sala'));
-    expect(screen.getByText('aguardando CC…')).toBeInTheDocument();
-    expect(screen.getByText(/Aguardando CC/)).toBeInTheDocument();
+    expect(screen.getByText('Aprender…')).toBeInTheDocument();
+    expect(screen.getByText(/Aprender: toque um CC/)).toBeInTheDocument();
     expect(onLearnMapping).not.toHaveBeenCalled();
   });
 

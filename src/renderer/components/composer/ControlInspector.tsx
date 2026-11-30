@@ -304,7 +304,7 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
               }`}
               title="Toque um controle físico para vincular"
             >
-              {learning ? 'Ouvindo… toque um controle' : 'Assign (MIDI Learn)'}
+              {learning ? 'Aprender… toque um controle' : 'Assign (MIDI Learn)'}
             </button>
             <label className={classLabel}>MIDI Port
               <select

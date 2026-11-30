@@ -288,7 +288,7 @@ describe('NativeInstrumentWindow — Preseter Synth2', () => {
     });
 
     fireEvent.click(screen.getAllByText('MIDI')[0]);
-    expect(screen.getByText('Ouvindo…')).toBeInTheDocument();
+    expect(screen.getByText('Aprender…')).toBeInTheDocument();
     expect(onLearnMapping).not.toHaveBeenCalled();
   });
 });
@@ -331,7 +331,7 @@ describe('MIDI learn nos instrumentos nativos', () => {
     expect(onClearMapping).toHaveBeenCalledWith('1');
 
     fireEvent.contextMenu(screen.getByLabelText('Release'));
-    expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('Ouvindo…');
+    expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('Aprender…');
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('CC 74');
