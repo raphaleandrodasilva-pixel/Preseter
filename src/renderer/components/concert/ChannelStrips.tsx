@@ -1613,7 +1613,7 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
               onClick={() => setSplitDraft((previous) => previous ? { ...previous, learning: !previous.learning } : previous)}
               title="Toque uma nota no teclado MIDI para definir a nota de corte"
             >
-              {splitDraft.learning ? 'Ouvindo…' : 'Aprender'}
+              {splitDraft.learning ? 'Aprender…' : 'Aprender'}
             </button>
             <label>
               Layer base fica com

@@ -210,7 +210,7 @@ const CcBadge: React.FC<{ controller?: number; armed: boolean; onClear: () => vo
   if (armed) {
     return (
       <span className="rounded px-1 text-[8px] font-semibold" style={{ background: 'rgba(10,132,255,0.2)', color: '#7FB6FF' }}>
-        aguardando CC…
+        Aprender…
       </span>
     );
   }
@@ -562,7 +562,7 @@ export const PreseterEffectWindow: React.FC<PreseterEffectWindowProps> = ({
           <span>{effect.paramCount} parâmetros</span>
           {learnIndex !== null ? (
             <span className="rounded px-2 py-0.5" style={{ background: 'rgba(10,132,255,0.2)', color: '#7FB6FF' }}>
-              Aguardando CC…{' '}
+              Aprender: toque um CC{' '}
               <button type="button" className="underline" onClick={() => setLearnIndex(null)}>cancelar</button>
             </span>
           ) : (
