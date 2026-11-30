@@ -38,6 +38,26 @@ const params = [
   param(18, 'Tremolo Rate', 0.5, '1.00'),
   param(19, 'Tremolo Depth', 0.5, '0'),
   param(20, 'PAD Engine', 0, '-1'),
+  param(21, 'AD Filter Cutoff', 0.5, '0.00'),
+  param(22, 'AD Filter Q', 0.5, '1.00'),
+  param(23, 'AD Filter Type', 0.5, '-1'),
+  param(24, 'AD Filter Category', 0.5, '0'),
+  param(25, 'AD Filter Stages', 0.5, '1'),
+  param(26, 'AD Punch Strength', 0.5, '0'),
+  param(27, 'AD Punch Time', 0.5, '0'),
+  param(28, 'AD Punch Stretch', 0.5, '0'),
+  param(29, 'AD Punch Velocity', 0.5, '0'),
+  param(30, 'SUB Filter Enabled', 0.5, '-1'),
+  param(31, 'SUB Filter Cutoff', 0.5, '0.00'),
+  param(32, 'SUB Filter Q', 0.5, '1.00'),
+  param(33, 'SUB Filter Type', 0.5, '-1'),
+  param(34, 'SUB Filter Category', 0.5, '0'),
+  param(35, 'SUB Filter Stages', 0.5, '1'),
+  param(36, 'PAD Filter Cutoff', 0.5, '0.00'),
+  param(37, 'PAD Filter Q', 0.5, '1.00'),
+  param(38, 'PAD Filter Type', 0.5, '-1'),
+  param(39, 'PAD Filter Category', 0.5, '0'),
+  param(40, 'PAD Filter Stages', 0.5, '1'),
 ];
 
 const names = [
@@ -124,5 +144,20 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
     expect(screen.getByText('100%')).toBeInTheDocument();      // Stereo Width
     expect(screen.getByText('0 ct')).toBeInTheDocument();      // Detune
     expect(screen.getAllByText('×1.00').length).toBeGreaterThan(0); // Vibrato/Filter LFO/Tremolo Rate
+  });
+
+  it('mostra o filtro e o punch dos motores (F1)', () => {
+    renderPanel();
+    expect(screen.getByText('ADsynth — filtro e punch')).toBeInTheDocument();
+    expect(screen.getByText('SUBsynth — filtro')).toBeInTheDocument();
+    expect(screen.getByText('PADsynth — filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: corte do filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: ressonância')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: punch (força)')).toBeInTheDocument();
+    expect(screen.getByLabelText('SUBsynth: corte do filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('PADsynth: corte do filtro')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Classe').length).toBe(3);
+    expect(screen.getAllByLabelText('Tipo').length).toBe(3);
+    expect(screen.getAllByLabelText('Estágios').length).toBe(3);
   });
 });

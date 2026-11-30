@@ -506,7 +506,11 @@ int runZynControlsTest (const juce::StringArray& args)
         // o áudio é registrado como confirmação (pode variar com LFO/instância).
         const char* names[] = { "Vibrato Depth", "Vibrato Rate", "Filter LFO Depth", "Filter LFO Rate", "Tremolo Depth",
                                 "Tremolo Rate", "Stereo Width", "Detune", "Filter Env Amount", "Amp Attack", "Amp Release",
-                                "Amp Sustain", "Cutoff", "Resonance", "AD Volume", "AD Engine", "SUB Engine", "FX1 Type" };
+                                "Amp Sustain", "Cutoff", "Resonance", "AD Volume", "AD Engine", "SUB Engine", "FX1 Type",
+                                "AD Filter Cutoff", "AD Filter Q", "AD Filter Type", "AD Filter Category", "AD Filter Stages",
+                                "AD Punch Strength", "AD Punch Time", "AD Punch Stretch", "AD Punch Velocity",
+                                "SUB Filter Enabled", "SUB Filter Cutoff", "SUB Filter Q", "SUB Filter Type",
+                                "PAD Filter Cutoff", "PAD Filter Q", "PAD Filter Type" };
 
         juce::String report = "{\"presets\":[";
         bool firstPreset = true;

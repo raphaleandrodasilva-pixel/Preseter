@@ -252,6 +252,27 @@ struct EngineBases
     /** Motores ligados/desligados no preset ("Preset" em AD/SUB Engine). */
     std::array<bool, NUM_KIT_ITEMS> adEnabled {};
     std::array<bool, NUM_KIT_ITEMS> subEnabled {};
+    /** Filtro e punch do preset (F1 dos motores), por kit item. */
+    std::array<float, NUM_KIT_ITEMS> adFilterFreq {};
+    std::array<float, NUM_KIT_ITEMS> adFilterQ {};
+    std::array<int, NUM_KIT_ITEMS> adFilterType {};
+    std::array<int, NUM_KIT_ITEMS> adFilterCategory {};
+    std::array<int, NUM_KIT_ITEMS> adFilterStages {};
+    std::array<int, NUM_KIT_ITEMS> adPunchStrength {};
+    std::array<int, NUM_KIT_ITEMS> adPunchTime {};
+    std::array<int, NUM_KIT_ITEMS> adPunchStretch {};
+    std::array<int, NUM_KIT_ITEMS> adPunchVelSensing {};
+    std::array<bool, NUM_KIT_ITEMS> subFilterEnabled {};
+    std::array<float, NUM_KIT_ITEMS> subFilterFreq {};
+    std::array<float, NUM_KIT_ITEMS> subFilterQ {};
+    std::array<int, NUM_KIT_ITEMS> subFilterType {};
+    std::array<int, NUM_KIT_ITEMS> subFilterCategory {};
+    std::array<int, NUM_KIT_ITEMS> subFilterStages {};
+    std::array<float, NUM_KIT_ITEMS> padFilterFreq {};
+    std::array<float, NUM_KIT_ITEMS> padFilterQ {};
+    std::array<int, NUM_KIT_ITEMS> padFilterType {};
+    std::array<int, NUM_KIT_ITEMS> padFilterCategory {};
+    std::array<int, NUM_KIT_ITEMS> padFilterStages {};
     /** Tipo e parâmetros originais dos 3 efeitos internos. */
     std::array<FxBase, 3> fx {};
     std::array<LfoBase, NUM_KIT_ITEMS> adFreqLfo {};
@@ -676,10 +697,38 @@ public:
                          .set ("vibratoDepth", global.FreqLfo != nullptr ? (int) global.FreqLfo->Pintensity : 0)
                          .set ("ampLfoDepth", global.AmpLfo != nullptr ? (int) global.AmpLfo->Pintensity : 0)
                          .set ("filterLfoRate", global.FilterLfo != nullptr ? global.FilterLfo->freq : 0.0f)
-                         .set ("filterLfoDepth", global.FilterLfo != nullptr ? (int) global.FilterLfo->Pintensity : 0);
+                         .set ("filterLfoDepth", global.FilterLfo != nullptr ? (int) global.FilterLfo->Pintensity : 0)
+                         .set ("punchStrength", (int) global.PPunchStrength)
+                         .set ("punchTime", (int) global.PPunchTime)
+                         .set ("punchStretch", (int) global.PPunchStretch)
+                         .set ("punchVelocity", (int) global.PPunchVelocitySensing);
+                    if (global.GlobalFilter != nullptr)
+                        entry.set ("adFilterFreq", global.GlobalFilter->basefreq)
+                             .set ("adFilterQ", global.GlobalFilter->baseq)
+                             .set ("adFilterType", (int) global.GlobalFilter->Ptype)
+                             .set ("adFilterCategory", (int) global.GlobalFilter->Pcategory)
+                             .set ("adFilterStages", (int) global.GlobalFilter->Pstages);
                 }
                 if (part.kit[n].subpars != nullptr)
-                    entry.set ("subStereo", part.kit[n].subpars->Pstereo);
+                {
+                    entry.set ("subStereo", part.kit[n].subpars->Pstereo)
+                         .set ("subFilterEnabled", part.kit[n].subpars->PGlobalFilterEnabled);
+                    if (const auto* filter = part.kit[n].subpars->GlobalFilter)
+                        entry.set ("subFilterFreq", filter->basefreq)
+                             .set ("subFilterQ", filter->baseq)
+                             .set ("subFilterType", (int) filter->Ptype)
+                             .set ("subFilterCategory", (int) filter->Pcategory)
+                             .set ("subFilterStages", (int) filter->Pstages);
+                }
+                if (part.kit[n].padpars != nullptr && part.kit[n].padpars->GlobalFilter != nullptr)
+                {
+                    const auto* filter = part.kit[n].padpars->GlobalFilter;
+                    entry.set ("padFilterFreq", filter->basefreq)
+                         .set ("padFilterQ", filter->baseq)
+                         .set ("padFilterType", (int) filter->Ptype)
+                         .set ("padFilterCategory", (int) filter->Pcategory)
+                         .set ("padFilterStages", (int) filter->Pstages);
+                }
 
                 kit.add (entry);
             }
@@ -882,6 +931,34 @@ private:
         /** PADsynth exige `applyparameters` (tabelas): o reload roda no worker. */
         int padEngine = -1;
 
+        /**
+         * F1 dos motores: filtro e punch como offsets sobre o preset.
+         * Filtro: corte em cents (0 = preset), Q como multiplicador (1 = preset),
+         * tipo/categoria/estágios com -1 = preset.
+         */
+        float adFilterCutoff = 0.0f;
+        float adFilterQ = 1.0f;
+        int adFilterType = -1;
+        int adFilterCategory = -1;
+        int adFilterStages = -1;
+        int adPunchStrength = 0;
+        int adPunchTime = 0;
+        int adPunchStretch = 0;
+        int adPunchVelSensing = 0;
+
+        int subFilterEnabled = -1;
+        float subFilterCutoff = 0.0f;
+        float subFilterQ = 1.0f;
+        int subFilterType = -1;
+        int subFilterCategory = -1;
+        int subFilterStages = -1;
+
+        float padFilterCutoff = 0.0f;
+        float padFilterQ = 1.0f;
+        int padFilterType = -1;
+        int padFilterCategory = -1;
+        int padFilterStages = -1;
+
         /** Offset em `PA_val` do envelope de filtro (0 = neutro, 64 = máximo). */
         int filterEnvAmount = 0;
         /** Detune fino em cents somado ao preset (0 = neutro). */
@@ -932,6 +1009,18 @@ private:
                 && filterRelease == other.filterRelease && filterSustain == other.filterSustain
                 && adEngine == other.adEngine && subEngine == other.subEngine
                 && padEngine == other.padEngine
+                && adFilterCutoff == other.adFilterCutoff && adFilterQ == other.adFilterQ
+                && adFilterType == other.adFilterType && adFilterCategory == other.adFilterCategory
+                && adFilterStages == other.adFilterStages
+                && adPunchStrength == other.adPunchStrength && adPunchTime == other.adPunchTime
+                && adPunchStretch == other.adPunchStretch && adPunchVelSensing == other.adPunchVelSensing
+                && subFilterEnabled == other.subFilterEnabled
+                && subFilterCutoff == other.subFilterCutoff && subFilterQ == other.subFilterQ
+                && subFilterType == other.subFilterType && subFilterCategory == other.subFilterCategory
+                && subFilterStages == other.subFilterStages
+                && padFilterCutoff == other.padFilterCutoff && padFilterQ == other.padFilterQ
+                && padFilterType == other.padFilterType && padFilterCategory == other.padFilterCategory
+                && padFilterStages == other.padFilterStages
                 && filterEnvAmount == other.filterEnvAmount && detune == other.detune
                 && stereoWidth == other.stereoWidth
                 && vibratoRate == other.vibratoRate && vibratoDepth == other.vibratoDepth
@@ -1107,6 +1196,31 @@ private:
         addInt ("subEngine", "SUB Engine", -1, 1, -1);
         addInt ("padEngine", "PAD Engine", -1, 1, -1);
 
+        // F1 dos motores: filtro (categoria/tipo/estágios/corte/Q) e punch do
+        // ADsynth, filtro do SUBsynth e do PADsynth. Tudo offset sobre o preset:
+        // 0 cents / ×1 / "Preset" = neutro. O Zyn já atualiza notas em andamento
+        // (FilterParams::changed), então vale ao vivo.
+        addFloat ("adFilterCutoff", "AD Filter Cutoff", -4800.0f, 4800.0f, 10.0f, 0.0f);
+        addFloat ("adFilterQ", "AD Filter Q", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("adFilterType", "AD Filter Type", -1, 8, -1);
+        addInt ("adFilterCategory", "AD Filter Category", -1, 4, -1);
+        addInt ("adFilterStages", "AD Filter Stages", -1, 5, -1);
+        addInt ("adPunchStrength", "AD Punch Strength", -127, 127, 0);
+        addInt ("adPunchTime", "AD Punch Time", -127, 127, 0);
+        addInt ("adPunchStretch", "AD Punch Stretch", -127, 127, 0);
+        addInt ("adPunchVelSensing", "AD Punch Velocity", -127, 127, 0);
+        addInt ("subFilterEnabled", "SUB Filter Enabled", -1, 1, -1);
+        addFloat ("subFilterCutoff", "SUB Filter Cutoff", -4800.0f, 4800.0f, 10.0f, 0.0f);
+        addFloat ("subFilterQ", "SUB Filter Q", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("subFilterType", "SUB Filter Type", -1, 8, -1);
+        addInt ("subFilterCategory", "SUB Filter Category", -1, 4, -1);
+        addInt ("subFilterStages", "SUB Filter Stages", -1, 5, -1);
+        addFloat ("padFilterCutoff", "PAD Filter Cutoff", -4800.0f, 4800.0f, 10.0f, 0.0f);
+        addFloat ("padFilterQ", "PAD Filter Q", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("padFilterType", "PAD Filter Type", -1, 8, -1);
+        addInt ("padFilterCategory", "PAD Filter Category", -1, 4, -1);
+        addInt ("padFilterStages", "PAD Filter Stages", -1, 5, -1);
+
         addInt ("filterEnvAmount", "Filter Env Amount", -64, 64, 0);
         addFloat ("detune", "Detune", -35.0f, 35.0f, 0.5f, 0.0f);
         addFloat ("stereoWidth", "Stereo Width", 0.0f, 200.0f, 1.0f, 100.0f);
@@ -1195,6 +1309,29 @@ private:
         state.adEngine = (int) std::lround (value ("adEngine"));
         state.subEngine = (int) std::lround (value ("subEngine"));
         state.padEngine = (int) std::lround (value ("padEngine"));
+
+        state.adFilterCutoff = value ("adFilterCutoff");
+        state.adFilterQ = value ("adFilterQ");
+        state.adFilterType = (int) std::lround (value ("adFilterType"));
+        state.adFilterCategory = (int) std::lround (value ("adFilterCategory"));
+        state.adFilterStages = (int) std::lround (value ("adFilterStages"));
+        state.adPunchStrength = (int) std::lround (value ("adPunchStrength"));
+        state.adPunchTime = (int) std::lround (value ("adPunchTime"));
+        state.adPunchStretch = (int) std::lround (value ("adPunchStretch"));
+        state.adPunchVelSensing = (int) std::lround (value ("adPunchVelSensing"));
+
+        state.subFilterEnabled = (int) std::lround (value ("subFilterEnabled"));
+        state.subFilterCutoff = value ("subFilterCutoff");
+        state.subFilterQ = value ("subFilterQ");
+        state.subFilterType = (int) std::lround (value ("subFilterType"));
+        state.subFilterCategory = (int) std::lround (value ("subFilterCategory"));
+        state.subFilterStages = (int) std::lround (value ("subFilterStages"));
+
+        state.padFilterCutoff = value ("padFilterCutoff");
+        state.padFilterQ = value ("padFilterQ");
+        state.padFilterType = (int) std::lround (value ("padFilterType"));
+        state.padFilterCategory = (int) std::lround (value ("padFilterCategory"));
+        state.padFilterStages = (int) std::lround (value ("padFilterStages"));
 
         state.filterEnvAmount = (int) std::lround (value ("filterEnvAmount"));
         state.detune = value ("detune");
@@ -1336,6 +1473,32 @@ private:
             lfo->Pintensity = (unsigned char) juce::jlimit (0, 127, base.intensity + depthOffset);
         };
 
+        // F1 dos motores: filtro sempre escrito a partir da base do preset.
+        // `changed = true` faz o Zyn atualizar as notas que já estão soando
+        // (mesmo mecanismo que o editor original usa).
+        const auto applyFilter = [] (zyn::FilterParams* filter, float baseFreq, float baseQ,
+                                     int baseType, int baseCategory, int baseStages,
+                                     int type, int category, int stages,
+                                     float cutoffCents, float qScale)
+        {
+            if (filter == nullptr)
+                return;
+            filter->basefreq = juce::jlimit (31.25f, 32000.0f,
+                                             baseFreq * std::pow (2.0f, cutoffCents / 1200.0f));
+            filter->baseq = juce::jlimit (0.1f, 1000.0f, baseQ * juce::jmax (0.01f, qScale));
+            // -1 = "Preset": devolve o valor original (mesma regra do U2).
+            filter->Pcategory = (unsigned) juce::jlimit (
+                0, 4, category >= 0 ? category : baseCategory);
+            filter->Ptype = (unsigned) juce::jlimit (0, 8, type >= 0 ? type : baseType);
+            filter->Pstages = (unsigned) juce::jlimit (
+                0, 5, stages >= 0 ? stages : baseStages);
+            filter->changed = true;
+        };
+        const auto punch = [] (int base, int offset)
+        {
+            return (unsigned char) juce::jlimit (0, 127, base + offset);
+        };
+
         for (int n = 0; n < NUM_KIT_ITEMS; ++n)
         {
             if (part.kit[n].adpars != nullptr)
@@ -1353,6 +1516,22 @@ private:
                           macros.ampLfoRate, macros.ampLfoDepth);
                 applyLfo (global.FilterLfo, instance.bases.adFilterLfo[(size_t) n],
                           macros.filterLfoRate, macros.filterLfoDepth);
+                applyFilter (global.GlobalFilter,
+                             instance.bases.adFilterFreq[(size_t) n],
+                             instance.bases.adFilterQ[(size_t) n],
+                             instance.bases.adFilterType[(size_t) n],
+                             instance.bases.adFilterCategory[(size_t) n],
+                             instance.bases.adFilterStages[(size_t) n],
+                             macros.adFilterType, macros.adFilterCategory, macros.adFilterStages,
+                             macros.adFilterCutoff, macros.adFilterQ);
+                global.PPunchStrength = punch (instance.bases.adPunchStrength[(size_t) n],
+                                               macros.adPunchStrength);
+                global.PPunchTime = punch (instance.bases.adPunchTime[(size_t) n],
+                                           macros.adPunchTime);
+                global.PPunchStretch = punch (instance.bases.adPunchStretch[(size_t) n],
+                                              macros.adPunchStretch);
+                global.PPunchVelocitySensing = punch (instance.bases.adPunchVelSensing[(size_t) n],
+                                                      macros.adPunchVelSensing);
             }
             if (part.kit[n].subpars != nullptr)
             {
@@ -1360,6 +1539,17 @@ private:
                 sub->Volume = instance.bases.subVolume[(size_t) n] + macros.subVolume;
                 sub->PDetune = detuned (instance.bases.subDetune[(size_t) n], macros.detune);
                 sub->Pstereo = instance.bases.subStereo[(size_t) n] && stereoOn;
+                sub->PGlobalFilterEnabled = macros.subFilterEnabled < 0
+                    ? instance.bases.subFilterEnabled[(size_t) n]
+                    : macros.subFilterEnabled == 1;
+                applyFilter (sub->GlobalFilter,
+                             instance.bases.subFilterFreq[(size_t) n],
+                             instance.bases.subFilterQ[(size_t) n],
+                             instance.bases.subFilterType[(size_t) n],
+                             instance.bases.subFilterCategory[(size_t) n],
+                             instance.bases.subFilterStages[(size_t) n],
+                             macros.subFilterType, macros.subFilterCategory, macros.subFilterStages,
+                             macros.subFilterCutoff, macros.subFilterQ);
             }
             if (part.kit[n].padpars != nullptr)
             {
@@ -1368,6 +1558,14 @@ private:
                     0, 127, instance.bases.padVolume[(size_t) n] + macros.padVolume);
                 pad->PDetune = detuned (instance.bases.padDetune[(size_t) n], macros.detune);
                 pad->PStereo = instance.bases.padStereo[(size_t) n] && stereoOn;
+                applyFilter (pad->GlobalFilter,
+                             instance.bases.padFilterFreq[(size_t) n],
+                             instance.bases.padFilterQ[(size_t) n],
+                             instance.bases.padFilterType[(size_t) n],
+                             instance.bases.padFilterCategory[(size_t) n],
+                             instance.bases.padFilterStages[(size_t) n],
+                             macros.padFilterType, macros.padFilterCategory, macros.padFilterStages,
+                             macros.padFilterCutoff, macros.padFilterQ);
                 applyLfo (pad->FreqLfo, instance.bases.padFreqLfo[(size_t) n],
                           macros.vibratoRate, macros.vibratoDepth);
                 applyLfo (pad->AmpLfo, instance.bases.padAmpLfo[(size_t) n],
@@ -1586,6 +1784,19 @@ private:
                 fresh.bases.adBandwidth[(size_t) n] = (int) ad->GlobalPar.PBandwidth;
                 fresh.bases.adStereo[(size_t) n] = ad->GlobalPar.PStereo;
                 fresh.bases.adEnabled[(size_t) n] = fresh.part->kit[n].Padenabled;
+                if (ad->GlobalPar.GlobalFilter != nullptr)
+                {
+                    const auto* filter = ad->GlobalPar.GlobalFilter;
+                    fresh.bases.adFilterFreq[(size_t) n] = filter->basefreq;
+                    fresh.bases.adFilterQ[(size_t) n] = filter->baseq;
+                    fresh.bases.adFilterType[(size_t) n] = (int) filter->Ptype;
+                    fresh.bases.adFilterCategory[(size_t) n] = (int) filter->Pcategory;
+                    fresh.bases.adFilterStages[(size_t) n] = (int) filter->Pstages;
+                }
+                fresh.bases.adPunchStrength[(size_t) n] = (int) ad->GlobalPar.PPunchStrength;
+                fresh.bases.adPunchTime[(size_t) n] = (int) ad->GlobalPar.PPunchTime;
+                fresh.bases.adPunchStretch[(size_t) n] = (int) ad->GlobalPar.PPunchStretch;
+                fresh.bases.adPunchVelSensing[(size_t) n] = (int) ad->GlobalPar.PPunchVelocitySensing;
                 fresh.bases.adFreqLfo[(size_t) n] = captureLfo (ad->GlobalPar.FreqLfo);
                 fresh.bases.adAmpLfo[(size_t) n] = captureLfo (ad->GlobalPar.AmpLfo);
                 fresh.bases.adFilterLfo[(size_t) n] = captureLfo (ad->GlobalPar.FilterLfo);
@@ -1599,6 +1810,16 @@ private:
                 fresh.bases.subDetune[(size_t) n] = (int) sub->PDetune;
                 fresh.bases.subStereo[(size_t) n] = sub->Pstereo;
                 fresh.bases.subEnabled[(size_t) n] = fresh.part->kit[n].Psubenabled;
+                fresh.bases.subFilterEnabled[(size_t) n] = sub->PGlobalFilterEnabled;
+                if (sub->GlobalFilter != nullptr)
+                {
+                    const auto* filter = sub->GlobalFilter;
+                    fresh.bases.subFilterFreq[(size_t) n] = filter->basefreq;
+                    fresh.bases.subFilterQ[(size_t) n] = filter->baseq;
+                    fresh.bases.subFilterType[(size_t) n] = (int) filter->Ptype;
+                    fresh.bases.subFilterCategory[(size_t) n] = (int) filter->Pcategory;
+                    fresh.bases.subFilterStages[(size_t) n] = (int) filter->Pstages;
+                }
             }
             if (fresh.part->kit[n].padpars != nullptr)
             {
@@ -1608,6 +1829,15 @@ private:
                 fresh.bases.padFilter[(size_t) n] = captureEnvelope (pad->FilterEnvelope);
                 fresh.bases.padDetune[(size_t) n] = (int) pad->PDetune;
                 fresh.bases.padStereo[(size_t) n] = pad->PStereo;
+                if (pad->GlobalFilter != nullptr)
+                {
+                    const auto* filter = pad->GlobalFilter;
+                    fresh.bases.padFilterFreq[(size_t) n] = filter->basefreq;
+                    fresh.bases.padFilterQ[(size_t) n] = filter->baseq;
+                    fresh.bases.padFilterType[(size_t) n] = (int) filter->Ptype;
+                    fresh.bases.padFilterCategory[(size_t) n] = (int) filter->Pcategory;
+                    fresh.bases.padFilterStages[(size_t) n] = (int) filter->Pstages;
+                }
                 fresh.bases.padFreqLfo[(size_t) n] = captureLfo (pad->FreqLfo);
                 fresh.bases.padAmpLfo[(size_t) n] = captureLfo (pad->AmpLfo);
                 fresh.bases.padFilterLfo[(size_t) n] = captureLfo (pad->FilterLfo);

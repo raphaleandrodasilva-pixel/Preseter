@@ -110,6 +110,26 @@ const PARAM_LABELS: Record<string, string> = {
   'AD Engine': 'ADsynth',
   'SUB Engine': 'SUBsynth',
   'PAD Engine': 'PADsynth',
+  'AD Filter Cutoff': 'ADsynth: corte do filtro',
+  'AD Filter Q': 'ADsynth: ressonância',
+  'AD Filter Type': 'ADsynth: tipo de filtro',
+  'AD Filter Category': 'ADsynth: classe do filtro',
+  'AD Filter Stages': 'ADsynth: estágios',
+  'AD Punch Strength': 'ADsynth: punch (força)',
+  'AD Punch Time': 'ADsynth: punch (tempo)',
+  'AD Punch Stretch': 'ADsynth: punch (stretch)',
+  'AD Punch Velocity': 'ADsynth: punch (velocity)',
+  'SUB Filter Enabled': 'SUBsynth: filtro',
+  'SUB Filter Cutoff': 'SUBsynth: corte do filtro',
+  'SUB Filter Q': 'SUBsynth: ressonância',
+  'SUB Filter Type': 'SUBsynth: tipo de filtro',
+  'SUB Filter Category': 'SUBsynth: classe do filtro',
+  'SUB Filter Stages': 'SUBsynth: estágios',
+  'PAD Filter Cutoff': 'PADsynth: corte do filtro',
+  'PAD Filter Q': 'PADsynth: ressonância',
+  'PAD Filter Type': 'PADsynth: tipo de filtro',
+  'PAD Filter Category': 'PADsynth: classe do filtro',
+  'PAD Filter Stages': 'PADsynth: estágios',
   'FX1 Bypass': 'FX1 desligado',
   'FX2 Bypass': 'FX2 desligado',
   'FX3 Bypass': 'FX3 desligado',
@@ -125,6 +145,11 @@ const formatParam = (param: EngineParameter): string => {
   if (name === 'Detune') return `${text} ct`;
   if (name === 'Bend Range' || name === 'Bend Range Down') return `${text} st`;
   if (name === 'Stereo Width') return `${text}%`;
+  if (name.endsWith('FilterCutoff')) {
+    const semitones = Number(text) / 100;
+    return `${semitones >= 0 ? '+' : ''}${semitones.toFixed(1)} st`;
+  }
+  if (name.endsWith('FilterQ')) return `×${text}`;
   if (/Rate$/.test(name) || /(Attack|Decay|Release)$/.test(name)) return `×${text}`;
   return text;
 };
@@ -170,6 +195,78 @@ const EngineSelect: React.FC<{
         <option value="1">Ligado</option>
       </select>
     </label>
+  );
+};
+
+const FILTER_CATEGORIES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'Analog'], [1, 'Formant'], [2, 'St. Var.'], [3, 'Moog'], [4, 'Comb'],
+];
+
+const FILTER_TYPES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'LP1'], [1, 'HP1'], [2, 'LP2'], [3, 'HP2'],
+  [4, 'BP'], [5, 'Notch'], [6, 'Peak'], [7, 'L. shelf'], [8, 'H. shelf'],
+];
+
+const FILTER_STAGES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, '1'], [1, '2'], [2, '3'], [3, '4'], [4, '5'], [5, '6'],
+];
+
+/** Select de parâmetro inteiro (com a opção "Preset"). */
+const ChoiceSelect: React.FC<{
+  name: string;
+  label: string;
+  min: number;
+  max: number;
+  options: Array<[number, string]>;
+  param: (name: string) => EngineParameter | undefined;
+  onChange: (name: string, value: number) => void | Promise<void>;
+}> = ({ name, label, min, max, options, param, onChange }) => {
+  const item = param(name);
+  if (!item) return null;
+  const parsed = Number(item.text);
+  const current = Number.isFinite(parsed)
+    ? parsed
+    : Math.round(item.value * (max - min)) + min;
+  return (
+    <label className="block min-w-0 text-[10px]" style={{ color: '#9A9AA0' }}>
+      {label}
+      <select
+        aria-label={label}
+        className="hw-inset mt-1 w-full px-2 py-1 text-[11px] text-white"
+        value={String(current)}
+        onChange={(event) => void onChange(name, (Number(event.target.value) - min) / (max - min))}
+      >
+        {options.map(([value, text]) => (
+          <option key={value} value={value}>{text}</option>
+        ))}
+      </select>
+    </label>
+  );
+};
+
+/** Filtro de um motor (F1): classe, tipo, estágios, corte e ressonância. */
+const EngineFilter: React.FC<{
+  prefix: 'ad' | 'sub' | 'pad';
+  param: (name: string) => EngineParameter | undefined;
+  onChange: (name: string, value: number) => void | Promise<void>;
+}> = ({ prefix, param, onChange }) => {
+  const prefixName = prefix === 'ad' ? 'AD' : prefix === 'sub' ? 'SUB' : 'PAD';
+  const nameFor = (suffix: string) => `${prefixName} Filter ${suffix}`;
+  const cutoff = param(nameFor('Cutoff'));
+  const q = param(nameFor('Q'));
+  return (
+    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+      <ChoiceSelect name={nameFor('Category')} label="Classe" min={-1} max={4}
+        options={FILTER_CATEGORIES} param={param} onChange={onChange} />
+      <ChoiceSelect name={nameFor('Type')} label="Tipo" min={-1} max={8}
+        options={FILTER_TYPES} param={param} onChange={onChange} />
+      <ChoiceSelect name={nameFor('Stages')} label="Estágios" min={-1} max={5}
+        options={FILTER_STAGES} param={param} onChange={onChange} />
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-3 sm:col-span-3">
+        {cutoff ? <ZynKnob param={cutoff} onChange={onChange} /> : null}
+        {q ? <ZynKnob param={q} onChange={onChange} /> : null}
+      </div>
+    </div>
   );
 };
 
@@ -659,6 +756,38 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
             return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
           })}
         </div>
+
+        <details className="mt-3 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+          <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
+            ADsynth — filtro e punch
+          </summary>
+          <EngineFilter prefix="ad" param={param} onChange={onChange} />
+          <div className="mt-3 flex flex-wrap items-start gap-x-3 gap-y-3">
+            {['AD Punch Strength', 'AD Punch Time', 'AD Punch Stretch', 'AD Punch Velocity'].map((name) => {
+              const item = param(name);
+              return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
+            })}
+          </div>
+        </details>
+
+        <details className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+          <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
+            SUBsynth — filtro
+          </summary>
+          <div className="mt-2 max-w-[220px]">
+            <ChoiceSelect name="subFilterEnabled" label="Filtro do SUBsynth" min={-1} max={1}
+              options={[[-1, 'Preset'], [0, 'Desligado'], [1, 'Ligado']]}
+              param={param} onChange={onChange} />
+          </div>
+          <EngineFilter prefix="sub" param={param} onChange={onChange} />
+        </details>
+
+        <details className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+          <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
+            PADsynth — filtro
+          </summary>
+          <EngineFilter prefix="pad" param={param} onChange={onChange} />
+        </details>
         <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
           “Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. Ligar o PAD
           gera as tabelas do PADsynth e recarrega o preset (pode levar alguns segundos).

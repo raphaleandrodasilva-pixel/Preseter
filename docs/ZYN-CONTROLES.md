@@ -313,3 +313,24 @@ controle ao neutro.
   áudio (o pico espectral pega harmônicos). `a confirmar` de ouvido.
 
 Relatório completo em `docs/ZYN-USABILIDADE-RELATORIO.md`.
+
+## Motores do Zyn — F1 (filtro e punch)
+
+O painel "Motores" ganhou, para cada motor, os controles de **filtro** que o Zyn
+original expõe (classe, tipo, estágios, corte e ressonância), além do **punch**
+do ADsynth. Tudo é offset sobre o preset (corte em cents, Q como multiplicador,
+tipo/classe/estágios com "Preset"), então nada muda nos patches existentes até
+você girar.
+
+- ADsynth: classe/tipo/estágios/corte/Q + punch (força, tempo, stretch, velocity);
+- SUBsynth: liga/desliga do filtro + os mesmos controles;
+- PADsynth: filtro do motor.
+
+Aplicação **ao vivo**: `FilterParams::changed` faz o Zyn atualizar as notas em
+andamento (mesmo mecanismo do editor original). A troca de programa devolve os
+controles ao neutro (preset), como no resto dos macros.
+
+Medido no teste offline (`restore`, 2 presets): **106 verificações, 0 falhas de
+estado**, incluindo filtro e punch dos três motores. Ficaram para a próxima fase
+os parâmetros que exigem regerar tabelas (forma de onda do ADsynth, harmônicos do
+SUBsynth, perfil do PADsynth).
