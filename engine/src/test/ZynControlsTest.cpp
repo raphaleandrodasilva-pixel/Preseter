@@ -170,6 +170,102 @@ struct Rig
         return 10.0 * std::log10 (std::max (1e-12, s2 / (double) (b - a)));
     }
 
+    /** Medição curta da varredura (U7): só o suficiente para achar silêncio/pico. */
+    Metrics shortNote()
+    {
+        std::vector<float> L, R;
+        const size_t off = (size_t) (kRate * 1.0) / kBlock * kBlock;
+        render (L, R, 1.2, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 1);
+            if (pos == off) m.addEvent (juce::MidiMessage::noteOff (1, 60), 0); });
+        auto r = measure (L, R, off);
+        std::vector<float> a, b;
+        render (a, b, 0.2, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) { m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 0);
+                            m.addEvent (juce::MidiMessage::allSoundOff (1), 0); }});
+        return r;
+    }
+
+    Metrics shortChord()
+    {
+        std::vector<float> L, R;
+        const size_t off = (size_t) (kRate * 0.9) / kBlock * kBlock;
+        render (L, R, 1.1, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) for (int n : { 48, 55, 60, 64, 67, 72 }) m.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 1);
+            if (pos == off) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); });
+        auto r = measure (L, R, off);
+        std::vector<float> a, b;
+        render (a, b, 0.2, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) { m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 0);
+                            m.addEvent (juce::MidiMessage::allSoundOff (1), 0); }});
+        return r;
+    }
+
+    /** Acorde de 6 notas com métricas completas (pico, etc.) para a varredura. */
+    Metrics chord()
+    {
+        std::vector<float> L, R;
+        const size_t off = (size_t) (kRate * 1.5) / kBlock * kBlock;
+        render (L, R, 1.9, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) for (int n : { 48, 55, 60, 64, 67, 72 }) m.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 1);
+            if (pos == off) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); });
+        auto r = measure (L, R, off);
+        std::vector<float> a, b;
+        render (a, b, 0.4, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) { m.addEvent (juce::MidiMessage::controllerEvent (1, 64, 0), 0);
+                            m.addEvent (juce::MidiMessage::allSoundOff (1), 0); }});
+        return r;
+    }
+
+    /** Resultado do teste de legato (U6): pitch cedo/tarde e queda do envelope. */
+    struct LegatoProbe
+    {
+        double hzEarly = 0;  // 30 ms depois da 2ª nota
+        double hzLate = 0;   // 400 ms depois (release da 1ª já passou)
+        double dipDb = 0;    // mínima do envelope após a 2ª nota vs. antes dela
+    };
+
+    LegatoProbe legatoProbe()
+    {
+        std::vector<float> L, R;
+        const size_t second = (size_t) (kRate * 0.6) / kBlock * kBlock;
+        render (L, R, 1.6, [&] (size_t pos, juce::MidiBuffer& m) {
+            if (pos == 0) m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 1);
+            if (pos == second) m.addEvent (juce::MidiMessage::noteOn (1, 72, (juce::uint8) 100), 1); });
+
+        std::vector<float> mono (L.size());
+        for (size_t i = 0; i < L.size(); ++i) mono[i] = 0.5f * (L[i] + R[i]);
+
+        double c, hzEarly, hzLate;
+        spectrum (mono, second + (size_t) (kRate * 0.03), 4096, c, hzEarly);
+        spectrum (mono, second + (size_t) (kRate * 0.4), 4096, c, hzLate);
+
+        const size_t w = (size_t) (kRate * 0.005);
+        const auto level = [&] (size_t start)
+        {
+            double sum = 0;
+            for (size_t k = 0; k < w && start + k < mono.size(); ++k) sum += (double) mono[start + k] * mono[start + k];
+            return std::sqrt (sum / (double) w);
+        };
+
+        double before = 0;
+        int countBefore = 0;
+        for (size_t i = second > (size_t) (kRate * 0.15) ? second - (size_t) (kRate * 0.15) : 0;
+             i + w <= second; i += w)
+        { before += level (i); ++countBefore; }
+        before = countBefore > 0 ? before / (double) countBefore : 0;
+
+        double minAfter = 1.0e9;
+        for (size_t i = second; i + w <= second + (size_t) (kRate * 0.15); i += w)
+            minAfter = std::min (minAfter, level (i));
+
+        LegatoProbe out;
+        out.hzEarly = hzEarly;
+        out.hzLate = hzLate;
+        out.dipDb = 20.0 * std::log10 (std::max (1e-9, minAfter) / std::max (1e-9, before));
+        return out;
+    }
+
     /** Duas notas ligadas (60 depois 72 sem soltar): frequência logo depois da 2ª. */
     double glideHz()
     {
@@ -308,6 +404,46 @@ int runZynControlsTest (const juce::StringArray& args)
         for (int k = 0; k < 3; ++k)
             addNoise (base, rig.playNote());
     };
+
+    // Varredura de todos os presets (U7): o preset abre audível, sem estourar e
+    // sem NaN. Não calibra nada nem mede controles — roda em ~1 s por preset.
+    if (args.size() > 3 && args[3] == "scan")
+    {
+        juce::String scanReport = "{\"presets\":[";
+        bool first = true;
+        int silentCount = 0, clippedCount = 0, nonFiniteCount = 0;
+        for (int idx = 0; idx < count; ++idx)
+        {
+            loadProgram (idx);
+            const auto note = rig.shortNote();
+            const auto chord = rig.shortChord();
+            const bool silent = note.rmsDb < -60 && chord.rmsDb < -60;
+            const double peak = std::max (note.peak, chord.peak);
+            const bool clipped = peak > 0.999;
+            const bool good = note.finite && chord.finite;
+            if (silent) ++silentCount;
+            if (clipped) ++clippedCount;
+            if (! good) ++nonFiniteCount;
+
+            if (! first) scanReport << ",";
+            first = false;
+            scanReport << "{\"index\":" << idx
+                       << ",\"name\":\"" << rig.zyn->getProgramName (idx).replace ("\"", "'") << "\""
+                       << ",\"noteDb\":" << juce::String (note.rmsDb, 1)
+                       << ",\"chordDb\":" << juce::String (chord.rmsDb, 1)
+                       << ",\"peak\":" << juce::String (peak, 3)
+                       << ",\"silent\":" << (silent ? "true" : "false")
+                       << ",\"clipped\":" << (clipped ? "true" : "false")
+                       << ",\"finite\":" << (good ? "true" : "false") << "}";
+
+            if (idx % 100 == 0) std::printf ("%d/%d...\n", idx, count);
+        }
+        scanReport << "]}";
+        juce::File (outPath).replaceWithText (scanReport);
+        std::printf ("scan: %d presets | %d silenciosos | %d estourando | %d NaN -> %s\n",
+                     count, silentCount, clippedCount, nonFiniteCount, outPath.toRawUTF8());
+        return 0;
+    }
 
     // só presets estáveis (o mesmo preset tocado de novo soa igual), espalhados pelos bancos
     std::vector<int> chosen;
@@ -493,8 +629,11 @@ int runZynControlsTest (const juce::StringArray& args)
                 if (mode == 1) setInt ("Legato", 1);
                 if (mode == 2) { setInt ("Portamento", 1); setInt ("Portamento Time", 110); }
                 rig.playNote();
-                std::printf ("  %s: Hz logo apos a 2a nota = %.1f (1a=262, 2a=523)\n",
-                             mode == 0 ? "poli" : mode == 1 ? "Mono+Legato" : "Mono+Portamento t=110", rig.glideHz());
+                const auto probe = rig.legatoProbe();
+                std::printf ("  %s: Hz 30ms=%.1f / 400ms=%.1f, queda no 2o ataque=%.1f dB%s\n",
+                             mode == 0 ? "poli" : mode == 1 ? "Mono+Legato" : "Mono+Portamento t=110",
+                             probe.hzEarly, probe.hzLate, probe.dipDb,
+                             (mode == 1 && probe.dipDb > -0.5) ? "  [sem reataque]" : "");
             }
         }
         return 0;
