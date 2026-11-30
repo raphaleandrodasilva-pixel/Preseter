@@ -8,8 +8,18 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
+
+#if JUCE_WINDOWS
+ #include <windows.h>
+ #include <psapi.h>
+ #pragma comment(lib, "psapi.lib")
+#elif JUCE_LINUX
+ #include <unistd.h>
+#endif
 
 namespace preseter
 {
@@ -1522,9 +1532,175 @@ juce::var parameterToVar (juce::AudioProcessorParameter& p, int index)
 }
 } // namespace
 
+/**
+ * Dispositivo de áudio nulo, para a bancada headless (P1).
+ *
+ * Só é registrado quando `PRESETER_NULL_AUDIO` está definido; o app nunca o vê.
+ * Roda o callback do AudioDeviceManager numa thread própria, no bloco/taxa
+ * pedidos, sem hardware — o mesmo callback (não é um segundo listener).
+ */
+class NullAudioDevice final : public juce::AudioIODevice
+{
+public:
+    NullAudioDevice() : juce::AudioIODevice ("Null (virtual)", "Null (virtual)") {}
+    ~NullAudioDevice() override { close(); }
+
+    juce::StringArray getOutputChannelNames() override { return { "Out 1", "Out 2" }; }
+    juce::StringArray getInputChannelNames() override { return { "In 1", "In 2" }; }
+    juce::Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 96000.0 }; }
+    juce::Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024 }; }
+    int getDefaultBufferSize() override { return 256; }
+
+    juce::String open (const juce::BigInteger& inputChannels,
+                       const juce::BigInteger& outputChannels,
+                       double sampleRate, int bufferSizeSamples) override
+    {
+        stop();
+        rate = sampleRate > 0.0 ? sampleRate : 48000.0;
+        block = bufferSizeSamples > 0 ? bufferSizeSamples : 256;
+        inputs = juce::jlimit (0, 2, inputChannels.countNumberOfSetBits());
+        outputs = juce::jlimit (0, 2, outputChannels.countNumberOfSetBits());
+        if (outputs <= 0)
+            outputs = 2;
+        opened = true;
+        return {};
+    }
+
+    void close() override
+    {
+        stop();
+        opened = false;
+    }
+
+    bool isOpen() override { return opened; }
+
+    void start (juce::AudioIODeviceCallback* callback) override
+    {
+        stop();
+        if (callback == nullptr)
+            return;
+        active = callback;
+        callback->audioDeviceAboutToStart (this);
+        playing = true;
+        loop.startThread (juce::Thread::Priority::high);
+    }
+
+    void stop() override
+    {
+        playing = false;
+        loop.stopThread (2000);
+        if (active != nullptr)
+        {
+            auto* callback = active;
+            active = nullptr;
+            callback->audioDeviceStopped();
+        }
+    }
+
+    bool isPlaying() override { return playing.load (std::memory_order_relaxed); }
+    juce::String getLastError() override { return {}; }
+    int getCurrentBufferSizeSamples() override { return block; }
+    double getCurrentSampleRate() override { return rate; }
+    int getCurrentBitDepth() override { return 32; }
+
+    juce::BigInteger getActiveOutputChannels() const override
+    {
+        juce::BigInteger mask;
+        mask.setRange (0, outputs, true);
+        return mask;
+    }
+
+    juce::BigInteger getActiveInputChannels() const override
+    {
+        juce::BigInteger mask;
+        mask.setRange (0, inputs, true);
+        return mask;
+    }
+
+    int getOutputLatencyInSamples() override { return 0; }
+    int getInputLatencyInSamples() override { return 0; }
+
+private:
+    class Loop final : public juce::Thread
+    {
+    public:
+        explicit Loop (NullAudioDevice& deviceToUse)
+            : juce::Thread ("Null audio"), device (deviceToUse) {}
+
+        void run() override
+        {
+            auto next = juce::Time::getMillisecondCounterHiRes();
+            while (! threadShouldExit())
+            {
+                device.renderBlock();
+                next += 1000.0 * (double) device.block / device.rate;
+                const auto now = juce::Time::getMillisecondCounterHiRes();
+                if (next > now)
+                    juce::Thread::sleep ((int) juce::jmax (0.0, std::floor (next - now)));
+                else if (now - next > 250.0)
+                    next = now; // não tenta recuperar atraso grande de uma vez
+            }
+        }
+
+    private:
+        NullAudioDevice& device;
+    };
+
+    void renderBlock()
+    {
+        const int channels = juce::jmax (outputs, inputs);
+        if (channels <= 0 || block <= 0)
+            return;
+
+        juce::AudioBuffer<float> buffer (channels, block);
+        buffer.clear();
+        std::array<const float*, 8> inputPointers {};
+        std::array<float*, 8> outputPointers {};
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            inputPointers[(size_t) channel] = channel < inputs ? buffer.getReadPointer (channel) : nullptr;
+            outputPointers[(size_t) channel] = channel < outputs ? buffer.getWritePointer (channel) : nullptr;
+        }
+
+        if (auto* callback = active)
+            callback->audioDeviceIOCallbackWithContext (inputPointers.data(), inputs,
+                                                        outputPointers.data(), outputs,
+                                                        block, {});
+    }
+
+    Loop loop { *this };
+    juce::AudioIODeviceCallback* active = nullptr;
+    std::atomic<bool> playing { false };
+    bool opened = false;
+    double rate = 48000.0;
+    int block = 256;
+    int inputs = 0;
+    int outputs = 2;
+};
+
+class NullAudioDeviceType final : public juce::AudioIODeviceType
+{
+public:
+    NullAudioDeviceType() : juce::AudioIODeviceType ("Null (virtual)") {}
+
+    void scanForDevices() override {}
+    juce::StringArray getDeviceNames (bool) const override { return { "Null (virtual)" }; }
+    int getDefaultDeviceIndex (bool) const override { return 0; }
+    int getIndexOfDevice (juce::AudioIODevice* device, bool) const override { return device != nullptr ? 0 : -1; }
+    bool hasSeparateInputsAndOutputs() const override { return false; }
+
+    juce::AudioIODevice* createDevice (const juce::String&, const juce::String&) override
+    {
+        return new NullAudioDevice();
+    }
+};
+
 void PreseterAudioDeviceManager::createAudioDeviceTypes (
     juce::OwnedArray<juce::AudioIODeviceType>& types)
 {
+    if (std::getenv ("PRESETER_NULL_AUDIO") != nullptr)
+        types.add (new NullAudioDeviceType());
+
    #if JUCE_WINDOWS
     const auto addIfAvailable = [&types] (juce::AudioIODeviceType* type)
     {
@@ -2187,6 +2363,67 @@ void Engine::stopAudio()
 bool Engine::isAudioRunning() const
 {
     return audioCallbackAttached && deviceManager.getCurrentAudioDevice() != nullptr;
+}
+
+juce::var Engine::processStats() const
+{
+    juce::int64 rssBytes = 0;
+    double cpuSeconds = 0.0;
+    int pid = 0;
+
+   #if JUCE_WINDOWS
+    pid = (int) GetCurrentProcessId();
+    PROCESS_MEMORY_COUNTERS_EX counters {};
+    if (GetProcessMemoryInfo (GetCurrentProcess(),
+                              reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&counters),
+                              sizeof (counters)))
+        rssBytes = (juce::int64) counters.WorkingSetSize;
+
+    FILETIME creation {}, exitTime {}, kernel {}, user {};
+    if (GetProcessTimes (GetCurrentProcess(), &creation, &exitTime, &kernel, &user))
+    {
+        const auto toSeconds = [] (const FILETIME& time)
+        {
+            return ((double) time.dwHighDateTime * 4294967296.0 + (double) time.dwLowDateTime)
+                 / 10000000.0;
+        };
+        cpuSeconds = toSeconds (kernel) + toSeconds (user);
+    }
+   #elif JUCE_LINUX
+    pid = (int) getpid();
+    if (auto* file = std::fopen ("/proc/self/statm", "r"))
+    {
+        long pages = 0, resident = 0;
+        if (std::fscanf (file, "%ld %ld", &pages, &resident) == 2)
+            rssBytes = (juce::int64) resident * 4096;
+        std::fclose (file);
+    }
+    if (auto* file = std::fopen ("/proc/self/stat", "r"))
+    {
+        // Campos 14 e 15 (utime/stime) em ticks; o nome do processo pode ter
+        // espaços, então pula até o ')' antes de contar.
+        char buffer[1024] {};
+        if (std::fgets (buffer, (int) sizeof (buffer), file) != nullptr)
+        {
+            if (auto* close = std::strrchr (buffer, ')'))
+            {
+                long utime = 0, stime = 0;
+                if (std::sscanf (close + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %ld %ld",
+                                 &utime, &stime) == 2)
+                {
+                    const long ticks = (long) juce::jmax (1, (int) sysconf (_SC_CLK_TCK));
+                    cpuSeconds = (double) (utime + stime) / (double) ticks;
+                }
+            }
+        }
+        std::fclose (file);
+    }
+   #endif
+
+    return Obj()
+        .set ("pid", pid)
+        .set ("rssBytes", rssBytes)
+        .set ("cpuSeconds", cpuSeconds);
 }
 
 juce::var Engine::describeDevices (bool rescan)

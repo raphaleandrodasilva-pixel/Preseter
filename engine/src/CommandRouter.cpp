@@ -88,6 +88,12 @@ void CommandRouter::handleLine (const juce::String& line)
         return;
     }
 
+    if (cmd == "processStats")
+    {
+        ok (id, engine.processStats());
+        return;
+    }
+
     if (cmd == "audioControlPanel")
     {
         if (auto error = engine.showAudioControlPanel(); error.isNotEmpty())

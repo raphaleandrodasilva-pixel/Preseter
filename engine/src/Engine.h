@@ -140,6 +140,9 @@ public:
         vez ou quando `rescan` é pedido, e não a cada consulta de estado. */
     juce::var describeDevices (bool rescan = false);
 
+    /** Diagnóstico da bancada: RSS e CPU do processo do engine. */
+    juce::var processStats() const;
+
     /** Abre o painel do driver (ASIO4ALL etc.). Se o usuário mudou algo, o
         dispositivo é fechado e reaberto, como faz o seletor de áudio do JUCE. */
     juce::String showAudioControlPanel();
