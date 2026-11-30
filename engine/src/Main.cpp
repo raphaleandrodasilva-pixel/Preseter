@@ -25,7 +25,9 @@ constexpr const char* kEngineVersion = "0.1.0";
  * Lê comandos JSON de stdin (um por linha) e responde em stdout.
  * Quando o processo pai fecha o stdin, o motor encerra sozinho.
  */
+#if defined (PRESETER_ZYN_CONTROLS_TEST)
 int runZynControlsTest (const juce::StringArray& args);
+#endif
 
 class PreseterEngineApplication : public juce::JUCEApplication
 {
@@ -36,6 +38,7 @@ public:
 
     void initialise (const juce::String&) override
     {
+#if defined (PRESETER_ZYN_CONTROLS_TEST)
         {
             auto args = getCommandLineParameterArray();
             if (args.size() > 0 && args[0] == "--zyn-controls-test")
@@ -46,6 +49,7 @@ public:
                 return;
             }
         }
+#endif
         engine = std::make_unique<preseter::Engine>();
         router = std::make_unique<preseter::CommandRouter> (*engine, [] { juce::JUCEApplicationBase::quit(); });
 

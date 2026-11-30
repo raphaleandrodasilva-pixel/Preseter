@@ -249,6 +249,9 @@ juce::String diff (const Metrics& a, const Metrics& b)
 
 int runZynControlsTest (const juce::StringArray& args)
 {
+    // Sem buffer: se o teste cair, o log até a queda não se perde.
+    std::setvbuf (stdout, nullptr, _IONBF, 0);
+
     const auto banks = args.size() > 0 ? args[0] : juce::String();
     const auto outPath = args.size() > 1 ? args[1] : juce::String ("zyn-controls.json");
     const int wanted = args.size() > 2 ? args[2].getIntValue() : 8;
@@ -264,7 +267,7 @@ int runZynControlsTest (const juce::StringArray& args)
     std::vector<juce::AudioProcessorParameter*> params;
     auto refreshParams = [&] { params.clear(); for (auto* q : rig.zyn->getParameters()) params.push_back (q); };
     refreshParams();
-    std::printf ("parametros: %d\n", params.size());
+    std::printf ("parametros: %d\n", (int) params.size());
 
     auto loadProgram = [&] (int idx)
     {
@@ -279,23 +282,31 @@ int runZynControlsTest (const juce::StringArray& args)
         for (auto* p : params) p->setValueNotifyingHost (p->getDefaultValue());
         rig.playNote();
     };
-    auto calibrate = [&] (const Metrics& base)
+    /** Acumula no piso de ruído o que mudou entre duas medições do mesmo preset. */
+    auto addNoise = [&] (const Metrics& base, const Metrics& r)
     {
+        gNoise.rmsDb = std::max (gNoise.rmsDb, std::abs (r.rmsDb - base.rmsDb));
+        gNoise.centroid = std::max (gNoise.centroid, std::abs (r.centroid - base.centroid));
+        gNoise.pitch = std::max (gNoise.pitch, std::abs (1200.0 * std::log2 (std::max (1.0, r.pitch) / std::max (1.0, base.pitch))));
+        gNoise.attackMs = std::max (gNoise.attackMs, std::abs (r.attackMs - base.attackMs));
+        gNoise.releaseMs = std::max (gNoise.releaseMs, std::abs (r.releaseMs - base.releaseMs));
+        gNoise.width = std::max (gNoise.width, std::abs (r.width - base.width));
+        gNoise.amIndex = std::max (gNoise.amIndex, std::abs (r.amIndex - base.amIndex));
+        gNoise.pitchSpread = std::max (gNoise.pitchSpread, std::abs (r.pitchSpread - base.pitchSpread));
+        gNoise.centroidSpread = std::max (gNoise.centroidSpread, std::abs (r.centroidSpread - base.centroidSpread));
+        gNoise.tailAfterOffDb = std::max (gNoise.tailAfterOffDb, std::abs (r.tailAfterOffDb - base.tailAfterOffDb));
+    };
+
+    auto calibrate = [&] (int idx, const Metrics& base)
+    {
+        juce::ignoreUnused (idx);
         gNoise = Metrics();
+        // Piso de ruído medido na MESMA instância: o Zyn usa relógio absoluto nos
+        // LFOs, então duas instâncias do mesmo preset não começam em fase igual.
+        // Comparações entre instâncias diferentes não são confiáveis; por isso o
+        // teste mede tudo na mesma instância e a restauração usa o estado do Part.
         for (int k = 0; k < 3; ++k)
-        {
-            const auto r = rig.playNote();
-            gNoise.rmsDb = std::max (gNoise.rmsDb, std::abs (r.rmsDb - base.rmsDb));
-            gNoise.centroid = std::max (gNoise.centroid, std::abs (r.centroid - base.centroid));
-            gNoise.pitch = std::max (gNoise.pitch, std::abs (1200.0 * std::log2 (std::max (1.0, r.pitch) / std::max (1.0, base.pitch))));
-            gNoise.attackMs = std::max (gNoise.attackMs, std::abs (r.attackMs - base.attackMs));
-            gNoise.releaseMs = std::max (gNoise.releaseMs, std::abs (r.releaseMs - base.releaseMs));
-            gNoise.width = std::max (gNoise.width, std::abs (r.width - base.width));
-            gNoise.amIndex = std::max (gNoise.amIndex, std::abs (r.amIndex - base.amIndex));
-            gNoise.pitchSpread = std::max (gNoise.pitchSpread, std::abs (r.pitchSpread - base.pitchSpread));
-            gNoise.centroidSpread = std::max (gNoise.centroidSpread, std::abs (r.centroidSpread - base.centroidSpread));
-            gNoise.tailAfterOffDb = std::max (gNoise.tailAfterOffDb, std::abs (r.tailAfterOffDb - base.tailAfterOffDb));
-        }
+            addNoise (base, rig.playNote());
     };
 
     // só presets estáveis (o mesmo preset tocado de novo soa igual), espalhados pelos bancos
@@ -306,9 +317,15 @@ int runZynControlsTest (const juce::StringArray& args)
         loadProgram (idx);
         const auto b = rig.playNote();
         if (b.rmsDb < -60) continue;
-        calibrate (b);
-        if (gNoise.rmsDb < 1.2 && gNoise.pitch < 15.0 && gNoise.centroid < 0.08 * std::max (1.0, b.centroid))
+        calibrate (idx, b);
+        const bool stable = gNoise.rmsDb < 1.2 && gNoise.pitch < 15.0
+                            && gNoise.centroid < 0.08 * std::max (1.0, b.centroid);
+        if (stable)
             chosen.push_back (idx);
+        else
+            std::printf ("  ignorado %d %s: ruido rms %.2f dB, pitch %.1f ct, cent %.0f Hz\n",
+                         idx, rig.zyn->getProgramName (idx).toRawUTF8(), gNoise.rmsDb, gNoise.pitch,
+                         gNoise.centroid);
     }
     std::printf ("presets estaveis escolhidos: %d\n", (int) chosen.size());
 
@@ -335,35 +352,89 @@ int runZynControlsTest (const juce::StringArray& args)
 
     if (args.size() > 3 && args[3] == "restore")
     {
-        // mexer no controle e VOLTAR ao neutro: o som precisa voltar ao do preset
+        // Mexer no controle e VOLTAR ao neutro: o som e o estado do Part precisam
+        // voltar ao do preset. O estado (describeZynMacroState) é determinístico;
+        // o áudio é registrado como confirmação (pode variar com LFO/instância).
         const char* names[] = { "Vibrato Depth", "Vibrato Rate", "Filter LFO Depth", "Filter LFO Rate", "Tremolo Depth",
                                 "Tremolo Rate", "Stereo Width", "Detune", "Filter Env Amount", "Amp Attack", "Amp Release",
                                 "Amp Sustain", "Cutoff", "Resonance", "AD Volume", "AD Engine", "SUB Engine", "FX1 Type" };
+
+        juce::String report = "{\"presets\":[";
+        bool firstPreset = true;
+        int failed = 0, checked = 0;
+
         for (int idx : chosen)
         {
-            std::printf ("\n[%d] %s\n", idx, rig.zyn->getProgramName (idx).toRawUTF8());
+            const auto programName = rig.zyn->getProgramName (idx);
+            std::printf ("\n[%d] %s\n", idx, programName.toRawUTF8());
+
+            // Base de comparação: o mesmo caminho de carga, sem tocar em nada.
             loadProgram (idx);
-            const auto base = rig.playNote();
-            calibrate (base);
+            calibrate (idx, rig.playNote());
+
+            if (! firstPreset) report << ",";
+            firstPreset = false;
+            report << "{\"index\":" << idx << ",\"name\":\"" << programName.replace ("\"", "'") << "\",\"checks\":[";
+            bool firstCheck = true;
+
             for (auto* nm : names)
                 for (int side = 0; side < 2; ++side)
                 {
+                    // A busca pelo parâmetro tem de ser DEPOIS do load: o preset
+                    // novo tem outros objetos de parâmetro (o ponteiro antigo é lixo).
                     loadProgram (idx);
                     juce::AudioProcessorParameter* q = nullptr;
                     for (auto* c : params) if (c->getName (64) == nm) q = c;
                     if (q == nullptr) continue;
+
+                    const auto stateBase = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
+                    const auto base = rig.playNote();
+
                     q->setValueNotifyingHost (side == 0 ? 0.0f : 1.0f);
                     rig.playNote();
+                    const auto stateMoved = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
                     const auto moved = rig.playNote();
+
                     q->setValueNotifyingHost (q->getDefaultValue());
                     rig.playNote();
+                    const auto stateBack = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
                     const auto back = rig.playNote();
+
                     const auto dMove = diff (base, moved), dBack = diff (base, back);
-                    if (! dMove.isEmpty())
-                        std::printf ("  %-18s %s: mexe=%s | VOLTA ao padrao=%s\n", nm, side == 0 ? "min" : "max",
-                                     dMove.toRawUTF8(), dBack.isEmpty() ? "OK (igual ao preset)" : ("NAO RESTAURA: " + dBack).toRawUTF8());
+                    const bool stateChanged = stateMoved != stateBase;
+                    const bool stateRestored = stateBack == stateBase;
+                    const bool audioRestored = dBack.isEmpty();
+
+                    // Controle que não age neste preset (mínimo já é o neutro, motor
+                    // ausente…) não entra na conta: é o caso da U5, não um bug.
+                    if (! stateChanged && dMove.isEmpty())
+                        continue;
+
+                    ++checked;
+                    if (! stateRestored) ++failed;
+
+                    if (! firstCheck) report << ",";
+                    firstCheck = false;
+                    report << "{\"control\":\"" << nm << "\",\"side\":\"" << (side == 0 ? "min" : "max")
+                           << "\",\"stateChanged\":" << (stateChanged ? "true" : "false")
+                           << ",\"stateRestored\":" << (stateRestored ? "true" : "false")
+                           << ",\"audioRestored\":" << (audioRestored ? "true" : "false")
+                           << ",\"moved\":\"" << dMove << "\",\"back\":\"" << dBack << "\"}";
+
+                    std::printf ("  %-18s %s: mexe=%-28s estado=%s | audio=%s\n",
+                                 nm, side == 0 ? "min" : "max",
+                                 dMove.isEmpty() ? "-" : dMove.toRawUTF8(),
+                                 stateRestored ? "OK" : "NAO RESTAURA",
+                                 audioRestored ? "OK" : ("difere: " + dBack).toRawUTF8());
                 }
+
+            report << "]}";
         }
+
+        report << "]}";
+        juce::File (outPath).replaceWithText (report);
+        std::printf ("\nrestore: %d verificacao(oes), %d falha(s) de estado -> %s\n",
+                     checked, failed, outPath.toRawUTF8());
         return 0;
     }
 
@@ -384,7 +455,7 @@ int runZynControlsTest (const juce::StringArray& args)
             std::printf ("\n[%d] %s\n", idx, rig.zyn->getProgramName (idx).toRawUTF8());
             loadProgram (idx);
             const auto base = rig.playNote();
-            calibrate (base);
+            calibrate (idx, base);
             std::printf ("  base %.1f dB, ruido %.2f dB\n", base.rmsDb, gNoise.rmsDb);
             // FX1: cada tipo, com P1 (volume) alto
             for (int t = 0; t <= 10; ++t)
@@ -423,7 +494,7 @@ int runZynControlsTest (const juce::StringArray& args)
         const int idx = chosen[(size_t) n];
         loadProgram (idx);
         const auto base = rig.playNote();
-        calibrate (base);
+        calibrate (idx, base);
         {
         std::printf ("\n[%d] %s  base: %.1f dB, centroide %.0f Hz, pico %.1f Hz, silencio=%s\n", idx,
                      rig.zyn->getProgramName (idx).toRawUTF8(), base.rmsDb, base.centroid, base.pitch,
@@ -437,18 +508,22 @@ int runZynControlsTest (const juce::StringArray& args)
         {
             const auto name = params[pi]->getName (64);
             if (name == "PAD Engine") continue; // exige reload: teste à parte
-            const float def = params[pi]->getDefaultValue();
-            juce::String effects;
+
+            // U2: mesma instância para base/mín/máx. O `writeMacros` reescreve
+            // todos os campos a partir do preset, então não há vazamento de um
+            // controle para o outro — e some a variação de fase de LFO entre
+            // instâncias diferentes.
             Metrics lo, hi;
             for (int side = 0; side < 2; ++side)
             {
-                loadProgram (idx); // preset limpo: nada herdado do teste anterior
                 params[pi]->setValueNotifyingHost (side == 0 ? 0.0f : 1.0f);
                 rig.playNote(); // deixa a macro ser aplicada antes de medir
                 (side == 0 ? lo : hi) = rig.playNote();
             }
+            params[pi]->setValueNotifyingHost (params[pi]->getDefaultValue());
+            rig.playNote();
+
             const auto dLo = diff (base, lo), dHi = diff (base, hi);
-            juce::ignoreUnused (def);
             if (! firstParam) report << ",";
             firstParam = false;
             report << "{\"name\":\"" << name << "\",\"lo\":\"" << dLo << "\",\"hi\":\"" << dHi
@@ -464,37 +539,42 @@ int runZynControlsTest (const juce::StringArray& args)
         auto reset = [&] { loadProgram (idx); };
         struct Case { juce::String label; juce::String d; };
         std::vector<Case> cases;
-        reset(); rig.playNote();
-        cases.push_back ({ "pitch bend maximo (Bend Range padrao 2 st)", diff (base, rig.playNote (false, 16383)) });
-        cases.push_back ({ "mod wheel CC1=127", diff (base, rig.playNote (false, -1, 1, 127)) });
-        cases.push_back ({ "expressao CC11=20", diff (base, rig.playNote (false, -1, 11, 20)) });
-        cases.push_back ({ "volume CC7=30", diff (base, rig.playNote (false, -1, 7, 30)) });
-        cases.push_back ({ "cutoff CC74=10", diff (base, rig.playNote (false, -1, 74, 10)) });
-        cases.push_back ({ "ressonancia CC71=120", diff (base, rig.playNote (false, -1, 71, 120)) });
-        cases.push_back ({ "sustain CC64=127 (cauda apos soltar)", diff (base, rig.playNote (true)) });
+
+        // Base local na mesma instância dos casos de CC.
+        reset();
+        const auto baseCc = rig.playNote();
+        cases.push_back ({ "pitch bend maximo (Bend Range padrao 2 st)", diff (baseCc, rig.playNote (false, 16383)) });
+        cases.push_back ({ "mod wheel CC1=127", diff (baseCc, rig.playNote (false, -1, 1, 127)) });
+        cases.push_back ({ "expressao CC11=20", diff (baseCc, rig.playNote (false, -1, 11, 20)) });
+        cases.push_back ({ "volume CC7=30", diff (baseCc, rig.playNote (false, -1, 7, 30)) });
+        cases.push_back ({ "cutoff CC74=10", diff (baseCc, rig.playNote (false, -1, 74, 10)) });
+        cases.push_back ({ "ressonancia CC71=120", diff (baseCc, rig.playNote (false, -1, 71, 120)) });
+        cases.push_back ({ "sustain CC64=127 (cauda apos soltar)", diff (baseCc, rig.playNote (true)) });
         reset();
         if (auto* p = find ("Expression Receive"))
-        { p->setValueNotifyingHost (0.f); rig.playNote();
-          cases.push_back ({ "expressao CC11=20 com Receive DESLIGADO (deve igualar base)", diff (base, rig.playNote (false, -1, 11, 20)) }); }
+        { const auto b = rig.playNote(); p->setValueNotifyingHost (0.f); rig.playNote();
+          cases.push_back ({ "expressao CC11=20 com Receive DESLIGADO (deve igualar base)", diff (b, rig.playNote (false, -1, 11, 20)) }); }
         reset();
         if (auto* p = find ("Sustain Receive"))
-        { p->setValueNotifyingHost (0.f); rig.playNote();
-          cases.push_back ({ "sustain com Receive DESLIGADO (deve igualar base)", diff (base, rig.playNote (true)) }); }
+        { const auto b = rig.playNote(); p->setValueNotifyingHost (0.f); rig.playNote();
+          cases.push_back ({ "sustain com Receive DESLIGADO (deve igualar base)", diff (b, rig.playNote (true)) }); }
         // --- polifonia / glissando / profundidade de CC: comparar lo x hi do próprio controle ---
         auto pairTest = [&] (const char* ctl, const char* what, auto measureFn)
         {
+            reset();
+            auto* q = find (ctl);
+            if (q == nullptr) return;
             double v[2] = { 0, 0 };
             for (int side = 0; side < 2; ++side)
             {
-                reset();
-                if (auto* q = find (ctl)) q->setValueNotifyingHost (side == 0 ? 0.0f : 1.0f);
+                q->setValueNotifyingHost (side == 0 ? 0.0f : 1.0f);
                 rig.playNote();
                 v[side] = measureFn();
             }
-            const bool changed = std::abs (v[0] - v[1]) > 0.0;
+            q->setValueNotifyingHost (q->getDefaultValue());
+            rig.playNote();
             cases.push_back ({ ctl, juce::String (what) + ": lo=" + juce::String (v[0], 2) + " hi=" + juce::String (v[1], 2)
                                     + (std::abs (v[0] - v[1]) > 0.5 ? "  [MUDA]" : "  [IGUAL]") });
-            juce::ignoreUnused (changed);
         };
         pairTest ("Voices", "acorde de 6 notas (dB)", [&] { return rig.chordDb(); });
         pairTest ("Mono", "acorde de 6 notas (dB)", [&] { return rig.chordDb(); });
@@ -509,10 +589,11 @@ int runZynControlsTest (const juce::StringArray& args)
         reset();
         if (auto* t = find ("FX1 Type"))
         {
+            const auto b = rig.playNote();
             t->setValueNotifyingHost (1.0f); rig.playNote();
             t->setValueNotifyingHost (t->getDefaultValue());
             rig.playNote();
-            cases.push_back ({ "FX1 Type: mexer e VOLTAR ao padrao restaura o preset? (deve igualar base)", diff (base, rig.playNote()) });
+            cases.push_back ({ "FX1 Type: mexer e VOLTAR ao padrao restaura o preset? (deve igualar base)", diff (b, rig.playNote()) });
         }
         reset();
         bool fc = true;
