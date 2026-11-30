@@ -5,6 +5,7 @@ import { createDefaultKeyboardLayout } from '@shared/default-layout';
 import { suggestPatchIcon } from '@shared/patch-icons';
 import { firstPlayablePreset } from '@shared/concert-navigation';
 import { AppProvider, useAppContext } from '../context/AppContext';
+import { LanguageLayer } from '../i18n/LanguageLayer';
 import { useSlowScroll } from '../hooks/useSlowScroll';
 import { ConcertShell } from './concert/ConcertShell';
 import { TemplatePicker } from './concert/TemplatePicker';
@@ -338,6 +339,7 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="relative flex h-screen w-full flex-col overflow-hidden text-slate-200" style={{ background: '#1C1C1E' }}>
+      <LanguageLayer language={preferences?.language ?? 'pt'} />
       {engineError && (
         <div
           className="flex shrink-0 items-center gap-2 border-b px-4 py-2 text-xs font-semibold"

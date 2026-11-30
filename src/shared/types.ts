@@ -3,6 +3,7 @@
  */
 
 import type { ExternalMidiConfig } from './external-midi';
+import type { Language } from './i18n';
 
 /** Plataformas com suporte oficial no Preseter. */
 export type AppPlatform = 'win32' | 'linux' | 'darwin';
@@ -1029,6 +1030,8 @@ export interface AppPreferences {
    * 'hermite' usa 4 pontos — menos ruído de transposição, ~25% mais CPU por voz.
    */
   samplerInterpolation: SamplerInterpolation;
+  /** Idioma da interface; padrão 'pt'. */
+  language: Language;
   /**
    * Varre os plugins VST no boot. Desligado = usa só o cache de
    * `known-plugins.xml`; o usuário pode escanear manualmente em Plugins VST.

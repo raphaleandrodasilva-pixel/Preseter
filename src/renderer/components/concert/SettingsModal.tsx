@@ -9,6 +9,7 @@ import type {
   ScrollSpeed,
 } from '@shared/types';
 import { useAppContext } from '../../context/AppContext';
+import { LANGUAGES, type Language } from '@shared/i18n';
 import { ModalShell } from '../ui/ModalShell';
 import { StoreSettings } from './StoreSettings';
 
@@ -260,6 +261,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
           {tab === 'store' && <StoreSettings />}
           {tab === 'general' && (
             <div className="space-y-4">
+              <section className="hw-inset space-y-3 p-3">
+                <h4 className="hw-label">Idioma</h4>
+                <label className="block text-xs" style={{ color: '#9A9AA0' }}>
+                  Idioma do aplicativo
+                  <select
+                    aria-label="Idioma do aplicativo"
+                    className="hw-inset mt-1 w-full px-2 py-2 text-xs text-slate-100"
+                    value={preferences?.language ?? 'pt'}
+                    onChange={(event) => void updatePreferences({
+                      language: event.target.value as Language,
+                    })}
+                  >
+                    {LANGUAGES.map((option) => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block" style={{ color: '#9A9AA0' }}>
+                    Muda na hora, sem fechar o app. O português é o idioma original; textos que ainda não têm tradução continuam em português.
+                  </span>
+                </label>
+              </section>
               <section className="hw-inset space-y-3 p-3">
                 <h4 className="hw-label">Troca de patch</h4>
                 <label className="flex cursor-pointer items-start gap-3 text-xs" style={{ color: '#C6C6CB' }}>

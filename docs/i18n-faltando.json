@@ -1,0 +1,561 @@
+[
+ {
+  "file": "src/renderer/components/concert/ChannelStrips.tsx",
+  "count": 38,
+  "texts": [
+   "SENDS DO PATCH",
+   "NÍVEL",
+   "VEL",
+   "Novo layer",
+   "Efeitos de send do concert",
+   "Nota de corte",
+   "Layer base fica com",
+   "Escolher instrumento",
+   "Mapear este parâmetro",
+   "Salvar preset",
+   "Som atual",
+   "Todos os bancos (384)",
+   "Banco A (128)",
+   "Banco B (128)",
+   "Banco C (128)",
+   "Bypass do efeito",
+   "Abrir a janela do efeito",
+   "Remover o efeito",
+   "Duplo clique para voltar a 0 dB",
+   "Duplo clique para voltar ao centro",
+   "Nível em que este strip é editado (o mais específico vence)",
+   "Voltar ao valor herdado",
+   "Remover este channel strip do concert/set",
+   "Abrir um arquivo SF2 ou SFZ no sampler nativo",
+   "Divide o range do layer selecionado e cria outro layer",
+   "Buscar por nome ou fabricante",
+   "Cancelar split",
+   "Toque uma nota no teclado MIDI para definir a nota de corte",
+   "Salvar o som atual como preset do Preseter",
+   "Send do layer para o Master do Patch (duplo clique volta a 0 dB)",
+   "Abrir o arpejador MIDI deste layer",
+   "Duplo clique para voltar ao padrão do plugin",
+   "Remover channel strip",
+   "Buscar efeito",
+   "Nome do preset",
+   "Banco do FSVR",
+   "Nome do arquivo .fxp",
+   "Nome do arquivo"
+  ]
+ },
+ {
+  "file": "src/renderer/components/composer/ControlInspector.tsx",
+  "count": 32,
+  "texts": [
+   "Pisca com qualquer mensagem de",
+   "Pass thru (MIDI Thru) — desmarque para Don’t pass thru",
+   "Send do Master do Patch",
+   "Nenhum (não é send)",
+   "Nível do send",
+   "do painel Layers.",
+   "Edite um patch para alterar o nível do send.",
+   "Pedal de efeito",
+   "Efeito (insert)",
+   "Parâmetro de plugin",
+   "Plugin / efeito",
+   "Carregue um instrumento ou efeito primeiro",
+   "Aprender parâmetro (clique no channel strip)",
+   "O knob envia o valor para este parâmetro. O alvo fica salvo por patch.",
+   "Seção do palco",
+   "Valor padrão (0–8)",
+   "Valor",
+   "Nome + valor",
+   "Teclado",
+   "Nota grave",
+   "Nota aguda",
+   "Split de layers",
+   "Nome grave",
+   "Nome agudo",
+   "Cor grave",
+   "Cor aguda",
+   "Remover todos os controles deste grupo (Shift+Delete)",
+   "Toque um controle físico para vincular",
+   "Escolha o Type antes para vincular o canal",
+   "Depois clique no parâmetro do instrumento no channel strip",
+   "Trazer para frente",
+   "Enviar para trás"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/NativeInstrumentWindow.tsx",
+  "count": 20,
+  "texts": [
+   "Patch atual (.sy1)",
+   "Percussão",
+   "Som",
+   "Toque",
+   "Vel → Hardness",
+   "Vel → Muffling",
+   "Vel Sensitivity",
+   "Estéreo e vozes",
+   "Afinação",
+   "Mod Vel",
+   "LFO e afinação",
+   "VCF Vel",
+   "Preset do instrumento",
+   "Fechar janela",
+   "Liberação",
+   "Modulação",
+   "Taxa do LFO",
+   "Afinação fina",
+   "Variação por nota",
+   "Volume"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/StoreSettings.tsx",
+  "count": 16,
+  "texts": [
+   "Abrir pasta",
+   "Tipo",
+   "Todas",
+   "Todos",
+   "Mostrar itens de outros sistemas",
+   "Nenhum item combina com os filtros.",
+   "Selecione um item para ver detalhes, licença e download.",
+   "Licença não conferida.",
+   "Cancelar download",
+   "Abrir instalador",
+   "Mostrar na pasta",
+   "Espaço estimado instalado:",
+   "Nome, autor, tag…",
+   "Buscar na loja",
+   "Versão",
+   "Varre as pastas agora e atualiza a lista de plugins"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ChannelStripLibrary.tsx",
+  "count": 15,
+  "texts": [
+   "Salvar preset",
+   "Clique em um preset para aplicá-lo ao timbre selecionado. Use",
+   "Este preset usa outro VST.",
+   "Substituir e aplicar",
+   "Coleção",
+   "Nenhuma coleção.",
+   "Reescanear VSTs e presets",
+   "Exportar o som atual como arquivo .vstpreset",
+   "Importar um arquivo .vstpreset para o plugin do timbre",
+   "Gerar um .fxp do som atual (plugin VST2)",
+   "Salvar o som atual como preset do Preseter",
+   "Buscar preset por nome, plugin ou categoria…",
+   "Nome do novo preset",
+   "Categoria do preset",
+   "Criar novo timbre com este preset"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/DrumMachinePanel.tsx",
+  "count": 14,
+  "texts": [
+   "Carregando o Preseter Drums…",
+   "Resolução",
+   "Padrão de fábrica",
+   "Limpar padrão",
+   "Programa",
+   "Grade de passos",
+   "Sample do pad",
+   "Nota",
+   "Volume geral",
+   "Banco do kit",
+   "Programa do kit",
+   "Nota do sample",
+   "Banco do sample",
+   "Programa do sample"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ConcertSettingsPanel.tsx",
+  "count": 12,
+  "texts": [
+   "CC7 controla o volume dos channel strips",
+   "CC10 controla o pan dos channel strips",
+   "Enviar MIDI não atribuído a todos os channel strips",
+   "Enviar Program Change não usado aos channel strips",
+   "Transpose do concert (semitons)",
+   "Origem do Program Change — dispositivo",
+   "Origem do Program Change — canal",
+   "Qualquer canal",
+   "Volume do clique:",
+   "Valor do volume (dB)",
+   "Acentuar o primeiro tempo do compasso",
+   "Anotações do concert — repertório, ordem das músicas, avisos de palco…"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ExternalMidiEditor.tsx",
+  "count": 12,
+  "texts": [
+   "Nome do timbre",
+   "Nenhuma saída encontrada",
+   "Canal (1–16)",
+   "Banco MSB (CC0)",
+   "Banco LSB (CC32)",
+   "Programa (PC 0–127)",
+   "Receber notas e performance do teclado",
+   "Offset do valor",
+   "Bytes do valor",
+   "Padrão",
+   "Salvar timbre",
+   "Remover controle"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/AssignmentsMappingsTable.tsx",
+  "count": 11,
+  "texts": [
+   "Nível",
+   "Nenhum mapping ainda. Use o formulário abaixo.",
+   "Novo mapping",
+   "Patch atual",
+   "Tipo",
+   "Canal",
+   "Controle de tela",
+   "Parâmetro de plugin",
+   "Ação",
+   "Selecione…",
+   "Selecione um patch/set na Patch List para criar mappings nesse nível."
+  ]
+ },
+ {
+  "file": "src/renderer/components/stage/AudioInputControl.tsx",
+  "count": 11,
+  "texts": [
+   "Guitarra ou microfone. O volume começa em 0 dB para evitar feedback.",
+   "Entrada de áudio",
+   "Master do Patch (pedaleira)",
+   "Inicie o áudio nas Configurações para liberar as entradas.",
+   "Feedback detectado — canal silenciado.",
+   "Desativar entrada de áudio",
+   "Canal de entrada do dispositivo de áudio",
+   "Output do concert ou Master do Patch (pedaleira)",
+   "Pico da entrada de áudio",
+   "Volume da entrada de áudio",
+   "Pan da entrada de áudio"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/PreseterEffectWindow.tsx",
+  "count": 9,
+  "texts": [
+   "EFEITO",
+   "cancelar",
+   "Botão direito num controle = mapear CC",
+   "Digite o valor (Enter confirma, Esc cancela)",
+   "Remover o mapeamento MIDI",
+   "Preset do efeito",
+   "Salvar os valores atuais como preset do usuário",
+   "Fechar janela",
+   "Abrir a interface original do plugin"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/SamplerWindow.tsx",
+  "count": 9,
+  "texts": [
+   "Leitor de Samples",
+   "Abrir arquivo…",
+   "Abrir da Loja",
+   "Usar meu patch",
+   "Nenhum favorito ainda.",
+   "Nenhum sample carregado",
+   "Licença e origem",
+   "Fechar janela",
+   "Buscar instrumento…"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/Synth2Panel.tsx",
+  "count": 9,
+  "texts": [
+   "Nenhum patch .sy1. Use “Importar” ou “+ Pasta”.",
+   "Salvar .sy1",
+   "Movimente um CC no controlador para mapear o parâmetro armado.",
+   "Remover mapping",
+   "Adicionar uma pasta de patches .sy1",
+   "Buscar patch do Synth2",
+   "Pasta do patch",
+   "Nome do novo patch",
+   "Salvar o som atual como um novo .sy1"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ZynPanel.tsx",
+  "count": 9,
+  "texts": [
+   "Programa",
+   "Escolha um programa…",
+   "Legato atua no modo Mono.",
+   "Som",
+   "Modo e efeitos",
+   "Banco do Zyn",
+   "Programa do Zyn",
+   "Buscar programa do Zyn",
+   "Buscar programa…"
+  ]
+ },
+ {
+  "file": "src/renderer/components/panels/PresetBrowser.tsx",
+  "count": 8,
+  "texts": [
+   "Novo Preset",
+   "Número do Programa",
+   "Criar e Salvar",
+   "Nenhum preset salvo",
+   "Programa Ativo:",
+   "Painel de Presets",
+   "Fechar painel",
+   "Nome do preset"
+  ]
+ },
+ {
+  "file": "src/renderer/components/PresetComposer.tsx",
+  "count": 8,
+  "texts": [
+   "Monte seu preset",
+   "Voltar ao Layout",
+   "Identificação",
+   "Nome do som",
+   "Programa MIDI",
+   "Canal MIDI",
+   "Instrumentos e efeitos",
+   "Nenhum plugin encontrado. Escaneie os diretórios VST3."
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ModeToolbar.tsx",
+  "count": 7,
+  "texts": [
+   "Nome do concert",
+   "Atividade MIDI de saída",
+   "Teclado do PC como instrumento (Ableton)",
+   "Tempo do concert",
+   "Metrônomo — clique para ligar/desligar",
+   "Panic — corta o som de todos os plugins (Ctrl+P)",
+   "Patches no concert"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/StoreAddresses.tsx",
+  "count": 6,
+  "texts": [
+   "Endereço de download",
+   "Configuração da Loja",
+   "no início desativa a linha.",
+   "Abrir arquivo",
+   "Endereços de plugins e samples",
+   "Nenhum item para mostrar."
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ExternalMidiStrip.tsx",
+  "count": 5,
+  "texts": [
+   "Nenhum controle. Clique em ✎ para adicionar cutoff, resonance etc.",
+   "Editar MIDI",
+   "Editar timbre MIDI externo",
+   "Remover timbre MIDI externo",
+   "Configurar porta, programa e controles MIDI"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/TemplatePicker.tsx",
+  "count": 5,
+  "texts": [
+   "Abrir arquivo…",
+   "Abrir um concert .pst já existente",
+   "Comandar um dispositivo MIDI externo?",
+   "Agora não",
+   "Escolha um template"
+  ]
+ },
+ {
+  "file": "src/renderer/components/layout/CanvasWorkspace.tsx",
+  "count": 5,
+  "texts": [
+   "Carregue ou crie um preset para começar",
+   "Adicione elementos usando a toolbar ou carregue um preset",
+   "Programa:",
+   "Trocar cor",
+   "Editar label"
+  ]
+ },
+ {
+  "file": "src/renderer/components/PerformanceScreen.tsx",
+  "count": 5,
+  "texts": [
+   "Este preset ainda não tem controles visuais.",
+   "Nenhum plugin associado.",
+   "Associação VST salva; áudio real chega com o motor (Fase E).",
+   "Pronto para tocar?",
+   "Escolha um preset na lista ou monte o primeiro som."
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/DexedPanel.tsx",
+  "count": 4,
+  "texts": [
+   "Programa",
+   "Sem parâmetros para este operador.",
+   "Banco do Dexed",
+   "Programa do Dexed"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/PatchLibraryModal.tsx",
+  "count": 4,
+  "texts": [
+   "Buscar patch",
+   "Nenhum patch encontrado.",
+   "Patch Library",
+   "Buscar patch por nome, set, categoria ou número…"
+  ]
+ },
+ {
+  "file": "src/renderer/components/stage/StageSidebar.tsx",
+  "count": 4,
+  "texts": [
+   "Sua biblioteca está vazia.",
+   "Crie seu primeiro preset para começar.",
+   "Editar preset",
+   "Novo preset"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/TemplatesSettings.tsx",
+  "count": 3,
+  "texts": [
+   "Templates de concert",
+   "Abrir arquivo…",
+   "Abrir um concert .pst existente"
+  ]
+ },
+ {
+  "file": "src/renderer/components/composer/ComposerCanvas.tsx",
+  "count": 2,
+  "texts": [
+   "previewKeyboard && element.type === 'keyboard' ? (",
+   "Selecionar o teclado para mapear"
+  ]
+ },
+ {
+  "file": "src/renderer/components/composer/MappingTable.tsx",
+  "count": 2,
+  "texts": [
+   "Tipo",
+   "Seção"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/TemplatePrepareModal.tsx",
+  "count": 2,
+  "texts": [
+   "Tudo instalado. Pode criar o concert.",
+   "Abrir instalador"
+  ]
+ },
+ {
+  "file": "src/renderer/components/ActivePresetIndicator.tsx",
+  "count": 1,
+  "texts": [
+   "Buscar programa..."
+  ]
+ },
+ {
+  "file": "src/renderer/components/composer/ControlPalette.tsx",
+  "count": 1,
+  "texts": [
+   "Arraste para o canvas ou clique e depois clique no canvas"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/AboutModal.tsx",
+  "count": 1,
+  "texts": [
+   "Performance ao vivo para tecladistas"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ArpeggiatorModal.tsx",
+  "count": 1,
+  "texts": [
+   "Sincronizado ao tempo do concert"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/ConcertSettingsModal.tsx",
+  "count": 1,
+  "texts": [
+   "Ajustes do concert"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/HelpModal.tsx",
+  "count": 1,
+  "texts": [
+   "Como usar o Preseter"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/IconPicker.tsx",
+  "count": 1,
+  "texts": [
+   "Escolher ícone do patch"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/native-controls.tsx",
+  "count": 1,
+  "texts": [
+   "Valor do parâmetro"
+  ]
+ },
+ {
+  "file": "src/renderer/components/concert/PatchList.tsx",
+  "count": 1,
+  "texts": [
+   "F busca · Ctrl+C/V/D · Alt+arrasta copia · Shift+Alt+M move de novo"
+  ]
+ },
+ {
+  "file": "src/renderer/components/hardware/PatchLcd.tsx",
+  "count": 1,
+  "texts": [
+   "Patch atual"
+  ]
+ },
+ {
+  "file": "src/renderer/components/stage/PedalBoard.tsx",
+  "count": 1,
+  "texts": [
+   "Prévia dos pedais"
+  ]
+ },
+ {
+  "file": "src/renderer/components/stage/StageHeader.tsx",
+  "count": 1,
+  "texts": [
+   "Número do programa MIDI"
+  ]
+ },
+ {
+  "file": "src/renderer/components/ui/AppLoadingOverlay.tsx",
+  "count": 1,
+  "texts": [
+   "O patch atual continua soando até a troca."
+  ]
+ },
+ {
+  "file": "src/renderer/components/ui/ConcertPrepareOverlay.tsx",
+  "count": 1,
+  "texts": [
+   "Instrumentos com problema"
+  ]
+ }
+]

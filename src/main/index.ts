@@ -85,6 +85,7 @@ import {
   isNativeSamplerAssignment,
   pickSamplerOptions,
 } from '../shared/types';
+import { DEFAULT_LANGUAGE, normalizeLanguage, translate } from '../shared/i18n';
 import type { EngineInsertState } from '../shared/engine-protocol';
 import { resolveStrips } from '../shared/concert-strips';
 import { effectPresetValues } from '../shared/effects/catalog';
@@ -709,7 +710,7 @@ class MainWindow {
     ipcMain.handle('vst-add-plugin-folder', async () => {
       if (!this.window) return { canceled: true, plugins: this.visiblePlugins(this.vstManager.getScannedPlugins()) };
       const result = await dialog.showOpenDialog(this.window, {
-        title: 'Adicionar pasta de plugins (VST2/VST3)',
+        title: this.t('Adicionar pasta de plugins (VST2/VST3)'),
         properties: ['openDirectory'],
       });
       if (result.canceled || !result.filePaths[0]) {
@@ -772,7 +773,7 @@ class MainWindow {
 
     ipcMain.handle('vst-presets-add-synth2-folder', async () => {
       const result = await dialog.showOpenDialog(this.window!, {
-        title: 'Adicionar pasta de patches .sy1',
+        title: this.t('Adicionar pasta de patches .sy1'),
         properties: ['openDirectory'],
       });
       if (result.canceled || result.filePaths.length === 0) {
@@ -797,7 +798,7 @@ class MainWindow {
           const baseName =
             (payload.name ?? 'Patch').replace(/[<>:"/\\|?*]/g, '_').trim() || 'Patch';
           const result = await dialog.showSaveDialog(this.window!, {
-            title: 'Exportar patch do Synth2',
+            title: this.t('Exportar patch do Synth2'),
             defaultPath: path.join(root, `${baseName}.sy1`),
             filters: [{ name: 'Patch Synth1 (.sy1)', extensions: ['sy1'] }],
             properties: ['createDirectory', 'showOverwriteConfirmation'],
@@ -822,7 +823,7 @@ class MainWindow {
         const baseName =
           (payload.name ?? plugin.name).replace(/[<>:"/\\|?*]/g, '_').trim() || 'Preset';
         const result = await dialog.showSaveDialog(this.window!, {
-          title: 'Exportar preset VST3',
+          title: this.t('Exportar preset VST3'),
           defaultPath: path.join(root, `${baseName}.vstpreset`),
           filters: [{ name: 'Preset VST3', extensions: ['vstpreset'] }],
           properties: ['createDirectory', 'showOverwriteConfirmation'],
@@ -845,7 +846,7 @@ class MainWindow {
 
       if (plugin.id === 'preseter.synth2' || plugin.path === 'preseter.synth2') {
         const result = await dialog.showOpenDialog(this.window!, {
-          title: 'Importar patch do Synth2',
+          title: this.t('Importar patch do Synth2'),
           properties: ['openFile'],
           filters: [{ name: 'Patch Synth1 (.sy1)', extensions: ['sy1'] }],
         });
@@ -861,7 +862,7 @@ class MainWindow {
       }
 
       const result = await dialog.showOpenDialog(this.window!, {
-        title: 'Importar preset VST3',
+        title: this.t('Importar preset VST3'),
         properties: ['openFile'],
         filters: [{ name: 'Preset VST3', extensions: ['vstpreset'] }],
       });
@@ -961,7 +962,7 @@ class MainWindow {
 
     ipcMain.handle('sampler-pick-file', async () => {
       const result = await dialog.showOpenDialog({
-        title: 'Carregar sample (SF2 ou SFZ)',
+        title: this.t('Carregar sample (SF2 ou SFZ)'),
         // Abre na pasta onde a Loja instala as bibliotecas: os samples novos
         // aparecem direto, sem o usuário procurar o caminho.
         defaultPath: this.soundsFolder(),
@@ -992,7 +993,7 @@ class MainWindow {
 
     ipcMain.handle('dexed-import-cartridge', async (_event, layerId: string) => {
       const picked = await dialog.showOpenDialog({
-        title: 'Importar cartucho do Dexed',
+        title: this.t('Importar cartucho do Dexed'),
         filters: [{ name: 'Cartucho DX7 (.syx)', extensions: ['syx'] }],
         properties: ['openFile'],
       });
@@ -1021,7 +1022,7 @@ class MainWindow {
 
     ipcMain.handle('zyn-import-preset', async (_event, layerId: string) => {
       const picked = await dialog.showOpenDialog({
-        title: 'Importar preset do Zyn',
+        title: this.t('Importar preset do Zyn'),
         filters: [{ name: 'Preset ZynAddSubFX (.xiz)', extensions: ['xiz'] }],
         properties: ['openFile'],
       });
@@ -1262,7 +1263,7 @@ class MainWindow {
 
     ipcMain.handle('drums-pick-file', async () => {
       const result = await dialog.showOpenDialog({
-        title: 'Escolher SF2/SFZ (kit ou sample de pad)',
+        title: this.t('Escolher SF2/SFZ (kit ou sample de pad)'),
         defaultPath: this.soundsFolder(),
         properties: ['openFile'],
         filters: [
@@ -1332,7 +1333,7 @@ class MainWindow {
         /* a pasta configurada pode ser inválida; o diálogo ainda permite escolher outra */
       }
       const result = await dialog.showSaveDialog(this.window!, {
-        title: 'Gravar saída do concert',
+        title: this.t('Gravar saída do concert'),
         defaultPath: path.join(folder, recordingFileName(format)),
         filters: [recordingFilter(format)],
         properties: ['createDirectory', 'showOverwriteConfirmation'],
@@ -1406,7 +1407,7 @@ class MainWindow {
 
     ipcMain.handle('playback-load', async () => {
       const result = await dialog.showOpenDialog(this.window!, {
-        title: 'Carregar áudio no Playback',
+        title: this.t('Carregar áudio no Playback'),
         properties: ['openFile'],
         filters: [{ name: 'Áudio', extensions: ['wav', 'aif', 'aiff', 'flac', 'mp3'] }],
       });
@@ -1512,9 +1513,12 @@ class MainWindow {
     ipcMain.handle('preferences-get', () => this.readPreferences());
 
     ipcMain.handle('preferences-set', (_event, update: Partial<AppPreferences>) => {
-      const preferences = { ...this.readPreferences(), ...update };
+      const previous = this.readPreferences();
+      const preferences = { ...previous, ...update };
       preferences.samplerInterpolation = preferences.samplerInterpolation === 'hermite' ? 'hermite' : 'linear';
+      preferences.language = normalizeLanguage(preferences.language);
       this.writePreferences(preferences);
+      if (preferences.language !== previous.language) this.buildMenu();
       if (update && 'samplerInterpolation' in update) {
         void this.vstManager
           .setSamplerInterpolation(preferences.samplerInterpolation === 'hermite')
@@ -1699,7 +1703,7 @@ class MainWindow {
     ipcMain.handle('open-plugin-dialog', async () => {
       if (!this.window) return { canceled: true, filePaths: [] };
       const result = await dialog.showOpenDialog(this.window, {
-        title: 'Selecione um plugin VST',
+        title: this.t('Selecione um plugin VST'),
         properties: ['openFile', 'openDirectory'],
         filters: [{ name: 'Plugins VST', extensions: ['vst3', 'dll', 'vst', 'so'] }],
       });
@@ -1766,7 +1770,7 @@ class MainWindow {
     const preset = this.concertManager.getPreset(presetId);
     if (!preset) return false;
     const result = await dialog.showSaveDialog(this.window!, {
-      title: 'Exportar patch',
+      title: this.t('Exportar patch'),
       defaultPath: `${this.safeFileName(preset.name)}.patch`,
       filters: [{ name: 'Preseter Patch', extensions: ['patch'] }],
     });
@@ -1783,7 +1787,7 @@ class MainWindow {
   /** Importa um patch `.patch` para o concert aberto (Fase 5.3). */
   private async importPatch(): Promise<Preset | null> {
     const result = await dialog.showOpenDialog(this.window!, {
-      title: 'Importar patch',
+      title: this.t('Importar patch'),
       properties: ['openFile'],
       filters: [{ name: 'Preseter Patch', extensions: ['patch', 'json'] }],
     });
@@ -1819,7 +1823,7 @@ class MainWindow {
     if (!set) return false;
     const patches = this.concertManager.getPresets().filter((preset) => preset.setId === setId);
     const result = await dialog.showSaveDialog(this.window!, {
-      title: 'Exportar set',
+      title: this.t('Exportar set'),
       defaultPath: `${this.safeFileName(set.name)}.patch`,
       filters: [{ name: 'Preseter Set', extensions: ['patch'] }],
     });
@@ -1837,7 +1841,7 @@ class MainWindow {
   /** Importa um set e seus patches para o concert aberto (Fase 5.3). */
   private async importSet(): Promise<{ set: PresetSet; patches: Preset[] } | null> {
     const result = await dialog.showOpenDialog(this.window!, {
-      title: 'Importar set',
+      title: this.t('Importar set'),
       properties: ['openFile'],
       filters: [{ name: 'Preseter Set', extensions: ['patch', 'json'] }],
     });
@@ -2601,7 +2605,7 @@ class MainWindow {
   private async openConcertDialog(): Promise<ConcertState | null> {
     if (!this.window) return null;
     const result = await dialog.showOpenDialog(this.window, {
-      title: 'Abrir Concert',
+      title: this.t('Abrir Concert'),
       filters: [{ name: 'Concert do Preseter', extensions: ['pst', 'preseter'] }],
       properties: ['openFile'],
     });
@@ -2627,7 +2631,7 @@ class MainWindow {
     if (!target) {
       if (!this.window) return null;
       const result = await dialog.showSaveDialog(this.window, {
-        title: 'Salvar Concert',
+        title: this.t('Salvar Concert'),
         defaultPath: path.join(app.getPath('documents'), `${current.name}${CONCERT_FILE_EXTENSION}`),
         filters: [{ name: 'Concert do Preseter', extensions: ['pst', 'preseter'] }],
       });
@@ -2648,10 +2652,10 @@ class MainWindow {
     const { name } = this.concertManager.getState();
     const { response } = await dialog.showMessageBox(this.window, {
       type: 'warning',
-      title: 'Sair do Preseter',
-      message: `Salvar as alterações de "${name}" antes de sair?`,
-      detail: 'As alterações não salvas serão perdidas.',
-      buttons: ['Salvar', 'Não salvar', 'Cancelar'],
+      title: this.t('Sair do Preseter'),
+      message: this.t('Salvar as alterações de "{name}" antes de sair?', { name }),
+      detail: this.t('As alterações não salvas serão perdidas.'),
+      buttons: [this.t('Salvar'), this.t('Não salvar'), this.t('Cancelar')],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
@@ -2672,7 +2676,14 @@ class MainWindow {
     this.window.close();
   }
 
+  /** Texto de diálogo do sistema no idioma escolhido (português é a chave). */
+  private t(text: string, params?: Record<string, string | number>): string {
+    return translate(this.readPreferences().language ?? DEFAULT_LANGUAGE, text, params);
+  }
+
   private buildMenu(): void {
+    const language = this.readPreferences().language ?? DEFAULT_LANGUAGE;
+    const t = (text: string) => translate(language, text);
     const recent = this.concertManager.getRecent();
     const recentNameCounts = new Map<string, number>();
     for (const entry of recent) {
@@ -2692,71 +2703,71 @@ class MainWindow {
           }),
           { type: 'separator' },
           {
-            label: 'Limpar lista de recentes',
+            label: t('Limpar lista de recentes'),
             click: () => {
               this.concertManager.clearRecent();
               this.buildMenu();
             },
           },
         ]
-      : [{ label: 'Nenhum concert recente', enabled: false }];
+      : [{ label: t('Nenhum concert recente'), enabled: false }];
 
     const template: MenuItemConstructorOptions[] = [
       {
-        label: 'Arquivo',
+        label: t('Arquivo'),
         submenu: [
-          { label: 'Novo Concert', accelerator: 'CmdOrCtrl+N', click: () => this.sendMenuAction({ action: 'new' }) },
-          { label: 'Abrir…', accelerator: 'CmdOrCtrl+O', click: () => this.sendMenuAction({ action: 'open' }) },
-          { label: 'Abrir Recente', submenu: recentSubmenu },
-          { label: 'Exportar como Biblioteca…', click: () => void this.exportConcertAsLibrary() },
+          { label: t('Novo Concert'), accelerator: 'CmdOrCtrl+N', click: () => this.sendMenuAction({ action: 'new' }) },
+          { label: t('Abrir…'), accelerator: 'CmdOrCtrl+O', click: () => this.sendMenuAction({ action: 'open' }) },
+          { label: t('Abrir Recente'), submenu: recentSubmenu },
+          { label: t('Exportar como Biblioteca…'), click: () => void this.exportConcertAsLibrary() },
           { type: 'separator' },
-          { label: 'Salvar', accelerator: 'CmdOrCtrl+S', click: () => this.sendMenuAction({ action: 'save' }) },
-          { label: 'Salvar Como…', accelerator: 'CmdOrCtrl+Shift+S', click: () => this.sendMenuAction({ action: 'save-as' }) },
+          { label: t('Salvar'), accelerator: 'CmdOrCtrl+S', click: () => this.sendMenuAction({ action: 'save' }) },
+          { label: t('Salvar Como…'), accelerator: 'CmdOrCtrl+Shift+S', click: () => this.sendMenuAction({ action: 'save-as' }) },
           { type: 'separator' },
-          { label: 'Fechar Concert', accelerator: 'CmdOrCtrl+W', click: () => this.sendMenuAction({ action: 'close' }) },
+          { label: t('Fechar Concert'), accelerator: 'CmdOrCtrl+W', click: () => this.sendMenuAction({ action: 'close' }) },
           { type: 'separator' },
-          { role: 'quit', label: 'Sair' },
+          { role: 'quit', label: t('Sair') },
         ],
       },
       {
-        label: 'Editar',
+        label: t('Editar'),
         submenu: [
-          { label: 'Desfazer', accelerator: 'CmdOrCtrl+Z', click: () => this.sendMenuAction({ action: 'undo' }) },
-          { label: 'Refazer', accelerator: 'CmdOrCtrl+Shift+Z', click: () => this.sendMenuAction({ action: 'redo' }) },
+          { label: t('Desfazer'), accelerator: 'CmdOrCtrl+Z', click: () => this.sendMenuAction({ action: 'undo' }) },
+          { label: t('Refazer'), accelerator: 'CmdOrCtrl+Shift+Z', click: () => this.sendMenuAction({ action: 'redo' }) },
           { type: 'separator' },
-          { role: 'cut', label: 'Recortar' },
-          { role: 'copy', label: 'Copiar' },
-          { role: 'paste', label: 'Colar' },
-          { role: 'selectAll', label: 'Selecionar tudo' },
+          { role: 'cut', label: t('Recortar') },
+          { role: 'copy', label: t('Copiar') },
+          { role: 'paste', label: t('Colar') },
+          { role: 'selectAll', label: t('Selecionar tudo') },
         ],
       },
       {
-        label: 'Ver',
+        label: t('Ver'),
         submenu: [
-          { role: 'reload', label: 'Recarregar' },
-          { role: 'toggleDevTools', label: 'Ferramentas de desenvolvedor' },
+          { role: 'reload', label: t('Recarregar') },
+          { role: 'toggleDevTools', label: t('Ferramentas de desenvolvedor') },
           { type: 'separator' },
-          { role: 'resetZoom', label: 'Tamanho normal' },
-          { role: 'zoomIn', label: 'Aumentar' },
-          { role: 'zoomOut', label: 'Diminuir' },
+          { role: 'resetZoom', label: t('Tamanho normal') },
+          { role: 'zoomIn', label: t('Aumentar') },
+          { role: 'zoomOut', label: t('Diminuir') },
           { type: 'separator' },
-          { role: 'togglefullscreen', label: 'Tela cheia' },
+          { role: 'togglefullscreen', label: t('Tela cheia') },
         ],
       },
       {
-        label: 'Ajuda',
+        label: t('Ajuda'),
         submenu: [
           {
-            label: 'Ajuda',
+            label: t('Ajuda'),
             accelerator: 'F1',
             click: () => this.sendMenuAction({ action: 'help' }),
           },
           {
-            label: 'Verificar atualizações…',
+            label: t('Verificar atualizações…'),
             click: () => { void checkForUpdates(true); },
           },
           {
-            label: 'Sobre o Preseter',
+            label: t('Sobre o Preseter'),
             click: () => this.sendMenuAction({ action: 'about' }),
           },
         ],
@@ -2797,7 +2808,7 @@ class MainWindow {
       const folder = path.join(app.getPath('documents'), 'Preseter', 'Bibliotecas', safeFileName(library.name));
       fs.mkdirSync(folder, { recursive: true });
       const saveOptions: Electron.SaveDialogOptions = {
-        title: 'Exportar como Biblioteca',
+        title: this.t('Exportar como Biblioteca'),
         defaultPath: path.join(folder, LIBRARY_FILE_NAME),
         filters: [{ name: 'Biblioteca do Preseter', extensions: ['json'] }],
       };
@@ -2831,7 +2842,7 @@ class MainWindow {
     } catch (error) {
       await showMessage({
         type: 'error',
-        title: 'Exportar como Biblioteca',
+        title: this.t('Exportar como Biblioteca'),
         message: 'Não foi possível exportar o concert.',
         detail: error instanceof Error ? error.message : String(error),
       });
@@ -3657,6 +3668,7 @@ class MainWindow {
       showTemplatesOnStartup: true,
       scanPluginsOnStartup: false,
       samplerInterpolation: 'linear',
+      language: DEFAULT_LANGUAGE,
     };
     try {
       if (!fs.existsSync(this.preferencesPath)) return defaults;
@@ -3696,6 +3708,7 @@ class MainWindow {
         showTemplatesOnStartup: saved.showTemplatesOnStartup !== false,
         scanPluginsOnStartup: saved.scanPluginsOnStartup === true,
         samplerInterpolation: saved.samplerInterpolation === 'hermite' ? 'hermite' : 'linear',
+        language: normalizeLanguage(saved.language),
       };
     } catch (error) {
       console.warn('[Preseter] Preferências inválidas; usando padrões:', error);
