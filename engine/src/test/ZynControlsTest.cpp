@@ -2,6 +2,7 @@
 // controle do APVTS aos extremos, renderiza uma nota e mede se o ÁUDIO mudou.
 // Uso: preseter-engine --zyn-controls-test <pasta-de-bancos> [saida.json] [n-presets]
 #include "../native/ZynFactory.h"
+#include "../native/NativeProcessor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -584,6 +585,156 @@ int runZynControlsTest (const juce::StringArray& args)
         std::printf ("\nrestore: %d verificacao(oes), %d falha(s) de estado -> %s\n",
                      checked, failed, outPath.toRawUTF8());
         return 0;
+    }
+
+    if (args.size() > 3 && args[3] == "program")
+    {
+        // Trocar de programa precisa devolver os macros ao neutro: o preset novo
+        // tem de soar como foi programado, não com os ajustes do anterior.
+        auto setByName = [&] (const char* nm, float normalised)
+        {
+            for (auto* q : params)
+                if (q->getName (64) == nm)
+                {
+                    q->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, normalised));
+                    return;
+                }
+        };
+
+        int failures = 0, checked = 0;
+        for (size_t n = 0; n + 1 < chosen.size(); ++n)
+        {
+            const int a = chosen[n];
+            const int b = chosen[n + 1];
+            if (a == b) continue;
+            ++checked;
+
+            // Referência: programa B carregado do zero.
+            loadProgram (b);
+            rig.playNote();
+            const auto reference = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
+
+            // Mexe nos macros com o programa A e troca para B.
+            loadProgram (a);
+            rig.playNote();
+            setByName ("Cutoff", 0.1f);
+            setByName ("Vibrato Depth", 0.9f);
+            setByName ("Stereo Width", 0.25f);
+            setByName ("AD Engine", 1.0f);
+            setByName ("FX1 Type", 0.6f);
+            rig.playNote();
+            rig.zyn->setCurrentProgram (b);
+            rig.playNote();
+
+            const auto after = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
+
+            juce::StringArray dirty;
+            for (auto* q : params)
+                if (std::abs (q->getValue() - q->getDefaultValue()) > 1.0e-4f)
+                    dirty.add (q->getName (64));
+
+            const bool stateOk = after == reference;
+            const bool macrosOk = dirty.isEmpty();
+            std::printf ("  [%d -> %d] %-30s estado=%s  macros=%s%s\n",
+                         a, b, rig.zyn->getProgramName (b).toRawUTF8(),
+                         stateOk ? "OK" : "DIFERENTE",
+                         macrosOk ? "OK (neutros)" : "FORA DO PADRAO",
+                         macrosOk ? "" : (": " + dirty.joinIntoString (", ")).toRawUTF8());
+            if (! stateOk || ! macrosOk) ++failures;
+        }
+        std::printf ("\nprogramas do Zyn: %d verificacao(oes), %d falha(s)\n", checked, failures);
+        return failures == 0 ? 0 : 5;
+    }
+
+    if (args.size() > 3 && args[3] == "natives")
+    {
+        // Mesma regra nos instrumentos internos: mexer, trocar de programa e
+        // comparar o vetor de parâmetros com o de uma instância limpa.
+        const auto synth2Dir = args.size() > 4 ? args[4] : juce::String();
+        const char* ids[] = { "preseter.synth2", "preseter.organ", "preseter.tines", "preseter.reeds",
+                              "preseter.piano", "preseter.dx", "preseter.jx", "preseter.dexed" };
+
+        auto paramSource = [] (preseter::native::NativeProcessor& p) -> juce::AudioProcessor&
+        {
+            if (auto* delegated = p.getParameterProcessor())
+                return *delegated;
+            return p;
+        };
+        auto snapshot = [] (juce::AudioProcessor& p)
+        {
+            std::vector<std::pair<juce::String, float>> rows;
+            for (auto* q : p.getParameters())
+                rows.emplace_back (q->getName (64), q->getValue());
+            return rows;
+        };
+        auto make = [&] (const juce::String& id) -> std::unique_ptr<preseter::native::NativeProcessor>
+        {
+            auto p = preseter::native::createNativeProcessor (id);
+            if (p == nullptr) return nullptr;
+            if (id == "preseter.synth2" && synth2Dir.isNotEmpty())
+                p->loadSynth2FactoryPrograms (synth2Dir);
+            p->setRateAndBufferSizeDetails (kRate, kBlock);
+            p->prepareToPlay (kRate, kBlock);
+            return p;
+        };
+
+        int failures = 0;
+        for (auto* id : ids)
+        {
+            auto reference = make (id);
+            if (reference == nullptr) { std::printf ("  %-16s: nao criou\n", id); ++failures; continue; }
+            if (reference->getNumPrograms() < 2)
+            {
+                std::printf ("  %-16s: %d programa(s) — nada a trocar\n", id, reference->getNumPrograms());
+                continue;
+            }
+
+            // O que o programa define = parâmetros que mudam entre os programas 0
+            // e 1. Parâmetros globais (afinação mestra, bend, mod wheel) ficam de
+            // fora: em hardware eles não pertencem à voz.
+            reference->setCurrentProgram (0);
+            const auto atZero = snapshot (paramSource (*reference));
+            reference->setCurrentProgram (1);
+            const auto atOne = snapshot (paramSource (*reference));
+
+            auto dirty = make (id);
+            dirty->setCurrentProgram (0);
+            auto& list = paramSource (*dirty).getParameters();
+            for (int i = 0; i < list.size(); i += 3)
+                list[i]->setValueNotifyingHost (list[i]->getValue() > 0.5f ? 0.05f : 0.95f);
+            dirty->setCurrentProgram (1);
+            const auto got = snapshot (paramSource (*dirty));
+
+            juce::StringArray diffs;
+            size_t defined = 0;
+            const size_t count2 = std::min (atOne.size(), got.size());
+            const bool strict = reference->getParameterProcessor() == nullptr;
+            for (size_t i = 0; i < count2; ++i)
+            {
+                const bool programDefines = std::abs (atOne[i].second - atZero[i].second) > 1.0e-4f;
+                if (! programDefines && ! strict)
+                    continue; // delegado: global do plugin (afinação mestra, bend…)
+                if (programDefines)
+                    ++defined;
+                if (std::abs (atOne[i].second - got[i].second) > 1.0e-4f)
+                    diffs.add (atOne[i].first + " " + juce::String (got[i].second, 3)
+                               + " (esperado " + juce::String (atOne[i].second, 3) + ")");
+            }
+
+            const bool ok = diffs.isEmpty() && defined > 0;
+            std::printf ("  %-16s %s (%d parametro(s) do programa)\n", id,
+                         ok ? "OK" : "DIFERENTE do programa", (int) defined);
+            if (! ok)
+            {
+                for (int i = 0; i < juce::jmin (6, diffs.size()); ++i)
+                    std::printf ("        %s\n", diffs[i].toRawUTF8());
+                if (diffs.size() > 6)
+                    std::printf ("        ... e %d outro(s)\n", diffs.size() - 6);
+                ++failures;
+            }
+        }
+        std::printf ("\nprogramas dos nativos: %d falha(s)\n", failures);
+        return failures == 0 ? 0 : 6;
     }
 
     if (args.size() > 3 && args[3] == "extra")

@@ -71,6 +71,21 @@ Vibrato: velocidade/profundidade, `Stereo Width` → Largura estéreo, `Detune` 
 → Ataque (amplitude) etc.) e valores com unidade (dB, ct, st, %, ×). O **nome do parâmetro do APVTS não
 mudou** — estados salvos, MIDI learn e mapeamentos continuam iguais.
 
+### Troca de programa devolve os controles ao programado (relato de 30/11)
+
+Rafael notou que, depois de mexer num controle (ex.: cutoff) e trocar de programa, o controle não voltava
+ao valor programado — no Zyn e possivelmente nos outros nativos. Causa: os macros do painel continuavam
+valendo e eram reaplicados por cima do preset novo.
+
+| Plugin | Correção | Verificação |
+|---|---|---|
+| **Zyn** | `setCurrentProgram` zera os macros (APVTS → padrão) antes de carregar o `.xiz`; o preset novo soa como programado | modo `program`: 5 macros sujos, troca de programa → estado do Part **idêntico** a um preset recarregado do zero e todos os macros neutros (0 falhas) |
+| **Instrumentos internos** (Synth2, órgão, tines, Wurli) | `applyProgram` zera **todos** os parâmetros do APVTS e depois aplica os valores do programa | modo `natives`: synth2 16, órgão 13, tines 2, Wurli 3 parâmetros definidos pelo programa — 0 falhas |
+| **Delegados** (MDA piano/DX10/JX10, Dexed) | o programa carrega a voz no próprio plugin (sem mudança de código) | modo `natives`: 6/10/22/91 parâmetros definidos — 0 falhas; globais (afinação mestra, bend, mod wheel) continuam, como no hardware |
+| **Sampler** | mantém os ajustes do layer (vozes, loop, envelope, filtro) — decisão do Rafael | troca de programa só troca o instrumento SF2/SFZ |
+
+Os dois modos entram em `scripts/zyn-controls-test.js` (`program` e `natives`) e reprovam a bancada.
+
 ### U6 — Legato e Mod Wheel
 
 O teste agora mede o pitch 30 ms **e 400 ms** depois da segunda nota (quando o release da primeira já passou)

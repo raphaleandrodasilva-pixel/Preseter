@@ -165,6 +165,9 @@ private:
     void handleAsyncUpdate() override;
     float parameter (const char* id) const;
     void setParameterValue (const char* id, float value);
+    /** Troca de programa: devolve TODO parâmetro ao padrão antes de aplicar o
+        programa, para não sobrar ajuste do programa anterior. */
+    void resetParametersToDefaults();
     void resetDsp();
 
     NativeKind kind;

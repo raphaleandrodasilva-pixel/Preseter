@@ -472,6 +472,13 @@ void NativeProcessor::setParameterValue (const char* id, float value)
         parameterObject->setValueNotifyingHost (parameterObject->convertTo0to1 (value));
 }
 
+void NativeProcessor::resetParametersToDefaults()
+{
+    for (auto* parameterObject : getParameters())
+        if (parameterObject != nullptr)
+            parameterObject->setValueNotifyingHost (parameterObject->getDefaultValue());
+}
+
 NativeProcessor::Voice* NativeProcessor::findVoiceForNote (int note)
 {
     for (auto& voice : voices)
@@ -1127,6 +1134,12 @@ void NativeProcessor::applyProgram (int index)
         delegatedProcessor->setCurrentProgram (currentProgram);
         return;
     }
+
+    // Troca de programa é "carregar o som programado": primeiro devolve todos os
+    // controles ao padrão e só depois aplica o que o programa define. Antes, os
+    // parâmetros que o programa não escrevia ficavam com o ajuste do anterior
+    // (no órgão, no tines, no Wurli e no Zyn).
+    resetParametersToDefaults();
 
     if (kind == NativeKind::synth2)
     {

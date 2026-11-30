@@ -11,7 +11,7 @@
  * Uso:
  *   node scripts/zyn-controls-test.js [--presets=3] [--banks=vendor/zyn/banks]
  *        [--engine=caminho] [--out-dir=...] [--strict-restore]
- *        [--skip-full] [--skip-restore] [--fxstress] [--no-strict-restore] [--verbose]
+ *        [--skip-full] [--skip-restore] [--skip-programs] [--skip-natives] [--fxstress] [--no-strict-restore] [--verbose]
  *
  * O engine precisa ter sido compilado com
  * `-DPRESETER_BUILD_ZYN_CONTROLS_TEST=ON`.
@@ -39,6 +39,8 @@ const OUT_DIR = path.resolve(arg('out-dir', path.join(os.tmpdir(), 'preseter-zyn
 const STRICT_RESTORE = !flag('no-strict-restore');
 const SKIP_FULL = flag('skip-full');
 const SKIP_RESTORE = flag('skip-restore');
+const SKIP_PROGRAMS = flag('skip-programs');
+const SKIP_NATIVES = flag('skip-natives');
 const FX_STRESS = flag('fxstress');
 const VERBOSE = flag('verbose');
 
@@ -68,10 +70,10 @@ if (!fs.existsSync(ENGINE)) {
 if (!fs.existsSync(BANKS)) fail(`pasta de bancos não encontrada: ${BANKS}`);
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
-function runEngine(mode, jsonPath) {
+function runEngine(mode, jsonPath, extra = []) {
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(ENGINE, ['--zyn-controls-test', BANKS, jsonPath, String(PRESETS), mode], {
+    const child = spawn(ENGINE, ['--zyn-controls-test', BANKS, jsonPath, String(PRESETS), mode, ...extra], {
       windowsHide: true,
     });
 
@@ -206,6 +208,26 @@ ${result.output.slice(-2000)}`);
     if (badAlloc) failures.push('fxstress: std::bad_alloc no pool do Zyn');
     if (silent && Number(silent[1]) > 0) failures.push(`fxstress: ${silent[1]} troca(s) de tipo ficaram mudas`);
     if (allocFailures && Number(allocFailures[1]) > 0) failures.push(`fxstress: ${allocFailures[1]} falha(s) de aloca??o no pool`);
+  }
+
+  // ---- Troca de programa: controles voltam ao programado ----
+  if (!SKIP_PROGRAMS) {
+    const file = path.join(OUT_DIR, 'program.json');
+    console.log('\nrodando troca de programa (Zyn)?');
+    const result = await runEngine('program', file);
+    const tail = result.output.split('\n').filter((line) => /programas do Zyn|\[\d+ ->/.test(line));
+    for (const line of tail) console.log(`  ${line.trim()}`);
+    if (result.code !== 0) failures.push('troca de programa do Zyn n?o devolveu os controles ao neutro');
+  }
+
+  // ---- Instrumentos internos: o programa define os controles ----
+  if (!SKIP_NATIVES) {
+    const file = path.join(OUT_DIR, 'natives.json');
+    console.log('\nrodando programas dos instrumentos nativos?');
+    const result = await runEngine('natives', file, [path.join(ROOT, 'presets', 'synth2')]);
+    const tail = result.output.split('\n').filter((line) => /^  preseter\.|programas dos nativos|^        /.test(line));
+    for (const line of tail) console.log(line.replace(/\s+$/, ''));
+    if (result.code !== 0) failures.push('troca de programa de um instrumento nativo deixou controle fora do programado');
   }
 
   // ---- Resultado ----

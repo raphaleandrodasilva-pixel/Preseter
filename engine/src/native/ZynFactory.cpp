@@ -492,6 +492,12 @@ public:
             return;
 
         const int target = juce::jlimit (0, (int) programs.size() - 1, index);
+
+        // O preset novo tem de soar como foi programado: os macros do painel
+        // (cutoff, LFOs, largura, motores, FX) voltam ao neutro antes da carga,
+        // senão `writeMacros` reaplica os ajustes do preset anterior por cima.
+        resetMacrosToDefaults();
+
         if (loader != nullptr)
         {
             // O worker carrega e instala; esta thread espera o resultado para
@@ -501,6 +507,14 @@ public:
         }
 
         loadProgramOnWorker (target);
+    }
+
+    /** Devolve todos os macros do painel ao valor padrão (neutro). */
+    void resetMacrosToDefaults()
+    {
+        for (auto* parameterObject : getParameters())
+            if (parameterObject != nullptr)
+                parameterObject->setValueNotifyingHost (parameterObject->getDefaultValue());
     }
 
     /** Executa na thread do Loader (ou na message thread, sem loader). */
