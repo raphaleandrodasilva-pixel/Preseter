@@ -143,6 +143,9 @@ public:
     /** Diagnóstico da bancada: RSS e CPU do processo do engine. */
     juce::var processStats() const;
 
+    /** Diagnóstico P7: reconstrói o grafo agora (medir nós carregados). */
+    void rebuildGraphNow();
+
     /** Abre o painel do driver (ASIO4ALL etc.). Se o usuário mudou algo, o
         dispositivo é fechado e reaberto, como faz o seletor de áudio do JUCE. */
     juce::String showAudioControlPanel();

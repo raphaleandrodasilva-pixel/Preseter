@@ -1,0 +1,542 @@
+{
+  "engine": {
+    "path": "C:\\Users\\rapha\\Documents\\My_apps\\preseter\\engine\\build\\PreseterEngine_artefacts\\Release\\PreseterEngine.exe"
+  },
+  "audio": {
+    "type": "Null (virtual)",
+    "sampleRate": 48000,
+    "bufferSize": 256
+  },
+  "concert": "C:\\Users\\rapha\\Documents\\Preseter\\Bibliotecas\\Factory 64\\Factory 64.pst",
+  "patches": 64,
+  "prepare": {
+    "ms": 3669,
+    "rows": [
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Salamander\\SalamanderGrandPiano-master\\Salamander Grand Piano V3.sfz",
+        "ms": 954,
+        "hit": false
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 424,
+        "hit": false
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 2,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 846,
+        "hit": false
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 5,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 2,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 2,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 2,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 5,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 2,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\Sonatina\\Sonatina_Symphonic_Orchestra.sf2",
+        "ms": 1,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 3,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "sampler",
+        "name": "C:\\Users\\rapha\\PreseterSons\\MuseScore_General\\MuseScore_General.sf2",
+        "ms": 4,
+        "hit": true
+      },
+      {
+        "kind": "native",
+        "name": "preseter.zyn",
+        "ms": 1218
+      },
+      {
+        "kind": "native",
+        "name": "preseter.tines",
+        "ms": 2
+      },
+      {
+        "kind": "native",
+        "name": "preseter.reeds",
+        "ms": 109
+      },
+      {
+        "kind": "native",
+        "name": "preseter.dexed",
+        "ms": 19
+      },
+      {
+        "kind": "native",
+        "name": "preseter.organ",
+        "ms": 0
+      },
+      {
+        "kind": "native",
+        "name": "preseter.jx",
+        "ms": 1
+      },
+      {
+        "kind": "native",
+        "name": "preseter.drums",
+        "ms": 1
+      }
+    ],
+    "rssBefore": 16175104,
+    "rssAfter": 551198720
+  },
+  "first": {
+    "label": "first",
+    "patch": "Concert Grand",
+    "totalMs": 54504,
+    "stageMs": 1,
+    "insertStageMs": 2635,
+    "commitMs": 50452,
+    "postMs": 1415,
+    "postInserts": 2,
+    "layers": 1,
+    "inserts": 2,
+    "failedLoads": [
+      "Já existe um instrumento com este identificador de layer."
+    ],
+    "failedInserts": 0,
+    "gapMaxMs": 467.12,
+    "xruns": 231,
+    "rebuildHoldMs": 0.51,
+    "graphRebuildHoldMs": 0.45,
+    "callbackWaitMs": 460.04,
+    "worst": "commit:50451.89",
+    "rssBefore": 794726400,
+    "rssAfter": 562221056
+  },
+  "allPoC": {
+    "loadMs": 20859,
+    "layers": 83,
+    "inserts": 82,
+    "graphMs": 1390,
+    "rssMb": 757,
+    "cpuBusyRatio": 1,
+    "callbackCount": 321,
+    "callbackHoldRatio": 1,
+    "gapMaxMs": 1397.37,
+    "xruns": 5
+  },
+  "firstNote": null,
+  "warm": {
+    "count": 5,
+    "totalMs": 1513,
+    "p50TotalMs": 21,
+    "p90TotalMs": 1441,
+    "maxTotalMs": 1441,
+    "maxGapMs": 7.01,
+    "maxRebuildHoldMs": 3.12,
+    "maxGraphRebuildHoldMs": 3.06,
+    "maxCallbackWaitMs": 1.07,
+    "xruns": 0,
+    "failedLoads": 0,
+    "failedInserts": 0,
+    "rssAfterMax": 581210112
+  },
+  "loop": {
+    "count": 2,
+    "totalMs": 83,
+    "p50TotalMs": 64,
+    "p90TotalMs": 64,
+    "maxTotalMs": 64,
+    "maxGapMs": 44.87,
+    "maxRebuildHoldMs": 45.68,
+    "maxGraphRebuildHoldMs": 45.63,
+    "maxCallbackWaitMs": 44.2,
+    "xruns": 1,
+    "failedLoads": 0,
+    "failedInserts": 0,
+    "rssAfterMax": 567746560
+  },
+  "process": {
+    "rssStart": 16175104,
+    "rssPrepared": 551198720,
+    "rssEnd": 567746560,
+    "cpuSeconds": 81.33,
+    "wallSeconds": 84.53
+  },
+  "rows": [
+    {
+      "label": "first",
+      "patch": "Concert Grand",
+      "totalMs": 54504,
+      "stageMs": 1,
+      "insertStageMs": 2635,
+      "commitMs": 50452,
+      "postMs": 1415,
+      "postInserts": 2,
+      "layers": 1,
+      "inserts": 2,
+      "failedLoads": [
+        "Já existe um instrumento com este identificador de layer."
+      ],
+      "failedInserts": 0,
+      "gapMaxMs": 467.12,
+      "xruns": 231,
+      "rebuildHoldMs": 0.51,
+      "graphRebuildHoldMs": 0.45,
+      "callbackWaitMs": 460.04,
+      "worst": "commit:50451.89",
+      "rssBefore": 794726400,
+      "rssAfter": 562221056
+    },
+    {
+      "label": "warm",
+      "patch": "Soft Grand",
+      "totalMs": 21,
+      "stageMs": 1,
+      "insertStageMs": 18,
+      "commitMs": 1,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 1,
+      "inserts": 2,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 5.94,
+      "xruns": 0,
+      "rebuildHoldMs": 0.52,
+      "graphRebuildHoldMs": 0.47,
+      "callbackWaitMs": 0,
+      "worst": "callback:0.54",
+      "rssBefore": 562221056,
+      "rssAfter": 564944896
+    },
+    {
+      "label": "warm",
+      "patch": "Pop Piano",
+      "totalMs": 27,
+      "stageMs": 2,
+      "insertStageMs": 22,
+      "commitMs": 1,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 1,
+      "inserts": 3,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 6.33,
+      "xruns": 0,
+      "rebuildHoldMs": 0.57,
+      "graphRebuildHoldMs": 0.51,
+      "callbackWaitMs": 0,
+      "worst": "commit:0.61",
+      "rssBefore": 564961280,
+      "rssAfter": 568172544
+    },
+    {
+      "label": "warm",
+      "patch": "Upright Piano",
+      "totalMs": 18,
+      "stageMs": 1,
+      "insertStageMs": 13,
+      "commitMs": 2,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 1,
+      "inserts": 2,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 5.99,
+      "xruns": 0,
+      "rebuildHoldMs": 1.87,
+      "graphRebuildHoldMs": 1.82,
+      "callbackWaitMs": 0,
+      "worst": "commit:1.92",
+      "rssBefore": 568172544,
+      "rssAfter": 570310656
+    },
+    {
+      "label": "warm",
+      "patch": "Grand & Pad",
+      "totalMs": 1441,
+      "stageMs": 1435,
+      "insertStageMs": 0,
+      "commitMs": 5,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 2,
+      "inserts": 0,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 7.01,
+      "xruns": 0,
+      "rebuildHoldMs": 0.51,
+      "graphRebuildHoldMs": 0.46,
+      "callbackWaitMs": 0,
+      "worst": "prepare:116.28",
+      "rssBefore": 570310656,
+      "rssAfter": 581210112
+    },
+    {
+      "label": "warm",
+      "patch": "Grand & Strings",
+      "totalMs": 6,
+      "stageMs": 2,
+      "insertStageMs": 0,
+      "commitMs": 3,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 2,
+      "inserts": 0,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 5.9,
+      "xruns": 0,
+      "rebuildHoldMs": 3.12,
+      "graphRebuildHoldMs": 3.06,
+      "callbackWaitMs": 1.07,
+      "worst": "commit:3.18",
+      "rssBefore": 581210112,
+      "rssAfter": 576888832
+    },
+    {
+      "label": "loop",
+      "patch": "Concert Grand",
+      "totalMs": 64,
+      "stageMs": 1,
+      "insertStageMs": 16,
+      "commitMs": 46,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 1,
+      "inserts": 2,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 44.87,
+      "xruns": 1,
+      "rebuildHoldMs": 45.68,
+      "graphRebuildHoldMs": 45.63,
+      "callbackWaitMs": 44.2,
+      "worst": "commit:45.75",
+      "rssBefore": 576888832,
+      "rssAfter": 566140928
+    },
+    {
+      "label": "loop",
+      "patch": "Soft Grand",
+      "totalMs": 19,
+      "stageMs": 2,
+      "insertStageMs": 14,
+      "commitMs": 2,
+      "postMs": 0,
+      "postInserts": 0,
+      "layers": 1,
+      "inserts": 2,
+      "failedLoads": [],
+      "failedInserts": 0,
+      "gapMaxMs": 5.89,
+      "xruns": 0,
+      "rebuildHoldMs": 0.64,
+      "graphRebuildHoldMs": 0.59,
+      "callbackWaitMs": 0,
+      "worst": "add:1.33",
+      "rssBefore": 566140928,
+      "rssAfter": 567746560
+    }
+  ]
+}

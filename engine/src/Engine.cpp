@@ -2365,6 +2365,11 @@ bool Engine::isAudioRunning() const
     return audioCallbackAttached && deviceManager.getCurrentAudioDevice() != nullptr;
 }
 
+void Engine::rebuildGraphNow()
+{
+    rebuildConnections();
+}
+
 juce::var Engine::processStats() const
 {
     juce::int64 rssBytes = 0;

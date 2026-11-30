@@ -389,6 +389,54 @@ async function switchTo (patch, options = {}) {
   const busInserts = buildBusInserts(data);
   const rows = [];
 
+  // P7.1 (prova de conceito): todos os patches carregados, sem commit.
+  let allPoC = null;
+  if (flag('all')) {
+    console.log('P7 PoC: carregando todos os patches (staged, sem commit)...');
+    const loadStart = Date.now();
+    let layers = 0;
+    let inserts = 0;
+    for (const patch of patches) {
+      for (const layer of patch.layers) {
+        await stageLoadLayer(layer);
+        layers += 1;
+      }
+      for (const layer of patch.layers) {
+        for (const insert of layer.inserts) {
+          if ((await setInsert(layer.layerId, insert, true)).ok) inserts += 1;
+        }
+      }
+    }
+    const loadMs = Date.now() - loadStart;
+    const afterLoad = await request('processStats');
+    const graphStart = Date.now();
+    await request('graphRebuild', {}, 900000);
+    const graphMs = Date.now() - graphStart;
+    await request('swapStats', { reset: true });
+    const cpuStart = (await request('processStats')).cpuSeconds ?? 0;
+    const wallStart = Date.now();
+    await sleep(2000);
+    const stats = await request('swapStats');
+    const cpuEnd = (await request('processStats')).cpuSeconds ?? 0;
+    const wall = (Date.now() - wallStart) / 1000;
+    const ops = Object.fromEntries((stats.ops ?? []).map((op) => [op.name, op]));
+    allPoC = {
+      loadMs,
+      layers,
+      inserts,
+      graphMs,
+      rssMb: Math.round(afterLoad.rssBytes / 1048576),
+      cpuBusyRatio: round((cpuEnd - cpuStart) / wall),
+      callbackCount: ops.callback?.count ?? 0,
+      callbackHoldRatio: round((ops.callback?.holdTotalMs ?? 0) / (wall * 1000)),
+      gapMaxMs: round(stats.maxCallbackGapMs ?? 0),
+      xruns: stats.xruns ?? 0,
+    };
+    console.log('P7 PoC:', JSON.stringify(allPoC));
+    // Solta os layers staged para a medição normal começar limpa.
+    await request('commitPatchSwap', { silence: true });
+  }
+
   // 1ª troca: inclui os inserts de barramento/master (como o app).
   rows.push({
     label: 'first',
@@ -452,6 +500,7 @@ async function switchTo (patch, options = {}) {
       rssAfter: prepared.rssBytes,
     },
     first: rows[0],
+    allPoC,
     firstNote,
     warm: summarize(rows.slice(1, 6)),
     loop: summarize(loop),

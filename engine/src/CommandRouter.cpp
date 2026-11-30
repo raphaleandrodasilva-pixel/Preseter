@@ -94,6 +94,13 @@ void CommandRouter::handleLine (const juce::String& line)
         return;
     }
 
+    if (cmd == "graphRebuild")
+    {
+        engine.rebuildGraphNow();
+        ok (id, Obj().set ("ok", true));
+        return;
+    }
+
     if (cmd == "audioControlPanel")
     {
         if (auto error = engine.showAudioControlPanel(); error.isNotEmpty())
