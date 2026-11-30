@@ -742,6 +742,35 @@ const es: Record<string, string> = {
     "Usando el efecto del preset — elija un tipo para editar.",
   "O EQ deste Zyn expõe só o volume do efeito.":
     "El EQ de este Zyn solo expone el volumen del efecto.",
+
+  // ---- Zyn: filtros de los motores ----
+  'Classe': 'Clase',
+  'Estágios': 'Etapas',
+  'Desligado': 'Apagado',
+  'Ligado': 'Encendido',
+  'ADsynth — filtro e punch': 'ADsynth — filtro y punch',
+  'SUBsynth — filtro': 'SUBsynth — filtro',
+  'PADsynth — filtro': 'PADsynth — filtro',
+  'Filtro do SUBsynth': 'Filtro del SUBsynth',
+  'ADsynth: corte do filtro': 'ADsynth: corte del filtro',
+  'ADsynth: ressonância': 'ADsynth: resonancia',
+  'ADsynth: tipo de filtro': 'ADsynth: tipo de filtro',
+  'ADsynth: classe do filtro': 'ADsynth: clase de filtro',
+  'ADsynth: estágios': 'ADsynth: etapas',
+  'ADsynth: punch (força)': 'ADsynth: punch (fuerza)',
+  'ADsynth: punch (tempo)': 'ADsynth: punch (tiempo)',
+  'ADsynth: punch (stretch)': 'ADsynth: punch (stretch)',
+  'ADsynth: punch (velocity)': 'ADsynth: punch (velocity)',
+  'SUBsynth: corte do filtro': 'SUBsynth: corte del filtro',
+  'SUBsynth: ressonância': 'SUBsynth: resonancia',
+  'SUBsynth: tipo de filtro': 'SUBsynth: tipo de filtro',
+  'SUBsynth: classe do filtro': 'SUBsynth: clase de filtro',
+  'SUBsynth: estágios': 'SUBsynth: etapas',
+  'PADsynth: corte do filtro': 'PADsynth: corte del filtro',
+  'PADsynth: ressonância': 'PADsynth: resonancia',
+  'PADsynth: tipo de filtro': 'PADsynth: tipo de filtro',
+  'PADsynth: classe do filtro': 'PADsynth: clase de filtro',
+  'PADsynth: estágios': 'PADsynth: etapas',
 };
 
 const en: Record<string, string> = {
@@ -1453,6 +1482,35 @@ const en: Record<string, string> = {
     "Using the preset effect — choose a type to edit.",
   "O EQ deste Zyn expõe só o volume do efeito.":
     "This Zyn's EQ only exposes the effect volume.",
+
+  // ---- Zyn: engine filters ----
+  'Classe': 'Class',
+  'Estágios': 'Stages',
+  'Desligado': 'Off',
+  'Ligado': 'On',
+  'ADsynth — filtro e punch': 'ADsynth — filter and punch',
+  'SUBsynth — filtro': 'SUBsynth — filter',
+  'PADsynth — filtro': 'PADsynth — filter',
+  'Filtro do SUBsynth': 'SUBsynth filter',
+  'ADsynth: corte do filtro': 'ADsynth: filter cutoff',
+  'ADsynth: ressonância': 'ADsynth: resonance',
+  'ADsynth: tipo de filtro': 'ADsynth: filter type',
+  'ADsynth: classe do filtro': 'ADsynth: filter class',
+  'ADsynth: estágios': 'ADsynth: stages',
+  'ADsynth: punch (força)': 'ADsynth: punch (strength)',
+  'ADsynth: punch (tempo)': 'ADsynth: punch (time)',
+  'ADsynth: punch (stretch)': 'ADsynth: punch (stretch)',
+  'ADsynth: punch (velocity)': 'ADsynth: punch (velocity)',
+  'SUBsynth: corte do filtro': 'SUBsynth: filter cutoff',
+  'SUBsynth: ressonância': 'SUBsynth: resonance',
+  'SUBsynth: tipo de filtro': 'SUBsynth: filter type',
+  'SUBsynth: classe do filtro': 'SUBsynth: filter class',
+  'SUBsynth: estágios': 'SUBsynth: stages',
+  'PADsynth: corte do filtro': 'PADsynth: filter cutoff',
+  'PADsynth: ressonância': 'PADsynth: resonance',
+  'PADsynth: tipo de filtro': 'PADsynth: filter type',
+  'PADsynth: classe do filtro': 'PADsynth: filter class',
+  'PADsynth: estágios': 'PADsynth: stages',
 };
 
 const dictionaries: Record<Exclude<Language, 'pt'>, Record<string, string>> = { es, en };
