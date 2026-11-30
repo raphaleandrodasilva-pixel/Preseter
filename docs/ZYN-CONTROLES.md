@@ -294,3 +294,22 @@ volumes e os FX são aplicados diretamente aos parâmetros do `Part` (os FX via
 **a confirmar:** o som de cada controle no app (o teste prova que o Part recebe o valor, não
 que o timbre muda como esperado), o Legato em presets polifônicos e o custo dos FX internos
 com o pool de 8 MB.
+
+## Correções e medições de 30/11 (branch `fix/zyn-usabilidade`)
+
+O teste offline com áudio (`--zyn-controls-test`, compilado só com
+`-DPRESETER_BUILD_ZYN_CONTROLS_TEST=ON`) agora roda também como bancada
+(`scripts/zyn-controls-test.js`) e mede o **estado do Part** antes/depois de voltar um
+controle ao neutro.
+
+- **D1 corrigido:** `writeMacros` sempre reescreve LFOs, largura estéreo, motores AD/SUB e
+  efeitos internos a partir da base do preset. Com 2 presets, 54 verificações de
+  restauração: 0 falhas de estado (antes: vibrato, LFO de filtro/tremolo, largura estéreo,
+  AD/SUB e FX não voltavam).
+- **FX em uso:** P1–P3 têm o nome real de cada tipo; escolher um tipo parte de valores
+  seguros; "Preset" restaura o efeito original. `fxstress` no pior caso (P3 = 127): 300
+  trocas, 0 silenciosos, 0 falhas de alocação, pool de 8 MB.
+- **Legato:** medido com janela de 400 ms e queda de envelope; resultado inconclusivo por
+  áudio (o pico espectral pega harmônicos). `a confirmar` de ouvido.
+
+Relatório completo em `docs/ZYN-USABILIDADE-RELATORIO.md`.

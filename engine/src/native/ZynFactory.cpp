@@ -220,6 +220,13 @@ struct LfoBase
     float rate = 1.0f;
 };
 
+/** Efeito interno do preset: tipo e os 3 parâmetros principais. */
+struct FxBase
+{
+    int type = 0;
+    std::array<unsigned char, 3> params { 64, 64, 64 };
+};
+
 /** Valores do preset usados como base dos macros. */
 struct EngineBases
 {
@@ -238,6 +245,15 @@ struct EngineBases
     std::array<int, NUM_KIT_ITEMS> padDetune {};
     /** `PBandwidth` do AD: escala junto com a largura estéreo. */
     std::array<int, NUM_KIT_ITEMS> adBandwidth {};
+    /** `PStereo`/`Pstereo` do preset: 100% da largura devolve este valor. */
+    std::array<bool, NUM_KIT_ITEMS> adStereo {};
+    std::array<bool, NUM_KIT_ITEMS> subStereo {};
+    std::array<bool, NUM_KIT_ITEMS> padStereo {};
+    /** Motores ligados/desligados no preset ("Preset" em AD/SUB Engine). */
+    std::array<bool, NUM_KIT_ITEMS> adEnabled {};
+    std::array<bool, NUM_KIT_ITEMS> subEnabled {};
+    /** Tipo e parâmetros originais dos 3 efeitos internos. */
+    std::array<FxBase, 3> fx {};
     std::array<LfoBase, NUM_KIT_ITEMS> adFreqLfo {};
     std::array<LfoBase, NUM_KIT_ITEMS> adAmpLfo {};
     std::array<LfoBase, NUM_KIT_ITEMS> adFilterLfo {};
@@ -611,6 +627,65 @@ public:
                           .set ("gzip", isGzipFile (program.path)));
         }
         return juce::var (list);
+    }
+
+    /**
+     * Teste offline (U2): valores vivos que os macros escrevem no Part do preset
+     * atual. É o que o modo `restore` compara antes/depois de mexer e voltar um
+     * controle — determinístico, ao contrário de medir o áudio de novo.
+     */
+    juce::var describeMacroState()
+    {
+        juce::Array<juce::var> kit;
+        juce::Array<juce::var> fx;
+
+        {
+            const juce::SpinLock::ScopedTryLockType lock (instanceLock);
+            if (! lock.isLocked() || instance == nullptr)
+                return {};
+
+            const auto& part = *instance->part;
+            for (int n = 0; n < NUM_KIT_ITEMS; ++n)
+            {
+                auto entry = Obj()
+                                 .set ("index", n)
+                                 .set ("adEnabled", part.kit[n].Padenabled)
+                                 .set ("subEnabled", part.kit[n].Psubenabled)
+                                 .set ("padEnabled", part.kit[n].Ppadenabled);
+
+                if (part.kit[n].adpars != nullptr)
+                {
+                    const auto& global = part.kit[n].adpars->GlobalPar;
+                    entry.set ("adStereo", global.PStereo)
+                         .set ("adBandwidth", (int) global.PBandwidth)
+                         .set ("vibratoRate", global.FreqLfo != nullptr ? global.FreqLfo->freq : 0.0f)
+                         .set ("vibratoDepth", global.FreqLfo != nullptr ? (int) global.FreqLfo->Pintensity : 0)
+                         .set ("ampLfoDepth", global.AmpLfo != nullptr ? (int) global.AmpLfo->Pintensity : 0)
+                         .set ("filterLfoRate", global.FilterLfo != nullptr ? global.FilterLfo->freq : 0.0f)
+                         .set ("filterLfoDepth", global.FilterLfo != nullptr ? (int) global.FilterLfo->Pintensity : 0);
+                }
+                if (part.kit[n].subpars != nullptr)
+                    entry.set ("subStereo", part.kit[n].subpars->Pstereo);
+
+                kit.add (entry);
+            }
+
+            for (int i = 0; i < 3; ++i)
+            {
+                juce::Array<juce::var> params;
+                for (int p = 0; p < 3; ++p)
+                    params.add ((int) part.partefx[i]->geteffectparrt (p));
+
+                fx.add (Obj()
+                            .set ("index", i)
+                            .set ("type", part.partefx[i]->geteffect())
+                            .set ("params", juce::var (params)));
+            }
+        }
+
+        return Obj().set ("program", currentProgram)
+                    .set ("kit", juce::var (kit))
+                    .set ("fx", juce::var (fx));
     }
 
     juce::var describeDiagnostics()
@@ -1225,10 +1300,8 @@ private:
         // Volumes dos motores são offsets sobre o valor do preset (base capturada
         // no load). Detune, largura estéreo, LFOs e a quantidade do envelope de
         // filtro também partem do preset, guardado em `EngineBases`.
-        const bool stereoOn = macros.stereoWidth > 0.0f;
+        const bool stereoOn = macros.stereoWidth > 0.5f;
         const float widthScale = juce::jlimit (0.0f, 2.0f, macros.stereoWidth / 100.0f);
-        /** 100% = preset: não mexe em `PStereo`/`PBandwidth` de quem já é mono. */
-        const bool overrideWidth = std::abs (macros.stereoWidth - 100.0f) > 0.5f;
 
         /** `PDetune` é 8192 = 0 cents; no tipo padrão, 8192 unidades = 35 cents. */
         const auto detuned = [] (int base, float cents)
@@ -1237,15 +1310,16 @@ private:
                 0, 16383, (int) std::lround ((double) base + (double) cents / 35.0 * 8192.0));
         };
 
+        // U2: escreve SEMPRE a partir da base do preset. Antes, um `if` só
+        // escrevia quando o knob saía do neutro; ao voltar, o último valor ficava
+        // e o som não voltava ao do preset.
         const auto applyLfo = [] (zyn::LFOParams* lfo, const LfoBase& base,
                                   float rateScale, int depthOffset)
         {
             if (lfo == nullptr)
                 return;
-            if (rateScale != 1.0f)
-                lfo->freq = juce::jlimit (0.01f, 40.0f, base.rate * rateScale);
-            if (depthOffset != 0)
-                lfo->Pintensity = (unsigned char) juce::jlimit (0, 127, base.intensity + depthOffset);
+            lfo->freq = juce::jlimit (0.01f, 40.0f, base.rate * rateScale);
+            lfo->Pintensity = (unsigned char) juce::jlimit (0, 127, base.intensity + depthOffset);
         };
 
         for (int n = 0; n < NUM_KIT_ITEMS; ++n)
@@ -1256,12 +1330,9 @@ private:
                 auto& global = ad->GlobalPar;
                 global.Volume = instance.bases.adVolume[(size_t) n] + macros.adVolume;
                 global.PDetune = detuned (instance.bases.adDetune[(size_t) n], macros.detune);
-                if (overrideWidth)
-                {
-                    global.PStereo = stereoOn;
-                    global.PBandwidth = (unsigned char) juce::jlimit (
-                        0, 127, (int) std::lround (instance.bases.adBandwidth[(size_t) n] * widthScale));
-                }
+                global.PStereo = instance.bases.adStereo[(size_t) n] && stereoOn;
+                global.PBandwidth = (unsigned char) juce::jlimit (
+                    0, 127, (int) std::lround (instance.bases.adBandwidth[(size_t) n] * widthScale));
                 applyLfo (global.FreqLfo, instance.bases.adFreqLfo[(size_t) n],
                           macros.vibratoRate, macros.vibratoDepth);
                 applyLfo (global.AmpLfo, instance.bases.adAmpLfo[(size_t) n],
@@ -1274,8 +1345,7 @@ private:
                 auto* sub = part.kit[n].subpars;
                 sub->Volume = instance.bases.subVolume[(size_t) n] + macros.subVolume;
                 sub->PDetune = detuned (instance.bases.subDetune[(size_t) n], macros.detune);
-                if (overrideWidth)
-                    sub->Pstereo = stereoOn;
+                sub->Pstereo = instance.bases.subStereo[(size_t) n] && stereoOn;
             }
             if (part.kit[n].padpars != nullptr)
             {
@@ -1283,8 +1353,7 @@ private:
                 pad->PVolume = (unsigned char) juce::jlimit (
                     0, 127, instance.bases.padVolume[(size_t) n] + macros.padVolume);
                 pad->PDetune = detuned (instance.bases.padDetune[(size_t) n], macros.detune);
-                if (overrideWidth)
-                    pad->PStereo = stereoOn;
+                pad->PStereo = instance.bases.padStereo[(size_t) n] && stereoOn;
                 applyLfo (pad->FreqLfo, instance.bases.padFreqLfo[(size_t) n],
                           macros.vibratoRate, macros.vibratoDepth);
                 applyLfo (pad->AmpLfo, instance.bases.padAmpLfo[(size_t) n],
@@ -1342,27 +1411,35 @@ private:
         }
 
         // -1 = preserva o que veio no preset; 0/1 desliga/liga o motor no kit inteiro.
-        if (macros.adEngine >= 0)
-            for (int n = 0; n < NUM_KIT_ITEMS; ++n)
-                if (part.kit[n].adpars != nullptr)
-                    part.kit[n].Padenabled = macros.adEngine == 1;
-        if (macros.subEngine >= 0)
-            for (int n = 0; n < NUM_KIT_ITEMS; ++n)
-                if (part.kit[n].subpars != nullptr)
-                    part.kit[n].Psubenabled = macros.subEngine == 1;
+        for (int n = 0; n < NUM_KIT_ITEMS; ++n)
+            if (part.kit[n].adpars != nullptr)
+                part.kit[n].Padenabled = macros.adEngine < 0
+                    ? instance.bases.adEnabled[(size_t) n]
+                    : macros.adEngine == 1;
+        for (int n = 0; n < NUM_KIT_ITEMS; ++n)
+            if (part.kit[n].subpars != nullptr)
+                part.kit[n].Psubenabled = macros.subEngine < 0
+                    ? instance.bases.subEnabled[(size_t) n]
+                    : macros.subEngine == 1;
         // O PADsynth não entra aqui: ligar/desligar exige gerar as tabelas
         // (`applyparameters`), então é um macro "assado" no reload.
 
-        // FX internos: tipo e 3 parâmetros. Só mexe quando o tipo foi escolhido.
+        // FX internos: tipo e 3 parâmetros. Com o tipo no "Preset" (−1), devolve
+        // o efeito e os parâmetros que vieram no preset (U2).
         for (int i = 0; i < 3; ++i)
         {
-            if (macros.fxType[i] < 0)
-                continue;
-            if (part.partefx[i]->geteffect() != macros.fxType[i])
-                part.partefx[i]->changeeffectrt (macros.fxType[i]);
+            const auto& base = instance.bases.fx[(size_t) i];
+            const bool fromPreset = macros.fxType[i] < 0;
+            const int type = fromPreset ? base.type : macros.fxType[i];
+
+            if (part.partefx[i]->geteffect() != type)
+                part.partefx[i]->changeeffectrt (type);
+
             for (int p = 0; p < 3; ++p)
-                part.partefx[i]->seteffectparrt (p, (unsigned char) juce::jlimit (
-                    0, 127, macros.fxParam[i][p]));
+            {
+                const int value = fromPreset ? (int) base.params[(size_t) p] : macros.fxParam[i][p];
+                part.partefx[i]->seteffectparrt (p, (unsigned char) juce::jlimit (0, 127, value));
+            }
         }
     }
 
@@ -1493,6 +1570,8 @@ private:
                 fresh.bases.adFilter[(size_t) n] = captureEnvelope (ad->GlobalPar.FilterEnvelope);
                 fresh.bases.adDetune[(size_t) n] = (int) ad->GlobalPar.PDetune;
                 fresh.bases.adBandwidth[(size_t) n] = (int) ad->GlobalPar.PBandwidth;
+                fresh.bases.adStereo[(size_t) n] = ad->GlobalPar.PStereo;
+                fresh.bases.adEnabled[(size_t) n] = fresh.part->kit[n].Padenabled;
                 fresh.bases.adFreqLfo[(size_t) n] = captureLfo (ad->GlobalPar.FreqLfo);
                 fresh.bases.adAmpLfo[(size_t) n] = captureLfo (ad->GlobalPar.AmpLfo);
                 fresh.bases.adFilterLfo[(size_t) n] = captureLfo (ad->GlobalPar.FilterLfo);
@@ -1504,6 +1583,8 @@ private:
                 fresh.bases.subAmp[(size_t) n] = captureEnvelope (sub->AmpEnvelope);
                 fresh.bases.subFilter[(size_t) n] = captureEnvelope (sub->GlobalFilterEnvelope);
                 fresh.bases.subDetune[(size_t) n] = (int) sub->PDetune;
+                fresh.bases.subStereo[(size_t) n] = sub->Pstereo;
+                fresh.bases.subEnabled[(size_t) n] = fresh.part->kit[n].Psubenabled;
             }
             if (fresh.part->kit[n].padpars != nullptr)
             {
@@ -1512,10 +1593,18 @@ private:
                 fresh.bases.padAmp[(size_t) n] = captureEnvelope (pad->AmpEnvelope);
                 fresh.bases.padFilter[(size_t) n] = captureEnvelope (pad->FilterEnvelope);
                 fresh.bases.padDetune[(size_t) n] = (int) pad->PDetune;
+                fresh.bases.padStereo[(size_t) n] = pad->PStereo;
                 fresh.bases.padFreqLfo[(size_t) n] = captureLfo (pad->FreqLfo);
                 fresh.bases.padAmpLfo[(size_t) n] = captureLfo (pad->AmpLfo);
                 fresh.bases.padFilterLfo[(size_t) n] = captureLfo (pad->FilterLfo);
             }
+        }
+
+        for (int i = 0; i < 3; ++i)
+        {
+            fresh.bases.fx[(size_t) i].type = fresh.part->partefx[i]->geteffect();
+            for (int p = 0; p < 3; ++p)
+                fresh.bases.fx[(size_t) i].params[(size_t) p] = fresh.part->partefx[i]->geteffectparrt (p);
         }
     }
 
@@ -1818,11 +1907,17 @@ juce::var describeZynPrograms (juce::AudioProcessor* processor)
 
 bool loadZynPresetForDiagnostics (juce::AudioProcessor* processor,
                                   const juce::String& path,
-                                  juce::var& result)
-{
+                                  juce::var& result){
     if (auto* zyn = dynamic_cast<ZynProcessor*> (processor))
         return zyn->loadPresetForDiagnostics (path, result);
     return false;
+}
+
+juce::var describeZynMacroState (juce::AudioProcessor* processor)
+{
+    if (auto* zyn = dynamic_cast<ZynProcessor*> (processor))
+        return zyn->describeMacroState();
+    return {};
 }
 
 juce::var describeZynDiagnostics (juce::AudioProcessor* processor)

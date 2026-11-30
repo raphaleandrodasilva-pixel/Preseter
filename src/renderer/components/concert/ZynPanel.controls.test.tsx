@@ -66,21 +66,21 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
     expect(screen.getByText('Parte')).toBeInTheDocument();
     expect(screen.getByText('Controladores')).toBeInTheDocument();
     expect(screen.getByText('Motores')).toBeInTheDocument();
-    expect(screen.getByLabelText('Vel Sensitivity')).toBeInTheDocument();
-    expect(screen.getByLabelText('Bend Range')).toBeInTheDocument();
-    expect(screen.getByLabelText('Cutoff')).toBeInTheDocument();
-    expect(screen.getByLabelText('Resonance')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sensibilidade à velocidade')).toBeInTheDocument();
+    expect(screen.getByLabelText('Alcance do bend')).toBeInTheDocument();
+    expect(screen.getByLabelText('Corte do filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('Ressonância')).toBeInTheDocument();
     expect(screen.getByLabelText('ADsynth')).toBeInTheDocument();
     expect(screen.getByText('2 st')).toBeInTheDocument();
   });
 
-  it('manda o nome e o valor normalizado de cada controle', () => {
+  it('manda o nome do parâmetro (APVTS) e o valor normalizado de cada controle', () => {
     const { onChange } = renderPanel();
 
-    fireEvent.change(screen.getByLabelText('Vel Sensitivity'), { target: { value: '0.8' } });
+    fireEvent.change(screen.getByLabelText('Sensibilidade à velocidade'), { target: { value: '0.8' } });
     expect(onChange).toHaveBeenCalledWith('Vel Sensitivity', 0.8);
 
-    fireEvent.change(screen.getByLabelText('Cutoff'), { target: { value: '0.8' } });
+    fireEvent.change(screen.getByLabelText('Corte do filtro'), { target: { value: '0.8' } });
     expect(onChange).toHaveBeenCalledWith('Cutoff', 0.8);
 
     fireEvent.change(screen.getByLabelText('ADsynth'), { target: { value: '1' } });
@@ -93,28 +93,36 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
   it('mostra os controles da segunda leva (Z4b)', () => {
     renderPanel();
     expect(screen.getByText('LFO')).toBeInTheDocument();
-    expect(screen.getByLabelText('Stereo Width')).toBeInTheDocument();
-    expect(screen.getByLabelText('Detune')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter Env Amount')).toBeInTheDocument();
-    expect(screen.getByLabelText('Vibrato Depth')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter LFO Depth')).toBeInTheDocument();
-    expect(screen.getByLabelText('Tremolo Depth')).toBeInTheDocument();
+    expect(screen.getByLabelText('Largura estéreo')).toBeInTheDocument();
+    expect(screen.getByLabelText('Desafinação fina')).toBeInTheDocument();
+    expect(screen.getByLabelText('Envelope do filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('Vibrato: profundidade')).toBeInTheDocument();
+    expect(screen.getByLabelText('LFO do filtro: profundidade')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tremolo: profundidade')).toBeInTheDocument();
     expect(screen.getByLabelText('PADsynth')).toBeInTheDocument();
   });
 
   it('envia largura, detune e LFO com o nome do parâmetro', () => {
     const { onChange } = renderPanel();
 
-    fireEvent.change(screen.getByLabelText('Stereo Width'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Largura estéreo'), { target: { value: '1' } });
     expect(onChange).toHaveBeenCalledWith('Stereo Width', 1);
 
-    fireEvent.change(screen.getByLabelText('Detune'), { target: { value: '0.4' } });
+    fireEvent.change(screen.getByLabelText('Desafinação fina'), { target: { value: '0.4' } });
     expect(onChange).toHaveBeenCalledWith('Detune', 0.4);
 
-    fireEvent.change(screen.getByLabelText('Vibrato Depth'), { target: { value: '0.7' } });
+    fireEvent.change(screen.getByLabelText('Vibrato: profundidade'), { target: { value: '0.7' } });
     expect(onChange).toHaveBeenCalledWith('Vibrato Depth', 0.7);
 
     fireEvent.change(screen.getByLabelText('PADsynth'), { target: { value: '1' } });
     expect(onChange).toHaveBeenCalledWith('PAD Engine', 1);
+  });
+
+  it('mostra os valores com unidade (U4)', () => {
+    renderPanel();
+    expect(screen.getByText('2 st')).toBeInTheDocument();      // Bend Range
+    expect(screen.getByText('100%')).toBeInTheDocument();      // Stereo Width
+    expect(screen.getByText('0 ct')).toBeInTheDocument();      // Detune
+    expect(screen.getAllByText('×1.00').length).toBeGreaterThan(0); // Vibrato/Filter LFO/Tremolo Rate
   });
 });

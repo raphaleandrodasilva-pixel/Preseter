@@ -184,6 +184,16 @@ target_sources(PreseterEngine PRIVATE
     src/drums/DrumKitEngine.cpp
     ${PRESETER_SETBFREE_SOURCES})
 
+# Teste offline dos controles do Zyn (mede o áudio de cada macro e do que volta
+# ao neutro). Desligado por padrão: não entra no binário normal. Ligue com
+# -DPRESETER_BUILD_ZYN_CONTROLS_TEST=ON e rode
+#   PreseterEngine --zyn-controls-test <bancos> <saida.json> <n-presets> [extra|restore|fxstress]
+option(PRESETER_BUILD_ZYN_CONTROLS_TEST "Compila o teste offline dos controles do Zyn" OFF)
+if(PRESETER_BUILD_ZYN_CONTROLS_TEST)
+    target_sources(PreseterEngine PRIVATE src/test/ZynControlsTest.cpp)
+    target_compile_definitions(PreseterEngine PRIVATE PRESETER_ZYN_CONTROLS_TEST=1)
+endif()
+
 target_include_directories(PreseterEngine PRIVATE
     src
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/oxo-synth2"
