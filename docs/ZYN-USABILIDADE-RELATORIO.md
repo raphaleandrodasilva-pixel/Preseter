@@ -126,6 +126,21 @@ de CC 0/127 por controle, a garantia de que o mapeamento sobrevive à troca de p
 patch e o comportamento de liga/desliga (limiar 64) e seletores. Fica registrado no relatório como pendência
 com o que já existe e o que falta.
 
+### F1 — filtro e punch dos motores (novo)
+
+Cada motor ganhou os controles de **filtro** do Zyn original (classe, tipo, estágios, corte e Q) e o ADsynth
+ganhou o **punch** (força, tempo, stretch, velocity sensing). Tudo offset sobre o preset: corte em cents, Q como
+multiplicador e tipo/classe/estágios com a opção "Preset" (que devolve o valor do `.xiz`).
+
+- Aplicação ao vivo: `FilterParams::changed` faz o Zyn atualizar as notas em andamento — não precisa recarregar.
+- Base do preset capturada na carga (`bases`), então girar um controle não "acumula" nem perde o original.
+- Troca de programa devolve tudo ao neutro, junto com os macros (teste `program`: 1 preset, 0 falhas).
+- Medido no `restore` (2 presets): **106 verificações, 0 falhas de estado**. No modo `full`, o filtro do ADsynth
+  muda brilho no Accordion e o SUB/PAD mudam nível/brilho nos presets que usam esses motores.
+- Painel testado (rótulos e seções) e traduzido em PT/EN/ES; MIDI learn por nome de parâmetro, como o resto.
+- Fora da F1 (precisam regerar tabelas): forma de onda do ADsynth, harmônicos do SUBsynth, perfil/qualidade do
+  PADsynth. Ficam para a próxima fase.
+
 ## Decisões (seção 6 do documento) e o padrão assumido
 
 | # | Decisão / teste | Padrão assumido |
