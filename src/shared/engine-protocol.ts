@@ -207,6 +207,8 @@ export interface EngineCommands {
   quit: { args: {}; result: null };
   devices: { args: {}; result: EngineDevices };
   swapStats: { args: { reset?: boolean }; result: Record<string, unknown> };
+  /** P10: interpolação dos samplers nativos (linear = padrão). */
+  samplerInterpolation: { args: { hermite?: boolean }; result: { hermite: boolean } };
   /** T0/abertura do concert: prepara um instrumento de sampler e mede. */
   samplerPrepare: {
     args: { path: string; bank?: number; program?: number };

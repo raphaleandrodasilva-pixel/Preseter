@@ -287,3 +287,9 @@ bancada scripts/bench-patch-switch.js mede 1ª troca, 5 patches e 100 trocas sem
 p90 1.443 ms, max 3.088 ms; os totais altos são **carga de preset do Zyn** e os picos de trava (até 384 ms)
 são o prepareToPlay dos nós novos feito de novo pelo JUCE dentro do graph.rebuild(). O debounce da troca
 rápida entrou (P6). Tabelas e decisões em docs/PERFORMANCE-RELATORIO.md.
+
+## 12. P5, P7.2 e P10 (bancada, 29/11)
+
+- **P5 (prepare idempotente):** o JUCE chamava `prepareToPlay` de todo nó novo outra vez dentro de `graph.rebuild()`, com a trava na mão. Wurli/órgão custavam ~383 ms. Agora a repetição com a mesma taxa/bloco é ignorada: pico de trava **384 -> 150 ms** e xruns **9 -> 7** nas 100 trocas. O restante (~150 ms) são os inserts calfNXT (processador de terceiro).
+- **P7.2 (bypass silencioso):** o layer do patch que está chegando fica em `bypass` e o sampler/nativos/channel strip devolvem bloco mudo sem DSP. Com os 64 patches preparados o callback caiu de **~100% para ~21%** e a reconstrução única de **1.390 ms para 33 ms**. Falta a janela para ligar o P7 por padrão.
+- **P10 (Hermite):** opção em Configurações -> Geral -> Sampler (padrão linear). 64 vozes: 17% -> 21% de um núcleo, 0 xruns. Atribuição e números em docs/PERFORMANCE-RELATORIO.md.

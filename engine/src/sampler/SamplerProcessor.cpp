@@ -6,6 +6,19 @@ namespace preseter
 {
 namespace
 {
+/** Catmull-Rom de 4 pontos (P10): a curva passa por `b` e `c`. */
+inline float catmullRom (float a, float b, float c, float d, float t) noexcept
+{
+    const float t2 = t * t;
+    const float t3 = t2 * t;
+    return 0.5f * ((2.0f * b)
+                   + (-a + c) * t
+                   + (2.0f * a - 5.0f * b + 4.0f * c - d) * t2
+                   + (-a + 3.0f * b - 3.0f * c + d) * t3);
+}
+} // namespace
+namespace
+{
 constexpr float kMinDb = -24.0f;
 constexpr float kMaxDb = 12.0f;
 } // namespace
@@ -243,8 +256,16 @@ SamplerProcessor::SamplerProcessor()
 
 void SamplerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    // P5: mesmo taxa/bloco = o JUCE chamando de novo dentro de graph.rebuild()
+    // para um nó que já foi preparado em addGraphNode. Repetir só custava tempo
+    // com a trava do grafo e cortava vozes à toa.
+    if (preparedBlock == samplesPerBlock && preparedRate == sampleRate)
+        return;
+
     currentSampleRate = sampleRate > 0 ? sampleRate : 44100.0;
     blockSize = juce::jmax (1, samplesPerBlock);
+    preparedRate = sampleRate;
+    preparedBlock = samplesPerBlock;
     resetVoices();
 }
 
@@ -635,9 +656,16 @@ void SamplerProcessor::handleMidi (const juce::MidiMessage& message)
     }
 }
 
-void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
+void SamplerProcessor::processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
 {
-    juce::ScopedNoDenormals noDenormals;
+    // P7.2: layer do patch que está chegando — mudo e sem voz nenhuma.
+    audio.clear();
+    midi.clear();
+    activeVoices.store (0);
+}
+
+void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
+{    juce::ScopedNoDenormals noDenormals;
     audio.clear();
 
     // Durante a troca de instrumento (só a troca de ponteiro) este bloco sai mudo.
@@ -666,6 +694,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
         activeVoices.store (0);
         return;
     }
+    const bool hermitian = hermiteInterpolation.load (std::memory_order_relaxed);
 
     const int numChannels = audio.getNumChannels();
     auto* left = audio.getWritePointer (0);
@@ -735,7 +764,30 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
 
             const float fraction = (float) (position - (double) frame);
             float value;
-            if (sample->channels == 1)
+            if (hermitian)
+            {
+                // P10: 4 pontos em vez de 2. Nos extremos da região, os pontos
+                // vizinhos são presos (não leem fora do sample).
+                const juce::int64 low = looping ? juce::jmax (region.start, (juce::int64) loopStart)
+                                                : region.start;
+                const juce::int64 high = looping ? juce::jmin (end - 1, (juce::int64) loopEnd - 1)
+                                                 : end - 1;
+                const auto i0 = juce::jlimit (low, high, frame - 1);
+                const auto i1 = frame;
+                const auto i2 = juce::jlimit (low, high, frame + 1);
+                const auto i3 = juce::jlimit (low, high, frame + 2);
+
+                const auto read = [&] (juce::int64 index)
+                {
+                    if (sample->channels == 1)
+                        return (float) sample->pcm[index];
+                    const auto base = index * 2;
+                    return ((float) sample->pcm[base] + (float) sample->pcm[base + 1]) * 0.5f;
+                };
+
+                value = catmullRom (read (i0), read (i1), read (i2), read (i3), fraction) / 32768.0f;
+            }
+            else if (sample->channels == 1)
             {
                 const float a = sample->pcm[frame];
                 const float b = sample->pcm[frame + 1];

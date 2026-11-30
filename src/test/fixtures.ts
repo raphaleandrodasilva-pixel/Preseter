@@ -208,6 +208,7 @@ export function createPreferences(overrides: Partial<AppPreferences> = {}): AppP
     externalMidiEnabled: false,
     computerKeyboardMidi: false,
     performanceMode: false,
+    samplerInterpolation: 'linear',
     ...overrides,
   };
 }

@@ -146,6 +146,9 @@ public:
     /** Diagnóstico P7: reconstrói o grafo agora (medir nós carregados). */
     void rebuildGraphNow();
 
+    /** P10: interpolação dos samplers (linear = padrão; hermitian muda o som). */
+    void setSamplerHermiteInterpolation (bool enabled);
+
     /** Abre o painel do driver (ASIO4ALL etc.). Se o usuário mudou algo, o
         dispositivo é fechado e reaberto, como faz o seletor de áudio do JUCE. */
     juce::String showAudioControlPanel();
@@ -517,6 +520,8 @@ private:
     std::atomic<int> soloLayerCount { 0 };
     /** Transpose aplicado no filtro MIDI de cada layer (Fase 3.4). */
     std::atomic<int> transposeSemitones { 0 };
+    /** P10: interpolação dos samplers (false = linear, o padrão). */
+    std::atomic<bool> samplerHermiteInterpolation { false };
     struct Layer
     {
         /** active = patch atual; staged/adopted = patch que está chegando; lingering = patch anterior (caudas). */

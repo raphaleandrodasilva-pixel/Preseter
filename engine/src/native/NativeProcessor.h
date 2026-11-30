@@ -58,6 +58,7 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     /** Processador delegado (MDA): fonte dos parâmetros reais, se houver. */
     juce::AudioProcessor* getParameterProcessor() const noexcept { return delegatedProcessor.get(); }
@@ -225,6 +226,9 @@ private:
     std::array<Voice, 64> voices;
     int currentProgram = 0;
     double sampleRate = 44100.0;
+    /** P5: taxa/bloco do último prepare, para não repetir o prepare caro (Wurli/órgão). */
+    double preparedRate = 0.0;
+    int preparedBlock = 0;
     double lfoPhase = 0.0;
     double tremoloPhase = 0.0;
     float toneStateL = 0.0f;

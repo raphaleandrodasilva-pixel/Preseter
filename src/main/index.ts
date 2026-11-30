@@ -1513,7 +1513,13 @@ class MainWindow {
 
     ipcMain.handle('preferences-set', (_event, update: Partial<AppPreferences>) => {
       const preferences = { ...this.readPreferences(), ...update };
+      preferences.samplerInterpolation = preferences.samplerInterpolation === 'hermite' ? 'hermite' : 'linear';
       this.writePreferences(preferences);
+      if (update && 'samplerInterpolation' in update) {
+        void this.vstManager
+          .setSamplerInterpolation(preferences.samplerInterpolation === 'hermite')
+          .catch((error) => console.warn('[Preseter] Interpolação do sampler não aplicada:', error));
+      }
       return preferences;
     });
 
@@ -3064,6 +3070,14 @@ class MainWindow {
 
   private async initializeEngine(): Promise<void> {
     this.setSplashProgress(25, 'Iniciando motor de áudio…');
+    // P10: a opção precisa estar no motor antes de o primeiro patch carregar.
+    try {
+      await this.vstManager.setSamplerInterpolation(
+        this.readPreferences().samplerInterpolation === 'hermite'
+      );
+    } catch (error) {
+      console.warn('[Preseter] Interpolação do sampler não aplicada:', error);
+    }
     const saved = this.readAudioSettings();
     if (saved.enabled) {
       try {
@@ -3642,6 +3656,7 @@ class MainWindow {
       performanceMode: false,
       showTemplatesOnStartup: true,
       scanPluginsOnStartup: false,
+      samplerInterpolation: 'linear',
     };
     try {
       if (!fs.existsSync(this.preferencesPath)) return defaults;
@@ -3680,6 +3695,7 @@ class MainWindow {
         performanceMode: saved.performanceMode === true,
         showTemplatesOnStartup: saved.showTemplatesOnStartup !== false,
         scanPluginsOnStartup: saved.scanPluginsOnStartup === true,
+        samplerInterpolation: saved.samplerInterpolation === 'hermite' ? 'hermite' : 'linear',
       };
     } catch (error) {
       console.warn('[Preseter] Preferências inválidas; usando padrões:', error);

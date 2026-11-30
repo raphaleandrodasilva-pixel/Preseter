@@ -386,6 +386,12 @@ export class VstManager extends EventEmitter {
     return this.engine.request('swapStats', { reset });
   }
 
+  /** P10: interpolação dos samplers (linear por padrão; hermitian muda o som). */
+  async setSamplerInterpolation(hermite: boolean): Promise<boolean> {
+    const result = await this.engine.request('samplerInterpolation', { hermite }, 30_000);
+    return result?.hermite === true;
+  }
+
   /** Arpejador MIDI do layer (Fase 7.2). */
   async setArp(layerId: string, settings: ArpSettings): Promise<EngineArpState> {
     return this.engine.request('setArp', { layerId, ...settings });

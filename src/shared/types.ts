@@ -985,6 +985,9 @@ export type RecordingFormat = 'wav' | 'mp3' | 'flac';
 /** Bitrate do MP3, em kbps. */
 export type RecordingBitrate = 128 | 192 | 320;
 
+/** P10: interpolação da leitura do sampler nativo. */
+export type SamplerInterpolation = 'linear' | 'hermite';
+
 /** Resultado de iniciar/parar uma gravação. */
 export interface RecordingResult {  ok: boolean;
   /** Caminho final (ou o WAV temporário, quando a conversão falha). */
@@ -1021,6 +1024,11 @@ export interface AppPreferences {
   performanceMode: boolean;
   /** Mostra a escolha de templates ao abrir o app. Desligado = abre pronto para criar patch. */
   showTemplatesOnStartup: boolean;
+  /**
+   * P10: interpolação do sampler nativo. 'linear' (padrão) mantém o som atual;
+   * 'hermite' usa 4 pontos — menos ruído de transposição, ~25% mais CPU por voz.
+   */
+  samplerInterpolation: SamplerInterpolation;
   /**
    * Varre os plugins VST no boot. Desligado = usa só o cache de
    * `known-plugins.xml`; o usuário pode escanear manualmente em Plugins VST.

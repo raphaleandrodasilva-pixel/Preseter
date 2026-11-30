@@ -330,6 +330,16 @@ void NativeProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
 
+    // P5: o JUCE chama prepareToPlay de todo nó novo outra vez dentro de
+    // `graph.rebuild()`, com a trava do grafo na mão. Preparar o Wurli ou o
+    // órgão custa ~380 ms (tabelas e buffers); com a mesma taxa e bloco o
+    // segundo prepare é repetição pura — e era ele o pico da troca de patch.
+    if (preparedBlock == samplesPerBlock && preparedRate == sampleRate)
+        return;
+
+    preparedBlock = samplesPerBlock;
+    preparedRate = sampleRate;
+
     // D2/D3: Preseter Drums — prepara o motor de pads (o kit é carregado na
     // thread de mensagem, em `loadDrumKit`).
     if (kind == NativeKind::drums)
@@ -509,6 +519,13 @@ void NativeProcessor::stopNote (int note)
 {
     if (auto* voice = findVoiceForNote (note))
         voice->released = true;
+}
+
+void NativeProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    // P7.2: layer do patch que está chegando — mudo e sem custo de DSP.
+    buffer.clear();
+    midi.clear();
 }
 
 void NativeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)

@@ -101,6 +101,14 @@ void CommandRouter::handleLine (const juce::String& line)
         return;
     }
 
+    if (cmd == "samplerInterpolation")
+    {
+        const auto enabled = boolArg (message, "hermite", false);
+        engine.setSamplerHermiteInterpolation (enabled);
+        ok (id, Obj().set ("hermite", enabled));
+        return;
+    }
+
     if (cmd == "audioControlPanel")
     {
         if (auto error = engine.showAudioControlPanel(); error.isNotEmpty())

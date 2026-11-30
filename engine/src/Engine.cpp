@@ -1423,6 +1423,17 @@ public:
         const auto decayedPeak = peak.load() * peakDecay;
         peak.store (juce::jmax (blockPeak, decayedPeak));
     }
+
+    /**
+     * P7.2: nó do patch que está chegando (staged) fica em bypass. O padrão do
+     * JUCE chamaria processBlock; aqui o bloco sai mudo e sem custo.
+     */
+    void processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override
+    {
+        juce::ignoreUnused (midi);
+        audio.clear();
+        peak.store (peak.load() * peakDecay);
+    }
     bool hasEditor() const override { return false; }
     juce::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool acceptsMidi() const override { return false; }
@@ -2368,6 +2379,15 @@ bool Engine::isAudioRunning() const
 void Engine::rebuildGraphNow()
 {
     rebuildConnections();
+}
+
+void Engine::setSamplerHermiteInterpolation (bool enabled)
+{
+    samplerHermiteInterpolation.store (enabled);
+    // Vale para os layers já carregados (o próximo patch pega na criação).
+    for (auto& layer : layers)
+        if (layer.sampler != nullptr)
+            layer.sampler->setHermiteInterpolation (enabled);
 }
 
 juce::var Engine::processStats() const
@@ -3483,6 +3503,9 @@ void Engine::loadSampler (const juce::String& filePath, const juce::String& requ
             sampler->setStateInformation (text.toRawUTF8(), text.getNumBytesAsUTF8());
     }
 
+    // P10: opção global (preferência); linear por padrão.
+    sampler->setHermiteInterpolation (samplerHermiteInterpolation.load());
+
     layers.push_back (std::move (layer));
     updateSoloState();
     if (! staged)
@@ -3601,6 +3624,8 @@ juce::String Engine::reloadSampler (const juce::String& layerId, const juce::Str
         if (text.length() > 2)
             sampler->setStateInformation (text.toRawUTF8(), text.getNumBytesAsUTF8());
     }
+
+    sampler->setHermiteInterpolation (samplerHermiteInterpolation.load());
 
     result = describeLoadedPlugin (layerId);
     return {};
@@ -4631,6 +4656,7 @@ juce::var Engine::describeLoadedPlugin (const juce::String& requestedLayerId) co
             .set ("program", layer.sampler->getCurrentProgram())
             .set ("programCount", layer.sampler->getNumPrograms())
             .set ("sampler", layer.sampler->describe())
+            .set ("hermite", layer.sampler->isHermiteInterpolation())
             .set ("voices", layer.sampler->getActiveVoices())
             .set ("maxVoices", layer.sampler->getMaxVoices());
     }
@@ -5431,6 +5457,13 @@ void Engine::rebuildConnections()
             continue;
 
         const bool audible = layer.role != Layer::Role::staged;
+        // P7.2: o layer do patch que está chegando não toca nem gasta CPU. Sem
+        // isto o JUCE processa os nós desconectados (100% do callback no PoC).
+        if (layer.pluginNode != nullptr) layer.pluginNode->setBypassed (! audible);
+        if (layer.stripNode != nullptr) layer.stripNode->setBypassed (! audible);
+        for (int slot = 0; slot < kMaxInserts; ++slot)
+            if (layer.insertNodes[(size_t) slot] != nullptr)
+                layer.insertNodes[(size_t) slot]->setBypassed (! audible);
         // Strip do concert/set (pinned) vale como atual mesmo fora da troca de patch.
         const bool current = layer.role == Layer::Role::active || layer.pinned;
 

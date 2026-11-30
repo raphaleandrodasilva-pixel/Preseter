@@ -34,6 +34,9 @@ const CONCERT = arg('concert', path.join(os.homedir(), 'Documents', 'Preseter', 
 const SOUNDS = arg('sounds', path.join(os.homedir(), 'PreseterSons'));
 const BLOCKS = Number(arg('blocks', '256'));
 const SWITCHES = Number(arg('switches', '100'));
+/** P10: segundos de carga (acorde) para medir CPU da interpolação. 0 = desliga. */
+const LOAD_SECONDS = Number(arg('load', '0'));
+const LOAD_VOICES = Number(arg('voices', '24'));
 const JSON_PATH = arg('json', path.join(os.tmpdir(), 'preseter-bench-switch.json'));
 const ZYN_BANKS = path.join(ROOT, 'vendor', 'zyn', 'banks');
 const SYNTH2_PRESETS = path.join(ROOT, 'presets', 'synth2');
@@ -143,6 +146,9 @@ function analyzeWav (file) {
   let longestGap = 0;
   let gapStart = -1;
   let lastAudible = onset;
+  let sumSquares = 0.0;
+  let sumDiffSquares = 0.0;
+  let previous = 0.0;
   const gapLimit = Math.round(sampleRate * 0.001);
   for (let frame = Math.max(0, onset); frame < frames; frame += 1) {
     let level = 0;
@@ -153,7 +159,16 @@ function analyzeWav (file) {
   // Buraco = sil?ncio entre o ataque e a ?ltima amostra aud?vel (a cauda n?o conta).
   for (let frame = Math.max(0, onset); frame <= lastAudible; frame += 1) {
     let level = 0;
-    for (let channel = 0; channel < channels; channel += 1) level = Math.max(level, Math.abs(read(frame, channel)));
+    let mono = 0;
+    for (let channel = 0; channel < channels; channel += 1) {
+      const value = read(frame, channel);
+      level = Math.max(level, Math.abs(value));
+      mono += value;
+    }
+    mono /= channels;
+    sumSquares += mono * mono;
+    sumDiffSquares += (mono - previous) * (mono - previous);
+    previous = mono;
     if (level < 0.001) {
       if (gapStart < 0) gapStart = frame;
     } else if (gapStart >= 0) {
@@ -162,12 +177,16 @@ function analyzeWav (file) {
     }
   }
   if (gapStart >= 0 && lastAudible > onset) longestGap = Math.max(longestGap, lastAudible - gapStart);
+  // Aspereza = RMS da derivada / RMS do sinal. Interpolação pior (linear em nota
+  // aguda) deixa mais energia de alta frequência espúria.
+  const roughness = sumSquares > 0 ? Math.sqrt (sumDiffSquares / sumSquares) : 0;
   return {
     sampleRate,
     durationMs: Math.round((frames / sampleRate) * 1000),
     onsetMs: onset < 0 ? null : Math.round((onset / sampleRate) * 1000),
     peak: Number(peak.toFixed(3)),
     longestGapMs: Math.round((longestGap / sampleRate) * 1000),
+    roughness: Number(roughness.toFixed(4)),
     silent: onset < 0 || peak < 0.01,
     gapLimitMs: Math.round((gapLimit / sampleRate) * 1000),
   };
@@ -353,6 +372,11 @@ async function switchTo (patch, options = {}) {
 
   const empty = await request('processStats');
 
+  if (flag('hermite')) {
+    await request('samplerInterpolation', { hermite: true });
+    console.log('interpolação: hermite (4 pontos)');
+  }
+
   // P1/P2: preparar os instrumentos (como o app faz ao abrir o concert).
   const samplerItems = new Map();
   const nativeItems = new Set();
@@ -438,11 +462,73 @@ async function switchTo (patch, options = {}) {
   }
 
   // 1ª troca: inclui os inserts de barramento/master (como o app).
+  const patchArg = arg('patch', '');
+  if (patchArg) {
+    const found = patches.findIndex((patch) => patch.name.toLowerCase() === patchArg.toLowerCase());
+    if (found > 0) patches.unshift(...patches.splice(found, 1));
+    else if (found < 0) console.log(`patch "${patchArg}" não encontrado; usando ${patches[0].name}`);
+  }
   rows.push({
     label: 'first',
     ...(await switchTo(patches[0], { applyBusInserts: busInserts })),
   });
   if (flag('verbose')) console.log('first', rows[0]);
+
+  // P10: uma nota grave/aguda gravada, para comparar interpolação (linear x Hermite).
+  let recordTest = null;
+  const recordNote = Number(arg('record', '0'));
+  if (recordNote > 0) {
+    const wav = path.join(os.tmpdir(), `preseter-note-${recordNote}.wav`);
+    await request('recordStart', { path: wav });
+    await request('noteOn', { note: recordNote, velocity: 110 });
+    await sleep(1500);
+    await request('noteOff', { note: recordNote });
+    await sleep(300);
+    await request('recordStop', {});
+    recordTest = { note: recordNote, ...analyzeWav(wav), wav };
+    console.log(`nota ${recordNote}:`, JSON.stringify(recordTest));
+  }
+
+  // P10: carga de vozes para medir o CPU da interpolação (linear x Hermite).
+  let loadTest = null;
+  if (LOAD_SECONDS > 0) {
+    const notes = [];
+    for (let i = 0; i < LOAD_VOICES; i += 1) notes.push(48 + (i % 25));
+    await request('swapStats', { reset: true });
+    const cpuStart = (await request('processStats')).cpuSeconds ?? 0;
+    for (const note of notes) await request('noteOn', { note, velocity: 100 });
+    const wallStart = Date.now();
+    await sleep(LOAD_SECONDS * 1000);
+    const stats = await request('swapStats');
+    const cpuEnd = (await request('processStats')).cpuSeconds ?? 0;
+    let activeVoices = null;
+    let engineHermite = null;
+    try {
+      const info = await request('samplerInfo', { layerId: patches[0].layers[0].layerId });
+      activeVoices = info?.voices ?? null;
+      const layersInfo = await request('layers');
+      const list = Array.isArray(layersInfo) ? layersInfo : layersInfo?.layers ?? [];
+      const first = list.find((item) => item.layerId === patches[0].layers[0].layerId);
+      engineHermite = first?.hermite ?? null;
+    } catch { /* instrumento não é sampler */ }
+    const wall = (Date.now() - wallStart) / 1000;
+    for (const note of notes) await request('noteOff', { note });
+    const ops = Object.fromEntries((stats.ops ?? []).map((op) => [op.name, op]));
+    loadTest = {
+      patch: patches[0].name,
+      voices: LOAD_VOICES,
+      activeVoices,
+      engineHermite,
+      seconds: LOAD_SECONDS,
+      cpuBusyRatio: round((cpuEnd - cpuStart) / wall),
+      callbackHoldRatio: round((ops.callback?.holdTotalMs ?? 0) / (wall * 1000)),
+      callbacks: ops.callback?.count ?? 0,
+      gapMaxMs: round(stats.maxCallbackGapMs ?? 0),
+      xruns: stats.xruns ?? 0,
+    };
+    console.log('carga:', JSON.stringify(loadTest));
+    await sleep(300);
+  }
 
   // P1.2: a nota que entra logo depois da troca soa? (WAV do proprio engine)
   let firstNote = null;
@@ -458,21 +544,22 @@ async function switchTo (patch, options = {}) {
     console.log('1a nota:', JSON.stringify(firstNote));
   }
 
-  // 5 patches, depois a sequência.
-  const warm = patches.slice(1, 6);
+  // 5 patches, depois a sequência (carga de vozes ou nota única substitui as trocas).
+  const quick = LOAD_SECONDS > 0 || Number(arg('record', '0')) > 0;
+  const warm = quick ? [] : patches.slice(1, 6);
   for (const patch of warm) {
     rows.push({ label: 'warm', ...(await switchTo(patch)) });
   }
 
   const loop = [];
-  for (let i = 0; i < SWITCHES; i += 1) {
+  for (let i = 0; i < (quick ? 0 : SWITCHES); i += 1) {
     loop.push({ label: 'loop', ...(await switchTo(patches[i % patches.length])) });
   }
 
   const finalStats = await request('processStats');
   const wallSeconds = (Date.now() - prepareStarted) / 1000;
 
-  const summarize = (list) => ({
+  const summarize = (list) => list.length === 0 ? { count: 0 } : ({
     count: list.length,
     totalMs: round(list.reduce((sum, row) => sum + row.totalMs, 0)),
     p50TotalMs: round(pct(list.map((row) => row.totalMs), 0.5)),
@@ -490,9 +577,16 @@ async function switchTo (patch, options = {}) {
 
   const report = {
     engine: { path: ENGINE },
-    audio: { type: audio.current?.type, sampleRate: audio.current?.sampleRate, bufferSize: audio.current?.bufferSize },
+    audio: {
+      type: audio.current?.type,
+      sampleRate: audio.current?.sampleRate,
+      bufferSize: audio.current?.bufferSize,
+      interpolation: flag('hermite') ? 'hermite' : 'linear',
+    },
     concert: CONCERT,
     patches: patches.length,
+    loadTest,
+    recordTest,
     prepare: {
       ms: prepareMs,
       rows: prepareRows,
@@ -527,7 +621,7 @@ async function switchTo (patch, options = {}) {
     `rebuild=${report.first.rebuildHoldMs} graphRebuild=${report.first.graphRebuildHoldMs} ` +
     `xruns=${report.first.xruns}`);
   console.log(table('5 patches', report.warm));
-  console.log(table(`${SWITCHES} trocas`, report.loop));
+  console.log(table(`${report.loop.count > 0 ? report.loop.count : SWITCHES} trocas`, report.loop));
   console.log(`RSS: ${round(empty.rssBytes / 1048576)} → ${round(prepared.rssBytes / 1048576)} → ` +
     `${round(finalStats.rssBytes / 1048576)} MB · CPU ${report.process.cpuSeconds}s em ${report.process.wallSeconds}s`);
   console.log(`\nJSON: ${JSON_PATH}`);

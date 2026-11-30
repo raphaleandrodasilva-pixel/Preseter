@@ -39,6 +39,7 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
+    void processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool hasEditor() const override { return false; }
@@ -66,6 +67,12 @@ public:
     void setPolyphonyLimit (int voices) noexcept;
     void setLoopsEnabled (bool enabled) noexcept { loopsEnabled.store (enabled); }
     bool areLoopsEnabled() const noexcept { return loopsEnabled.load(); }
+    /**
+     * P10: interpolação da leitura dos samples. `linear` é o padrão (som igual ao
+     * de sempre); `hermite` usa 4 pontos (menos aliasing em transposições).
+     */
+    void setHermiteInterpolation (bool enabled) noexcept { hermiteInterpolation.store (enabled); }
+    bool isHermiteInterpolation() const noexcept { return hermiteInterpolation.load(); }
     /** Corta todas as vozes na hora (panic). */
     void panicNow() noexcept;
 
@@ -137,6 +144,9 @@ private:
     std::atomic<float> values[paramCount];
     double currentSampleRate = 44100.0;
     int blockSize = 512;
+    /** P5: taxa/bloco do último prepare (evita o re-prepare dentro do rebuild). */
+    double preparedRate = 0.0;
+    int preparedBlock = 0;
     int currentProgram = 0;
     int currentBank = 0;
     bool sustainPedal = false;
@@ -149,6 +159,7 @@ private:
     std::atomic<int> activeVoices { 0 };
     std::atomic<int> maxVoices { 64 };
     std::atomic<bool> loopsEnabled { true };
+    std::atomic<bool> hermiteInterpolation { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SamplerProcessor)
 };

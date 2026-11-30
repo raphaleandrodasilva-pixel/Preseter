@@ -5,6 +5,7 @@ import type {
   AudioPerformanceStatus,
   RecordingBitrate,
   RecordingFormat,
+  SamplerInterpolation,
   ScrollSpeed,
 } from '@shared/types';
 import { useAppContext } from '../../context/AppContext';
@@ -274,6 +275,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                     <span className="mt-0.5 block" style={{ color: '#9A9AA0' }}>
                       Corta o patch anterior assim que você troca. Desligado (padrão), as caudas do patch anterior continuam soando até o fim.
                     </span>
+                  </span>
+                </label>
+              </section>
+              <section className="hw-inset space-y-3 p-3">
+                <h4 className="hw-label">Sampler</h4>
+                <label className="block text-xs" style={{ color: '#9A9AA0' }}>
+                  Interpolação
+                  <select
+                    aria-label="Interpolação do sampler"
+                    className="hw-inset mt-1 w-full px-2 py-2 text-xs text-slate-100"
+                    value={preferences?.samplerInterpolation ?? 'linear'}
+                    onChange={(event) => void updatePreferences({
+                      samplerInterpolation: event.target.value as SamplerInterpolation,
+                    })}
+                  >
+                    <option value="linear">Linear (padrão)</option>
+                    <option value="hermite">Hermite de 4 pontos</option>
+                  </select>
+                  <span className="mt-1 block" style={{ color: '#9A9AA0' }}>
+                    O Hermite suaviza a leitura dos samples (notas transpostas ficam menos ásperas) e custa cerca de 25% mais CPU por voz. Vale para os instrumentos da coleção (SFZ/SF2), não para plugins VST.
                   </span>
                 </label>
               </section>
