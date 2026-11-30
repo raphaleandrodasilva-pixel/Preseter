@@ -279,3 +279,11 @@ empacotadas → pluginId/catálogo). Ao salvar, os inserts antigos são normaliz
 - scripts/repair-concert-effects.js — corrige arquivos existentes (--write, gera .bak).
 - Falha de resolução vai para o log como insert-missing (antes morria calada).
 
+
+## 11. Bancada nula (29/11, branch perf/ram-e-leitor)
+
+O engine ganhou um dispositivo de áudio nulo (PRESETER_NULL_AUDIO=1, comando processStats), e a
+bancada scripts/bench-patch-switch.js mede 1ª troca, 5 patches e 100 trocas sem placa. Resultado: p50 26 ms,
+p90 1.443 ms, max 3.088 ms; os totais altos são **carga de preset do Zyn** e os picos de trava (até 384 ms)
+são o prepareToPlay dos nós novos feito de novo pelo JUCE dentro do graph.rebuild(). O debounce da troca
+rápida entrou (P6). Tabelas e decisões em docs/PERFORMANCE-RELATORIO.md.
