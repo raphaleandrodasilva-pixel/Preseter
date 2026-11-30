@@ -52,16 +52,94 @@ const displayOf = (param: EngineParameter): string => {
   return `${Math.round(param.value * 100)}%`;
 };
 
+/** Rótulos em português; o nome do parâmetro do APVTS continua o mesmo. */
+const PARAM_LABELS: Record<string, string> = {
+  'Volume': 'Volume',
+  'Pan': 'Pan',
+  'Voices': 'Vozes',
+  'Key Shift': 'Transposição',
+  'Vel Sensitivity': 'Sensibilidade à velocidade',
+  'Vel Offset': 'Offset de velocidade',
+  'Key Limit': 'Limite de teclas',
+  'Min Key': 'Nota mínima',
+  'Max Key': 'Nota máxima',
+  'Portamento Time': 'Tempo do portamento',
+  'Mono': 'Mono',
+  'Legato': 'Legato',
+  'Portamento': 'Portamento',
+  'Bend Range': 'Alcance do bend',
+  'Bend Range Down': 'Bend para baixo',
+  'Mod Wheel Depth': 'Profundidade do mod wheel',
+  'Filter Cutoff Depth': 'Profundidade do cutoff',
+  'Filter Q Depth': 'Profundidade da ressonância',
+  'Expression Receive': 'Expressão (CC11)',
+  'Sustain Receive': 'Sustain (CC64)',
+  'Split Bend': 'Bend separado',
+  'Portamento Proportional': 'Portamento proporcional',
+  'Portamento Prop Rate': 'Velocidade do port. proporcional',
+  'Portamento Prop Depth': 'Profundidade do port. proporcional',
+  'Portamento Pitch Thresh': 'Limiar de pitch do portamento',
+  'Panning Depth': 'Profundidade do pan',
+  'Bandwidth Depth': 'Largura de banda',
+  'Resonance Center Depth': 'Centro da ressonância',
+  'Resonance Bandwidth Depth': 'Largura da ressonância',
+  'Volume Receive': 'Volume (CC7)',
+  'FM Amp Receive': 'FM Amp',
+  'Cutoff': 'Corte do filtro',
+  'Resonance': 'Ressonância',
+  'Filter Env Amount': 'Envelope do filtro',
+  'Detune': 'Desafinação fina',
+  'Stereo Width': 'Largura estéreo',
+  'Vibrato Rate': 'Vibrato: velocidade',
+  'Vibrato Depth': 'Vibrato: profundidade',
+  'Filter LFO Rate': 'LFO do filtro: velocidade',
+  'Filter LFO Depth': 'LFO do filtro: profundidade',
+  'Tremolo Rate': 'Tremolo: velocidade',
+  'Tremolo Depth': 'Tremolo: profundidade',
+  'Amp Attack': 'Ataque (amplitude)',
+  'Amp Decay': 'Decaimento (amplitude)',
+  'Amp Sustain': 'Sustain (amplitude)',
+  'Amp Release': 'Release (amplitude)',
+  'Filter Attack': 'Ataque (filtro)',
+  'Filter Decay': 'Decaimento (filtro)',
+  'Filter Sustain': 'Sustain (filtro)',
+  'Filter Release': 'Release (filtro)',
+  'AD Volume': 'Volume do ADsynth',
+  'SUB Volume': 'Volume do SUBsynth',
+  'PAD Volume': 'Volume do PADsynth',
+  'AD Engine': 'ADsynth',
+  'SUB Engine': 'SUBsynth',
+  'PAD Engine': 'PADsynth',
+  'FX1 Bypass': 'FX1 desligado',
+  'FX2 Bypass': 'FX2 desligado',
+  'FX3 Bypass': 'FX3 desligado',
+};
+
+const labelFor = (name: string): string => PARAM_LABELS[name] ?? name;
+
+/** Valor com unidade, como o documento da U4 pede. */
+const formatParam = (param: EngineParameter): string => {
+  const text = displayOf(param);
+  const name = param.name;
+  if (name === 'AD Volume' || name === 'SUB Volume') return `${text} dB`;
+  if (name === 'Detune') return `${text} ct`;
+  if (name === 'Bend Range' || name === 'Bend Range Down') return `${text} st`;
+  if (name === 'Stereo Width') return `${text}%`;
+  if (/Rate$/.test(name) || /(Attack|Decay|Release)$/.test(name)) return `×${text}`;
+  return text;
+};
+
 const ZynKnob: React.FC<{
   param: EngineParameter;
   onChange: (name: string, value: number) => void | Promise<void>;
   format?: (param: EngineParameter) => string;
-}> = ({ param, onChange, format }) => (
+  label?: string;
+}> = ({ param, onChange, format, label }) => (
   <Knob
-    label={param.name}
+    label={label ?? labelFor(param.name)}
     learnKey={param.name}
     value={param.value}
-    display={format ? format(param) : displayOf(param)}
+    display={format ? format(param) : formatParam(param)}
     onChange={(value) => void onChange(param.name, value)}
     onReset={() => void onChange(param.name, param.defaultValue)}
     step={param.stepCount > 0 ? 1 / param.stepCount : 0.01}
@@ -111,6 +189,38 @@ const FX_TYPES: Array<[string, string]> = [
   ['10', 'Reverse'],
 ];
 
+/**
+ * Nomes dos 3 primeiros parâmetros de cada tipo, conferidos em
+ * `engine/third_party/zyn/src/Effects/*.cpp` (getpar): 0 = volume, 1 = pan,
+ * 2 = o terceiro parâmetro do efeito. No EQ só o volume é exposto.
+ */
+const FX_PARAM_NAMES: Record<string, string[]> = {
+  '1': ['Volume', 'Pan', 'Tempo'],
+  '2': ['Volume', 'Pan', 'Atraso'],
+  '3': ['Volume', 'Pan', 'LFO: velocidade'],
+  '4': ['Volume', 'Pan', 'LFO: velocidade'],
+  '5': ['Volume', 'Pan', 'LFO: velocidade'],
+  '6': ['Volume', 'Pan', 'Mistura L/R'],
+  '7': ['Volume'],
+  '8': ['Volume', 'Pan', 'LFO: velocidade'],
+  '9': ['Volume', 'Pan', 'Q'],
+  '10': ['Volume', 'Pan', 'Atraso'],
+};
+
+/** Valores seguros (0–127) ao escolher um tipo: volume audível, sem estourar. */
+const FX_SAFE: Record<string, number[]> = {
+  '1': [100, 64, 64],
+  '2': [100, 64, 60],
+  '3': [90, 64, 50],
+  '4': [90, 64, 50],
+  '5': [90, 64, 50],
+  '6': [85, 64, 64],
+  '7': [100, 64, 64],
+  '8': [90, 64, 50],
+  '9': [90, 64, 64],
+  '10': [100, 64, 60],
+};
+
 const FxRow: React.FC<{
   index: number;
   param: (name: string) => EngineParameter | undefined;
@@ -120,31 +230,62 @@ const FxRow: React.FC<{
   if (!type) return null;
   const parsed = Number(type.text);
   const current = Number.isFinite(parsed) ? parsed : Math.round(type.value * 11) - 1;
+  const paramNames = FX_PARAM_NAMES[String(current)] ?? [];
+  const hasEffect = current >= 1;
+
+  const chooseType = async (value: number) => {
+    await onChange(`FX${index} Type`, (value + 1) / 11);
+    const safe = FX_SAFE[String(value)];
+    if (!safe) return;
+    for (let p = 0; p < 3; p += 1) {
+      if (safe[p] === undefined) continue;
+      await onChange(`FX${index} P${p + 1}`, safe[p] / 127);
+    }
+  };
 
   return (
     <div className="space-y-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
       <label className="block text-[10px]" style={{ color: '#9A9AA0' }}>
         FX{index}
         <select
-          aria-label={`FX${index} tipo`}
+          aria-label={`FX${index}: tipo`}
           className="hw-inset mt-1 w-full px-2 py-1 text-[11px] text-white"
           value={String(current)}
-          onChange={(event) => void onChange(
-            `FX${index} Type`,
-            (Number(event.target.value) + 1) / 11
-          )}
+          onChange={(event) => void chooseType(Number(event.target.value))}
         >
           {FX_TYPES.map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
       </label>
-      <div className="flex flex-wrap gap-x-3 gap-y-3">
-        {[1, 2, 3].map((p) => {
-          const item = param(`FX${index} P${p}`);
-          return item ? <ZynKnob key={p} param={item} onChange={onChange} /> : null;
-        })}
-      </div>
+      {hasEffect ? (
+        <div className="flex flex-wrap gap-x-3 gap-y-3">
+          {[1, 2, 3].map((p) => {
+            const item = param(`FX${index} P${p}`);
+            const name = paramNames[p - 1];
+            if (!item || !name) return null;
+            return (
+              <ZynKnob
+                key={p}
+                param={item}
+                onChange={onChange}
+                label={name}
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-[9px]" style={{ color: '#8E8E93' }}>
+          {current === -1
+            ? 'Usando o efeito do preset — escolha um tipo para editar.'
+            : 'Efeito desligado.'}
+        </p>
+      )}
+      {current === 7 && (
+        <p className="text-[9px]" style={{ color: '#8E8E93' }}>
+          O EQ deste Zyn expõe só o volume do efeito.
+        </p>
+      )}
     </div>
   );
 };
@@ -537,7 +678,7 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
                 active={active}
                 onClick={() => void onChange(name, active ? 0 : 1)}
               >
-                {name}
+                {labelFor(name)}
               </ChoiceButton>
             );
           })}
@@ -552,8 +693,9 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           ))}
         </div>
         <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
-          P1–P3 são os três primeiros parâmetros do tipo escolhido; o significado muda com o
-          efeito. O bypass fica em “Modo e efeitos”.
+          Os nomes dos três primeiros parâmetros mudam com o tipo de efeito (conferidos em
+          Effects/*.cpp do Zyn). Escolher um tipo parte de valores seguros; “Preset” devolve o
+          efeito original e só o volume é exposto no EQ. O bypass fica em “Modo e efeitos”.
         </p>
       </details>
 

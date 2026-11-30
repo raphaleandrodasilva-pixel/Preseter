@@ -339,14 +339,26 @@ int runZynControlsTest (const juce::StringArray& args)
                     if (auto* ap = dynamic_cast<juce::AudioParameterInt*> (q)) { *ap = v; return; }
         };
         int silent = 0;
+        // Pior caso do pool: volume alto e o 3º parâmetro no máximo (Echo/Reverse
+        // alocam buffers pelo tempo do delay).
         for (int i = 0; i < 300; ++i)
         {
             setInt ("FX1 Type", 1 + (i % 10)); setInt ("FX2 Type", 1 + ((i + 3) % 10)); setInt ("FX3 Type", 1 + ((i + 6) % 10));
+            for (int fx = 1; fx <= 3; ++fx)
+            {
+                setInt (("FX" + juce::String (fx) + " P1").toRawUTF8(), 100);
+                setInt (("FX" + juce::String (fx) + " P2").toRawUTF8(), 64);
+                setInt (("FX" + juce::String (fx) + " P3").toRawUTF8(), 127);
+            }
             const auto r = rig.playNote();
             if (r.rmsDb < -80) ++silent;
             if (i % 25 == 0) std::printf ("troca %3d: %.1f dB (silencios ate agora: %d)\n", i, r.rmsDb, silent);
         }
-        std::printf ("fim: %d silencios em 300 trocas de tipo\n", silent);
+        const auto diag = preseter::native::describeZynDiagnostics (rig.zyn.get());
+        std::printf ("fim: %d silencios em 300 trocas de tipo; pool %s bytes, falhas de alocacao: %s\n",
+                     silent,
+                     diag.getProperty ("arenaBytes", 0).toString().toRawUTF8(),
+                     diag.getProperty ("allocFailures", 0).toString().toRawUTF8());
         return 0;
     }
 

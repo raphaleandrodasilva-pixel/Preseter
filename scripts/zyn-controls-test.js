@@ -11,7 +11,7 @@
  * Uso:
  *   node scripts/zyn-controls-test.js [--presets=3] [--banks=vendor/zyn/banks]
  *        [--engine=caminho] [--out-dir=...] [--strict-restore]
- *        [--skip-full] [--skip-restore] [--no-strict-restore] [--verbose]
+ *        [--skip-full] [--skip-restore] [--fxstress] [--no-strict-restore] [--verbose]
  *
  * O engine precisa ter sido compilado com
  * `-DPRESETER_BUILD_ZYN_CONTROLS_TEST=ON`.
@@ -39,6 +39,7 @@ const OUT_DIR = path.resolve(arg('out-dir', path.join(os.tmpdir(), 'preseter-zyn
 const STRICT_RESTORE = !flag('no-strict-restore');
 const SKIP_FULL = flag('skip-full');
 const SKIP_RESTORE = flag('skip-restore');
+const FX_STRESS = flag('fxstress');
 const VERBOSE = flag('verbose');
 
 /** Controles que o documento mediu como funcionais e não podem sumir. */
@@ -187,6 +188,24 @@ function readJson(file) {
       // já entraram em `failures`
     }
     if (checks === 0) notes.push('nenhum controle agiu nos presets escolhidos: verifique os bancos');
+  }
+
+  // ---- FX stress: trocar tipo com o pool no pior caso ----
+  if (FX_STRESS) {
+    const file = path.join(OUT_DIR, 'fxstress.json');
+    console.log('\nrodando fxstress (300 trocas de tipo, P3 no m?ximo)?');
+    const result = await runEngine('fxstress', file);
+    if (result.code !== 0) fail(`o fxstress saiu com c?digo ${result.code}.
+${result.output.slice(-2000)}`);
+
+    const badAlloc = /bad_alloc/i.test(result.output);
+    const silent = /(\d+) silencios em 300/.exec(result.output);
+    const allocFailures = /falhas de alocacao: (\d+)/.exec(result.output);
+    console.log(`  silenciosos: ${silent ? silent[1] : '?'} ? falhas de aloca??o: ${allocFailures ? allocFailures[1] : '?'}`);
+
+    if (badAlloc) failures.push('fxstress: std::bad_alloc no pool do Zyn');
+    if (silent && Number(silent[1]) > 0) failures.push(`fxstress: ${silent[1]} troca(s) de tipo ficaram mudas`);
+    if (allocFailures && Number(allocFailures[1]) > 0) failures.push(`fxstress: ${allocFailures[1]} falha(s) de aloca??o no pool`);
   }
 
   // ---- Resultado ----
