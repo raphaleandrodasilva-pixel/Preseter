@@ -86,6 +86,9 @@ const params = [
   param(66, 'Vibrato Wave', 0.5, '-1'),
   param(67, 'Filter LFO Wave', 0.5, '-1'),
   param(68, 'Tremolo Wave', 0.5, '-1'),
+  param(69, 'AD Unison Size', 0.5, '-1'),
+  param(70, 'AD Unison Detune', 0.5, '-1'),
+  param(71, 'AD Unison Stereo', 0.5, '-1'),
 ];
 
 const names = [
@@ -211,6 +214,9 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
     expect(screen.getByText('PADsynth — envelope')).toBeInTheDocument();
     expect(screen.getByLabelText('ADsynth: ataque (amp)')).toBeInTheDocument();
     expect(screen.getByLabelText('ADsynth: envelope do filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: uníssono (vozes)')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: uníssono (detune)')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: uníssono (estéreo)')).toBeInTheDocument();
     expect(screen.getByLabelText('SUBsynth: sustain (amp)')).toBeInTheDocument();
     expect(screen.getByLabelText('PADsynth: release (amp)')).toBeInTheDocument();
     expect(screen.getByLabelText('PADsynth: envelope do filtro')).toBeInTheDocument();

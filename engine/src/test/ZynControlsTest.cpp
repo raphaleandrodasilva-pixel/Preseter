@@ -532,7 +532,8 @@ int runZynControlsTest (const juce::StringArray& args)
                                 "AD Filter Amount", "SUB Amp Attack", "SUB Amp Decay", "SUB Amp Sustain",
                                 "SUB Amp Release", "SUB Filter Amount", "PAD Amp Attack", "PAD Amp Decay",
                                 "PAD Amp Sustain", "PAD Amp Release", "PAD Filter Amount",
-                                "Vibrato Wave", "Filter LFO Wave", "Tremolo Wave" };
+                                "Vibrato Wave", "Filter LFO Wave", "Tremolo Wave",
+                                "AD Unison Size", "AD Unison Detune", "AD Unison Stereo" };
 
         // O PAD regera as tabelas num reload: a thread de áudio pede o reload
         // ao soltar as teclas e o worker o executa. Aqui esperamos a carga.

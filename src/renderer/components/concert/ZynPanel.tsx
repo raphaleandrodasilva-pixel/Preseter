@@ -155,6 +155,9 @@ const PARAM_LABELS: Record<string, string> = {
   'PAD Amp Sustain': 'PADsynth: sustain (amp)',
   'PAD Amp Release': 'PADsynth: release (amp)',
   'PAD Filter Amount': 'PADsynth: envelope do filtro',
+  'AD Unison Size': 'ADsynth: uníssono (vozes)',
+  'AD Unison Detune': 'ADsynth: uníssono (detune)',
+  'AD Unison Stereo': 'ADsynth: uníssono (estéreo)',
   'Vibrato Wave': 'Vibrato: forma',
   'Filter LFO Wave': 'LFO do filtro: forma',
   'Tremolo Wave': 'Tremolo: forma',
@@ -179,7 +182,8 @@ const formatParam = (param: EngineParameter): string => {
   }
   if (name.endsWith('FilterQ')) return `×${text}`;
   if (name === 'AD Wave Shape' || name === 'SUB Bandwidth'
-      || name === 'SUB Bandwidth Stretch' || name === 'PAD Bandwidth') {
+      || name === 'SUB Bandwidth Stretch' || name === 'PAD Bandwidth'
+      || name === 'AD Unison Size' || name === 'AD Unison Detune' || name === 'AD Unison Stereo') {
     return Number(text) < 0 ? 'Preset' : text;
   }
   if (/Rate$/.test(name) || /(Attack|Decay|Release)$/.test(name)) return `×${text}`;
@@ -886,6 +890,17 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
                 const shape = param('AD Wave Shape');
                 return shape ? <ZynKnob param={shape} onChange={onChange} /> : null;
               })()}
+            </div>
+          </div>
+          <div className="mt-3">
+            <p className="text-[9px]" style={{ color: '#8E8E93' }}>
+              Uníssono (todas as vozes; ×1 voz = neutro)
+            </p>
+            <div className="mt-1 flex flex-wrap items-start gap-x-3 gap-y-3">
+              {['AD Unison Size', 'AD Unison Detune', 'AD Unison Stereo'].map((name) => {
+                const item = param(name);
+                return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
+              })}
             </div>
           </div>
           <EngineFilter prefix="ad" param={param} onChange={onChange} />

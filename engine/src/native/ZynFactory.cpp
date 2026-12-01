@@ -287,6 +287,10 @@ struct EngineBases
     std::array<int, NUM_KIT_ITEMS> padBwScale {};
     std::array<int, NUM_KIT_ITEMS> padProfile {};
     std::array<int, NUM_KIT_ITEMS> padQuality {};
+    /** F4: uníssono do preset por voz do ADsynth. */
+    std::array<std::array<int, NUM_VOICES>, NUM_KIT_ITEMS> adUnisonSize {};
+    std::array<std::array<int, NUM_VOICES>, NUM_KIT_ITEMS> adUnisonDetune {};
+    std::array<std::array<int, NUM_VOICES>, NUM_KIT_ITEMS> adUnisonStereo {};
     /** Tipo e parâmetros originais dos 3 efeitos internos. */
     std::array<FxBase, 3> fx {};
     std::array<LfoBase, NUM_KIT_ITEMS> adFreqLfo {};
@@ -774,7 +778,10 @@ public:
                          .set ("vibratoWave", global.FreqLfo != nullptr ? (int) global.FreqLfo->PLFOtype : -1)
                          .set ("filterLfoWave", global.FilterLfo != nullptr
                              ? (int) global.FilterLfo->PLFOtype : -1)
-                         .set ("ampLfoWave", global.AmpLfo != nullptr ? (int) global.AmpLfo->PLFOtype : -1);
+                         .set ("ampLfoWave", global.AmpLfo != nullptr ? (int) global.AmpLfo->PLFOtype : -1)
+                         .set ("adUnisonSize", (int) part.kit[n].adpars->VoicePar[0].Unison_size)
+                         .set ("adUnisonDetune", (int) part.kit[n].adpars->VoicePar[0].Unison_frequency_spread)
+                         .set ("adUnisonStereo", (int) part.kit[n].adpars->VoicePar[0].Unison_stereo_spread);
                     if (global.GlobalFilter != nullptr)
                         entry.set ("adFilterFreq", global.GlobalFilter->basefreq)
                              .set ("adFilterQ", global.GlobalFilter->baseq)
@@ -1120,6 +1127,11 @@ private:
         int filterLfoWave = -1;
         int ampLfoWave = -1;
 
+        /** F4: uníssono do ADsynth (todas as vozes); -1 = preset. */
+        int adUnisonSize = -1;
+        int adUnisonDetune = -1;
+        int adUnisonStereo = -1;
+
         /** Offset em `PA_val` do envelope de filtro (0 = neutro, 64 = máximo). */
         int filterEnvAmount = 0;
         /** Detune fino em cents somado ao preset (0 = neutro). */
@@ -1199,6 +1211,9 @@ private:
                 && vibratoWave == other.vibratoWave
                 && filterLfoWave == other.filterLfoWave
                 && ampLfoWave == other.ampLfoWave
+                && adUnisonSize == other.adUnisonSize
+                && adUnisonDetune == other.adUnisonDetune
+                && adUnisonStereo == other.adUnisonStereo
                 && filterEnvAmount == other.filterEnvAmount && detune == other.detune
                 && stereoWidth == other.stereoWidth
                 && vibratoRate == other.vibratoRate && vibratoDepth == other.vibratoDepth
@@ -1459,6 +1474,11 @@ private:
         addInt ("filterLfoWave", "Filter LFO Wave", -1, 7, -1);
         addInt ("ampLfoWave", "Tremolo Wave", -1, 7, -1);
 
+        // F4: uníssono do ADsynth (todas as vozes), -1 = preset.
+        addInt ("adUnisonSize", "AD Unison Size", -1, 50, -1);
+        addInt ("adUnisonDetune", "AD Unison Detune", -1, 127, -1);
+        addInt ("adUnisonStereo", "AD Unison Stereo", -1, 127, -1);
+
         addInt ("filterEnvAmount", "Filter Env Amount", -64, 64, 0);
         addFloat ("detune", "Detune", -35.0f, 35.0f, 0.5f, 0.0f);
         addFloat ("stereoWidth", "Stereo Width", 0.0f, 200.0f, 1.0f, 100.0f);
@@ -1609,6 +1629,9 @@ private:
         state.vibratoWave = (int) std::lround (value ("vibratoWave"));
         state.filterLfoWave = (int) std::lround (value ("filterLfoWave"));
         state.ampLfoWave = (int) std::lround (value ("ampLfoWave"));
+        state.adUnisonSize = (int) std::lround (value ("adUnisonSize"));
+        state.adUnisonDetune = (int) std::lround (value ("adUnisonDetune"));
+        state.adUnisonStereo = (int) std::lround (value ("adUnisonStereo"));
 
         state.filterEnvAmount = (int) std::lround (value ("filterEnvAmount"));
         state.detune = value ("detune");
@@ -1815,7 +1838,20 @@ private:
                 // refaz o espectro na próxima consulta (mesmo caminho do
                 // editor original); "Preset" devolve a base de cada voz.
                 for (int v = 0; v < NUM_VOICES; ++v)
-                    if (auto* osc = ad->VoicePar[v].OscilGn)
+                {
+                    auto& voice = ad->VoicePar[v];
+                    // F4: uníssono vale para as vozes habilitadas; -1 = preset.
+                    voice.Unison_size = (unsigned char) juce::jlimit (
+                        1, 50, macros.adUnisonSize >= 0
+                            ? macros.adUnisonSize : instance.bases.adUnisonSize[(size_t) n][(size_t) v]);
+                    voice.Unison_frequency_spread = (unsigned char) juce::jlimit (
+                        0, 127, macros.adUnisonDetune >= 0
+                            ? macros.adUnisonDetune : instance.bases.adUnisonDetune[(size_t) n][(size_t) v]);
+                    voice.Unison_stereo_spread = (unsigned char) juce::jlimit (
+                        0, 127, macros.adUnisonStereo >= 0
+                            ? macros.adUnisonStereo : instance.bases.adUnisonStereo[(size_t) n][(size_t) v]);
+
+                    if (auto* osc = voice.OscilGn)
                     {
                         osc->Pcurrentbasefunc = (unsigned char) juce::jlimit (
                             0, 127, macros.adWave >= 0
@@ -1824,6 +1860,7 @@ private:
                             0, 127, macros.adWaveShape >= 0
                                 ? macros.adWaveShape : instance.bases.adWaveShape[(size_t) n][(size_t) v]);
                     }
+                }
             }
             if (part.kit[n].subpars != nullptr)
             {
@@ -2131,11 +2168,18 @@ private:
                 fresh.bases.adPunchStretch[(size_t) n] = (int) ad->GlobalPar.PPunchStretch;
                 fresh.bases.adPunchVelSensing[(size_t) n] = (int) ad->GlobalPar.PPunchVelocitySensing;
                 for (int v = 0; v < NUM_VOICES; ++v)
+                {
+                    fresh.bases.adUnisonSize[(size_t) n][(size_t) v] = (int) ad->VoicePar[v].Unison_size;
+                    fresh.bases.adUnisonDetune[(size_t) n][(size_t) v]
+                        = (int) ad->VoicePar[v].Unison_frequency_spread;
+                    fresh.bases.adUnisonStereo[(size_t) n][(size_t) v]
+                        = (int) ad->VoicePar[v].Unison_stereo_spread;
                     if (auto* osc = ad->VoicePar[v].OscilGn)
                     {
                         fresh.bases.adWave[(size_t) n][(size_t) v] = (int) osc->Pcurrentbasefunc;
                         fresh.bases.adWaveShape[(size_t) n][(size_t) v] = (int) osc->Pbasefuncpar;
                     }
+                }
                 fresh.bases.adFreqLfo[(size_t) n] = captureLfo (ad->GlobalPar.FreqLfo);
                 fresh.bases.adAmpLfo[(size_t) n] = captureLfo (ad->GlobalPar.AmpLfo);
                 fresh.bases.adFilterLfo[(size_t) n] = captureLfo (ad->GlobalPar.FilterLfo);

@@ -382,6 +382,19 @@ faixa de teclas da parte já está exposta no painel. Vozes individuais do ADsyn
 Medido no offline: **161 verificações, 0 falhas de estado**, incluindo os 18
 controles novos.
 
+## F4 (parcial) — uníssono do ADsynth
+
+O ADsynth ganhou **uníssono** aplicado às vozes: número de subvozes (1–50;
+×1 = neutro), desafinação e separação estéreo, com "Preset" devolvendo o valor
+do `.xiz`. Vale para notas novas (as subvozes nascem no note-on).
+
+As 8 vozes individuais do ADsynth (ligar/desligar, forma por voz, FM e
+pan/volume por voz) continuam fora: é a parte grande da F4 e mexe em como o
+preset é construído, não só em valores.
+
+Medido no `restore`: **143 verificações, 0 falhas de estado** com os 3 controles
+novos.
+
 ## U5 e U9 (usabilidade restante)
 
 - **U5 — knobs sem efeito:** o motor informa quais motores o preset tem

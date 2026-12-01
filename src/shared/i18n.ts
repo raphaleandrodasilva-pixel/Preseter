@@ -815,6 +815,10 @@ const es: Record<string, string> = {
   'Vibrato: forma': 'Vibrato: forma',
   'LFO do filtro: forma': 'LFO del filtro: forma',
   'Tremolo: forma': 'Tremolo: forma',
+  'ADsynth: uníssono (vozes)': 'ADsynth: unísono (voces)',
+  'ADsynth: uníssono (detune)': 'ADsynth: unísono (detune)',
+  'ADsynth: uníssono (estéreo)': 'ADsynth: unísono (estéreo)',
+  'Uníssono (todas as vozes; ×1 voz = neutro)': 'Unísono (todas las voces; ×1 voz = neutro)',
   '“Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. O timbre do PADsynth regera as tabelas: vale quando você soltar as teclas (e a qualidade 1M usa bastante RAM). Ligar o PAD também recarrega o preset.':
     '“Preset” mantiene lo que vino en el .xiz. Los volúmenes son offset sobre el preset. El timbre del PADsynth regenera las tablas: se aplica al soltar las teclas (y la calidad 1M usa bastante RAM). Encender el PAD también recarga el preset.',
 };
@@ -1601,6 +1605,10 @@ const en: Record<string, string> = {
   'Vibrato: forma': 'Vibrato: shape',
   'LFO do filtro: forma': 'Filter LFO: shape',
   'Tremolo: forma': 'Tremolo: shape',
+  'ADsynth: uníssono (vozes)': 'ADsynth: unison (voices)',
+  'ADsynth: uníssono (detune)': 'ADsynth: unison (detune)',
+  'ADsynth: uníssono (estéreo)': 'ADsynth: unison (stereo)',
+  'Uníssono (todas as vozes; ×1 voz = neutro)': 'Unison (all voices; ×1 voice = neutral)',
   '“Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. O timbre do PADsynth regera as tabelas: vale quando você soltar as teclas (e a qualidade 1M usa bastante RAM). Ligar o PAD também recarrega o preset.':
     '“Preset” keeps what came in the .xiz. The volumes are offsets over the preset. PADsynth timbre regenerates the tables: it applies when you release the keys (and 1M quality uses a lot of RAM). Turning PAD on also reloads the preset.',
 };
