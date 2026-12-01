@@ -149,6 +149,13 @@ qualidade do PADsynth. AD e SUB valem ao vivo; o PAD refaz as tabelas num reload
 Medido no `restore` (2 presets): **111 verificações, 0 falhas de estado**; o teste espera o reload do PAD e
 confirma estado ida/volta. Diferente da F1, estes controles trocam o timbre do preset — não são offset.
 
+### F3 — envelopes por motor e forma dos LFOs (novo)
+
+Ataque/decay/sustain/release de amplitude por motor (multiplicando o global), quantidade do envelope de filtro
+por motor e forma dos LFOs de vibrato/filtro/tremolo (sine…random). Medido no `restore`: **161 verificações,
+0 falhas de estado**. A faixa de velocity por item do kit não existe no Zyn (só `Pminkey`/`Pmaxkey`), e o
+Preseter usa um item por patch — a faixa da parte já está no painel; vozes individuais do ADsynth seguem fora.
+
 ## Decisões (seção 6 do documento) e o padrão assumido
 
 | # | Decisão / teste | Padrão assumido |

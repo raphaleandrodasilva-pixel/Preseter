@@ -140,6 +140,24 @@ const PARAM_LABELS: Record<string, string> = {
   'PAD Bandwidth Scale': 'PADsynth: escala da banda',
   'PAD Profile': 'PADsynth: perfil',
   'PAD Quality': 'PADsynth: qualidade',
+  'AD Amp Attack': 'ADsynth: ataque (amp)',
+  'AD Amp Decay': 'ADsynth: decay (amp)',
+  'AD Amp Sustain': 'ADsynth: sustain (amp)',
+  'AD Amp Release': 'ADsynth: release (amp)',
+  'AD Filter Amount': 'ADsynth: envelope do filtro',
+  'SUB Amp Attack': 'SUBsynth: ataque (amp)',
+  'SUB Amp Decay': 'SUBsynth: decay (amp)',
+  'SUB Amp Sustain': 'SUBsynth: sustain (amp)',
+  'SUB Amp Release': 'SUBsynth: release (amp)',
+  'SUB Filter Amount': 'SUBsynth: envelope do filtro',
+  'PAD Amp Attack': 'PADsynth: ataque (amp)',
+  'PAD Amp Decay': 'PADsynth: decay (amp)',
+  'PAD Amp Sustain': 'PADsynth: sustain (amp)',
+  'PAD Amp Release': 'PADsynth: release (amp)',
+  'PAD Filter Amount': 'PADsynth: envelope do filtro',
+  'Vibrato Wave': 'Vibrato: forma',
+  'Filter LFO Wave': 'LFO do filtro: forma',
+  'Tremolo Wave': 'Tremolo: forma',
   'FX1 Bypass': 'FX1 desligado',
   'FX2 Bypass': 'FX2 desligado',
   'FX3 Bypass': 'FX3 desligado',
@@ -236,6 +254,11 @@ const PAD_PROFILES: Array<[number, string]> = [
 const PAD_QUALITIES: Array<[number, string]> = [
   [-1, 'Preset'], [0, '16k (tiny)'], [1, '32k'], [2, '64k (small)'], [3, '128k'],
   [4, '256k (normal)'], [5, '512k'], [6, '1M (big)'],
+];
+
+const LFO_WAVES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'Sine'], [1, 'Triangle'], [2, 'Square'], [3, 'Saw up'],
+  [4, 'Saw down'], [5, 'Exp 1'], [6, 'Exp 2'], [7, 'Random'],
 ];
 
 const FILTER_CATEGORIES: Array<[number, string]> = [
@@ -734,10 +757,10 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
         <summary className="hw-label cursor-pointer select-none">LFO</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {[
-            ['Vibrato', ['Vibrato Rate', 'Vibrato Depth'], 'Pitch (AD e PAD)'],
-            ['Filtro', ['Filter LFO Rate', 'Filter LFO Depth'], 'Cutoff do filtro'],
-            ['Tremolo', ['Tremolo Rate', 'Tremolo Depth'], 'Volume (AD e PAD)'],
-          ].map(([label, names, detail]) => (
+            ['Vibrato', ['Vibrato Rate', 'Vibrato Depth'], 'Pitch (AD e PAD)', 'Vibrato Wave'],
+            ['Filtro', ['Filter LFO Rate', 'Filter LFO Depth'], 'Cutoff do filtro', 'Filter LFO Wave'],
+            ['Tremolo', ['Tremolo Rate', 'Tremolo Depth'], 'Volume (AD e PAD)', 'Tremolo Wave'],
+          ].map(([label, names, detail, wave]) => (
             <div key={label as string} className="rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
               <p className="text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
                 {label as string}
@@ -758,6 +781,10 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
                     />
                   );
                 })}
+              </div>
+              <div className="mt-2">
+                <ChoiceSelect name={wave as string} label="Forma" min={-1} max={7}
+                  options={LFO_WAVES} param={param} onChange={onChange} />
               </div>
             </div>
           ))}
@@ -781,6 +808,23 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           Escalas/offset sobre o preset; valem para notas novas nos envelopes globais. Vozes
           individuais ficam a confirmar.
         </p>
+        {([
+          ['ADsynth', ['AD Amp Attack', 'AD Amp Decay', 'AD Amp Sustain', 'AD Amp Release', 'AD Filter Amount']],
+          ['SUBsynth', ['SUB Amp Attack', 'SUB Amp Decay', 'SUB Amp Sustain', 'SUB Amp Release', 'SUB Filter Amount']],
+          ['PADsynth', ['PAD Amp Attack', 'PAD Amp Decay', 'PAD Amp Sustain', 'PAD Amp Release', 'PAD Filter Amount']],
+        ] as Array<[string, string[]]>).map(([label, names]) => (
+          <details key={label} className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+            <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
+              {label} — envelope
+            </summary>
+            <div className="mt-2 flex flex-wrap items-start gap-x-3 gap-y-3">
+              {names.map((name) => {
+                const item = param(name);
+                return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
+              })}
+            </div>
+          </details>
+        ))}
       </details>
 
       <details className="hw-inset p-3">

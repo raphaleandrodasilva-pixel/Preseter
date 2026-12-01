@@ -513,7 +513,12 @@ int runZynControlsTest (const juce::StringArray& args)
                                 "PAD Filter Cutoff", "PAD Filter Q", "PAD Filter Type",
                                 "AD Waveform", "AD Wave Shape", "SUB Stages", "SUB Bandwidth",
                                 "SUB Magnitude Type", "SUB Bandwidth Stretch",
-                                "PAD Bandwidth", "PAD Bandwidth Scale", "PAD Profile" };
+                                "PAD Bandwidth", "PAD Bandwidth Scale", "PAD Profile",
+                                "AD Amp Attack", "AD Amp Decay", "AD Amp Sustain", "AD Amp Release",
+                                "AD Filter Amount", "SUB Amp Attack", "SUB Amp Decay", "SUB Amp Sustain",
+                                "SUB Amp Release", "SUB Filter Amount", "PAD Amp Attack", "PAD Amp Decay",
+                                "PAD Amp Sustain", "PAD Amp Release", "PAD Filter Amount",
+                                "Vibrato Wave", "Filter LFO Wave", "Tremolo Wave" };
 
         // O PAD regera as tabelas num reload: a thread de áudio pede o reload
         // ao soltar as teclas e o worker o executa. Aqui esperamos a carga.

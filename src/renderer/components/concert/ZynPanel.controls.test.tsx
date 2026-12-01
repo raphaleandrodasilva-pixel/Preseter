@@ -68,6 +68,24 @@ const params = [
   param(48, 'PAD Bandwidth Scale', 0.5, '-1'),
   param(49, 'PAD Profile', 0.5, '-1'),
   param(50, 'PAD Quality', 0.5, '-1'),
+  param(51, 'AD Amp Attack', 0.5, '1.00'),
+  param(52, 'AD Amp Decay', 0.5, '1.00'),
+  param(53, 'AD Amp Sustain', 0.5, '0'),
+  param(54, 'AD Amp Release', 0.5, '1.00'),
+  param(55, 'AD Filter Amount', 0.5, '0'),
+  param(56, 'SUB Amp Attack', 0.5, '1.00'),
+  param(57, 'SUB Amp Decay', 0.5, '1.00'),
+  param(58, 'SUB Amp Sustain', 0.5, '0'),
+  param(59, 'SUB Amp Release', 0.5, '1.00'),
+  param(60, 'SUB Filter Amount', 0.5, '0'),
+  param(61, 'PAD Amp Attack', 0.5, '1.00'),
+  param(62, 'PAD Amp Decay', 0.5, '1.00'),
+  param(63, 'PAD Amp Sustain', 0.5, '0'),
+  param(64, 'PAD Amp Release', 0.5, '1.00'),
+  param(65, 'PAD Filter Amount', 0.5, '0'),
+  param(66, 'Vibrato Wave', 0.5, '-1'),
+  param(67, 'Filter LFO Wave', 0.5, '-1'),
+  param(68, 'Tremolo Wave', 0.5, '-1'),
 ];
 
 const names = [
@@ -184,5 +202,18 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
     expect(screen.getByLabelText('Perfil')).toBeInTheDocument();
     expect(screen.getByLabelText('Qualidade')).toBeInTheDocument();
     expect(screen.getAllByText('Preset').length).toBeGreaterThan(0); // shape em -1 mostra "Preset"
+  });
+
+  it('mostra os envelopes por motor e a forma dos LFOs (F3)', () => {
+    renderPanel();
+    expect(screen.getByText('ADsynth — envelope')).toBeInTheDocument();
+    expect(screen.getByText('SUBsynth — envelope')).toBeInTheDocument();
+    expect(screen.getByText('PADsynth — envelope')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: ataque (amp)')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: envelope do filtro')).toBeInTheDocument();
+    expect(screen.getByLabelText('SUBsynth: sustain (amp)')).toBeInTheDocument();
+    expect(screen.getByLabelText('PADsynth: release (amp)')).toBeInTheDocument();
+    expect(screen.getByLabelText('PADsynth: envelope do filtro')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Forma').length).toBe(3); // vibrato, LFO do filtro, tremolo
   });
 });

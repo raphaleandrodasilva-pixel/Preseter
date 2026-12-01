@@ -214,11 +214,13 @@ struct EnvelopeBase
     int amount = 64;
 };
 
-/** Estado de um LFO do preset: profundidade (0–127) e velocidade em Hz. */
+/** Estado de um LFO do preset: profundidade (0–127), velocidade (Hz) e forma. */
 struct LfoBase
 {
     int intensity = 0;
     float rate = 1.0f;
+    /** `PLFOtype`: 0 sine … 7 random. */
+    int wave = 0;
 };
 
 /** Efeito interno do preset: tipo e os 3 parâmetros principais. */
@@ -747,7 +749,15 @@ public:
                          .set ("adWave", part.kit[n].adpars->VoicePar[0].OscilGn != nullptr
                              ? (int) part.kit[n].adpars->VoicePar[0].OscilGn->Pcurrentbasefunc : -1)
                          .set ("adWaveShape", part.kit[n].adpars->VoicePar[0].OscilGn != nullptr
-                             ? (int) part.kit[n].adpars->VoicePar[0].OscilGn->Pbasefuncpar : -1);
+                             ? (int) part.kit[n].adpars->VoicePar[0].OscilGn->Pbasefuncpar : -1)
+                         .set ("adAmpAttack", global.AmpEnvelope != nullptr ? global.AmpEnvelope->A_dt : 0.0f)
+                         .set ("adAmpSustain", global.AmpEnvelope != nullptr ? (int) global.AmpEnvelope->PS_val : 0)
+                         .set ("adFilterAmount", global.FilterEnvelope != nullptr
+                             ? (int) global.FilterEnvelope->PA_val : 0)
+                         .set ("vibratoWave", global.FreqLfo != nullptr ? (int) global.FreqLfo->PLFOtype : -1)
+                         .set ("filterLfoWave", global.FilterLfo != nullptr
+                             ? (int) global.FilterLfo->PLFOtype : -1)
+                         .set ("ampLfoWave", global.AmpLfo != nullptr ? (int) global.AmpLfo->PLFOtype : -1);
                     if (global.GlobalFilter != nullptr)
                         entry.set ("adFilterFreq", global.GlobalFilter->basefreq)
                              .set ("adFilterQ", global.GlobalFilter->baseq)
@@ -762,7 +772,13 @@ public:
                          .set ("subStages", (int) part.kit[n].subpars->Pnumstages)
                          .set ("subBandwidth", (int) part.kit[n].subpars->Pbandwidth)
                          .set ("subMagType", (int) part.kit[n].subpars->Phmagtype)
-                         .set ("subBwStretch", (int) part.kit[n].subpars->Pbwscale);
+                         .set ("subBwStretch", (int) part.kit[n].subpars->Pbwscale)
+                         .set ("subAmpAttack", part.kit[n].subpars->AmpEnvelope != nullptr
+                             ? part.kit[n].subpars->AmpEnvelope->A_dt : 0.0f)
+                         .set ("subAmpSustain", part.kit[n].subpars->AmpEnvelope != nullptr
+                             ? (int) part.kit[n].subpars->AmpEnvelope->PS_val : 0)
+                         .set ("subFilterAmount", part.kit[n].subpars->GlobalFilterEnvelope != nullptr
+                             ? (int) part.kit[n].subpars->GlobalFilterEnvelope->PA_val : 0);
                     if (const auto* filter = part.kit[n].subpars->GlobalFilter)
                         entry.set ("subFilterFreq", filter->basefreq)
                              .set ("subFilterQ", filter->baseq)
@@ -775,7 +791,13 @@ public:
                     entry.set ("padBandwidth", (int) part.kit[n].padpars->Pbandwidth)
                          .set ("padBwScale", (int) part.kit[n].padpars->Pbwscale)
                          .set ("padProfile", (int) part.kit[n].padpars->Phrpos.type)
-                         .set ("padQuality", (int) part.kit[n].padpars->Pquality.samplesize);
+                         .set ("padQuality", (int) part.kit[n].padpars->Pquality.samplesize)
+                         .set ("padAmpAttack", part.kit[n].padpars->AmpEnvelope != nullptr
+                             ? part.kit[n].padpars->AmpEnvelope->A_dt : 0.0f)
+                         .set ("padAmpSustain", part.kit[n].padpars->AmpEnvelope != nullptr
+                             ? (int) part.kit[n].padpars->AmpEnvelope->PS_val : 0)
+                         .set ("padFilterAmount", part.kit[n].padpars->FilterEnvelope != nullptr
+                             ? (int) part.kit[n].padpars->FilterEnvelope->PA_val : 0);
                 }
                 if (part.kit[n].padpars != nullptr && part.kit[n].padpars->GlobalFilter != nullptr)
                 {
@@ -1056,6 +1078,31 @@ private:
         int padProfile = -1;
         int padQuality = -1;
 
+        /**
+         * F3: envelope de amplitude por motor, multiplicando o global
+         * (1 = neutro; sustain é offset) e quantidade do envelope de filtro
+         * somada à global. A forma dos LFOs vale para AD e PAD.
+         */
+        float adAmpAttack = 1.0f;
+        float adAmpDecay = 1.0f;
+        float adAmpRelease = 1.0f;
+        int adAmpSustain = 0;
+        float subAmpAttack = 1.0f;
+        float subAmpDecay = 1.0f;
+        float subAmpRelease = 1.0f;
+        int subAmpSustain = 0;
+        float padAmpAttack = 1.0f;
+        float padAmpDecay = 1.0f;
+        float padAmpRelease = 1.0f;
+        int padAmpSustain = 0;
+        int adFilterAmount = 0;
+        int subFilterAmount = 0;
+        int padFilterAmount = 0;
+        /** -1 = forma do preset; 0 sine … 7 random. */
+        int vibratoWave = -1;
+        int filterLfoWave = -1;
+        int ampLfoWave = -1;
+
         /** Offset em `PA_val` do envelope de filtro (0 = neutro, 64 = máximo). */
         int filterEnvAmount = 0;
         /** Detune fino em cents somado ao preset (0 = neutro). */
@@ -1123,6 +1170,18 @@ private:
                 && subMagType == other.subMagType && subBwStretch == other.subBwStretch
                 && padBandwidth == other.padBandwidth && padBwScale == other.padBwScale
                 && padProfile == other.padProfile && padQuality == other.padQuality
+                && adAmpAttack == other.adAmpAttack && adAmpDecay == other.adAmpDecay
+                && adAmpRelease == other.adAmpRelease && adAmpSustain == other.adAmpSustain
+                && subAmpAttack == other.subAmpAttack && subAmpDecay == other.subAmpDecay
+                && subAmpRelease == other.subAmpRelease && subAmpSustain == other.subAmpSustain
+                && padAmpAttack == other.padAmpAttack && padAmpDecay == other.padAmpDecay
+                && padAmpRelease == other.padAmpRelease && padAmpSustain == other.padAmpSustain
+                && adFilterAmount == other.adFilterAmount
+                && subFilterAmount == other.subFilterAmount
+                && padFilterAmount == other.padFilterAmount
+                && vibratoWave == other.vibratoWave
+                && filterLfoWave == other.filterLfoWave
+                && ampLfoWave == other.ampLfoWave
                 && filterEnvAmount == other.filterEnvAmount && detune == other.detune
                 && stereoWidth == other.stereoWidth
                 && vibratoRate == other.vibratoRate && vibratoDepth == other.vibratoDepth
@@ -1362,6 +1421,27 @@ private:
         addInt ("padProfile", "PAD Profile", -1, 7, -1);
         addInt ("padQuality", "PAD Quality", -1, 6, -1);
 
+        // F3: envelope de amplitude por motor (× sobre o global; sustain é
+        // offset), quantidade do envelope de filtro e forma dos LFOs.
+        addFloat ("adAmpAttack", "AD Amp Attack", 0.25f, 4.0f, 0.01f, 1.0f);
+        addFloat ("adAmpDecay", "AD Amp Decay", 0.25f, 4.0f, 0.01f, 1.0f);
+        addFloat ("adAmpRelease", "AD Amp Release", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("adAmpSustain", "AD Amp Sustain", -64, 64, 0);
+        addFloat ("subAmpAttack", "SUB Amp Attack", 0.25f, 4.0f, 0.01f, 1.0f);
+        addFloat ("subAmpDecay", "SUB Amp Decay", 0.25f, 4.0f, 0.01f, 1.0f);
+        addFloat ("subAmpRelease", "SUB Amp Release", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("subAmpSustain", "SUB Amp Sustain", -64, 64, 0);
+        addFloat ("padAmpAttack", "PAD Amp Attack", 0.25f, 4.0f, 0.01f, 1.0f);
+        addFloat ("padAmpDecay", "PAD Amp Decay", 0.25f, 4.0f, 0.01f, 1.0f);
+        addFloat ("padAmpRelease", "PAD Amp Release", 0.25f, 4.0f, 0.01f, 1.0f);
+        addInt ("padAmpSustain", "PAD Amp Sustain", -64, 64, 0);
+        addInt ("adFilterAmount", "AD Filter Amount", -64, 64, 0);
+        addInt ("subFilterAmount", "SUB Filter Amount", -64, 64, 0);
+        addInt ("padFilterAmount", "PAD Filter Amount", -64, 64, 0);
+        addInt ("vibratoWave", "Vibrato Wave", -1, 7, -1);
+        addInt ("filterLfoWave", "Filter LFO Wave", -1, 7, -1);
+        addInt ("ampLfoWave", "Tremolo Wave", -1, 7, -1);
+
         addInt ("filterEnvAmount", "Filter Env Amount", -64, 64, 0);
         addFloat ("detune", "Detune", -35.0f, 35.0f, 0.5f, 0.0f);
         addFloat ("stereoWidth", "Stereo Width", 0.0f, 200.0f, 1.0f, 100.0f);
@@ -1493,6 +1573,25 @@ private:
         state.padBwScale = (int) std::lround (value ("padBwScale"));
         state.padProfile = (int) std::lround (value ("padProfile"));
         state.padQuality = (int) std::lround (value ("padQuality"));
+
+        state.adAmpAttack = value ("adAmpAttack");
+        state.adAmpDecay = value ("adAmpDecay");
+        state.adAmpRelease = value ("adAmpRelease");
+        state.adAmpSustain = (int) std::lround (value ("adAmpSustain"));
+        state.subAmpAttack = value ("subAmpAttack");
+        state.subAmpDecay = value ("subAmpDecay");
+        state.subAmpRelease = value ("subAmpRelease");
+        state.subAmpSustain = (int) std::lround (value ("subAmpSustain"));
+        state.padAmpAttack = value ("padAmpAttack");
+        state.padAmpDecay = value ("padAmpDecay");
+        state.padAmpRelease = value ("padAmpRelease");
+        state.padAmpSustain = (int) std::lround (value ("padAmpSustain"));
+        state.adFilterAmount = (int) std::lround (value ("adFilterAmount"));
+        state.subFilterAmount = (int) std::lround (value ("subFilterAmount"));
+        state.padFilterAmount = (int) std::lround (value ("padFilterAmount"));
+        state.vibratoWave = (int) std::lround (value ("vibratoWave"));
+        state.filterLfoWave = (int) std::lround (value ("filterLfoWave"));
+        state.ampLfoWave = (int) std::lround (value ("ampLfoWave"));
 
         state.filterEnvAmount = (int) std::lround (value ("filterEnvAmount"));
         state.detune = value ("detune");
@@ -1626,12 +1725,14 @@ private:
         // escrevia quando o knob saía do neutro; ao voltar, o último valor ficava
         // e o som não voltava ao do preset.
         const auto applyLfo = [] (zyn::LFOParams* lfo, const LfoBase& base,
-                                  float rateScale, int depthOffset)
+                                  float rateScale, int depthOffset, int wave)
         {
             if (lfo == nullptr)
                 return;
             lfo->freq = juce::jlimit (0.01f, 40.0f, base.rate * rateScale);
             lfo->Pintensity = (unsigned char) juce::jlimit (0, 127, base.intensity + depthOffset);
+            // F3: -1 = mantém a forma que veio no preset.
+            lfo->PLFOtype = (unsigned char) juce::jlimit (0, 7, wave >= 0 ? wave : base.wave);
         };
 
         // F1 dos motores: filtro sempre escrito a partir da base do preset.
@@ -1672,11 +1773,11 @@ private:
                 global.PBandwidth = (unsigned char) juce::jlimit (
                     0, 127, (int) std::lround (instance.bases.adBandwidth[(size_t) n] * widthScale));
                 applyLfo (global.FreqLfo, instance.bases.adFreqLfo[(size_t) n],
-                          macros.vibratoRate, macros.vibratoDepth);
+                          macros.vibratoRate, macros.vibratoDepth, macros.vibratoWave);
                 applyLfo (global.AmpLfo, instance.bases.adAmpLfo[(size_t) n],
-                          macros.ampLfoRate, macros.ampLfoDepth);
+                          macros.ampLfoRate, macros.ampLfoDepth, macros.ampLfoWave);
                 applyLfo (global.FilterLfo, instance.bases.adFilterLfo[(size_t) n],
-                          macros.filterLfoRate, macros.filterLfoDepth);
+                          macros.filterLfoRate, macros.filterLfoDepth, macros.filterLfoWave);
                 applyFilter (global.GlobalFilter,
                              instance.bases.adFilterFreq[(size_t) n],
                              instance.bases.adFilterQ[(size_t) n],
@@ -1755,11 +1856,11 @@ private:
                              macros.padFilterType, macros.padFilterCategory, macros.padFilterStages,
                              macros.padFilterCutoff, macros.padFilterQ);
                 applyLfo (pad->FreqLfo, instance.bases.padFreqLfo[(size_t) n],
-                          macros.vibratoRate, macros.vibratoDepth);
+                          macros.vibratoRate, macros.vibratoDepth, macros.vibratoWave);
                 applyLfo (pad->AmpLfo, instance.bases.padAmpLfo[(size_t) n],
-                          macros.ampLfoRate, macros.ampLfoDepth);
+                          macros.ampLfoRate, macros.ampLfoDepth, macros.ampLfoWave);
                 applyLfo (pad->FilterLfo, instance.bases.padFilterLfo[(size_t) n],
-                          macros.filterLfoRate, macros.filterLfoDepth);
+                          macros.filterLfoRate, macros.filterLfoDepth, macros.filterLfoWave);
             }
         }
 
@@ -1782,31 +1883,37 @@ private:
             {
                 auto* ad = part.kit[n].adpars;
                 applyEnvelope (ad->GlobalPar.AmpEnvelope, instance.bases.adAmp[(size_t) n],
-                               macros.ampAttack, macros.ampDecay, macros.ampSustain,
-                               macros.ampRelease, 0);
+                               macros.ampAttack * macros.adAmpAttack,
+                               macros.ampDecay * macros.adAmpDecay,
+                               macros.ampSustain + macros.adAmpSustain,
+                               macros.ampRelease * macros.adAmpRelease, 0);
                 applyEnvelope (ad->GlobalPar.FilterEnvelope, instance.bases.adFilter[(size_t) n],
                                macros.filterAttack, macros.filterDecay, macros.filterSustain,
-                               macros.filterRelease, macros.filterEnvAmount);
+                               macros.filterRelease, macros.filterEnvAmount + macros.adFilterAmount);
             }
             if (part.kit[n].subpars != nullptr)
             {
                 auto* sub = part.kit[n].subpars;
                 applyEnvelope (sub->AmpEnvelope, instance.bases.subAmp[(size_t) n],
-                               macros.ampAttack, macros.ampDecay, macros.ampSustain,
-                               macros.ampRelease, 0);
+                               macros.ampAttack * macros.subAmpAttack,
+                               macros.ampDecay * macros.subAmpDecay,
+                               macros.ampSustain + macros.subAmpSustain,
+                               macros.ampRelease * macros.subAmpRelease, 0);
                 applyEnvelope (sub->GlobalFilterEnvelope, instance.bases.subFilter[(size_t) n],
                                macros.filterAttack, macros.filterDecay, macros.filterSustain,
-                               macros.filterRelease, macros.filterEnvAmount);
+                               macros.filterRelease, macros.filterEnvAmount + macros.subFilterAmount);
             }
             if (part.kit[n].padpars != nullptr)
             {
                 auto* pad = part.kit[n].padpars;
                 applyEnvelope (pad->AmpEnvelope, instance.bases.padAmp[(size_t) n],
-                               macros.ampAttack, macros.ampDecay, macros.ampSustain,
-                               macros.ampRelease, 0);
+                               macros.ampAttack * macros.padAmpAttack,
+                               macros.ampDecay * macros.padAmpDecay,
+                               macros.ampSustain + macros.padAmpSustain,
+                               macros.ampRelease * macros.padAmpRelease, 0);
                 applyEnvelope (pad->FilterEnvelope, instance.bases.padFilter[(size_t) n],
                                macros.filterAttack, macros.filterDecay, macros.filterSustain,
-                               macros.filterRelease, macros.filterEnvAmount);
+                               macros.filterRelease, macros.filterEnvAmount + macros.padFilterAmount);
             }
         }
 
@@ -1976,6 +2083,7 @@ private:
             {
                 base.intensity = (int) lfo->Pintensity;
                 base.rate = lfo->freq;
+                base.wave = (int) lfo->PLFOtype;
             }
             return base;
         };

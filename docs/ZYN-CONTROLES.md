@@ -359,3 +359,25 @@ Medido no offline (`restore`, 2 presets): **111 verificações, 0 falhas de
 estado**, com mudança de som registrada em forma de onda, harmônicos e perfil
 (brilho/nível/ataque/afinação). O reload do PAD é coberto: o teste espera a
 carga e confere que o estado mudou e voltou.
+
+## Motores do Zyn — F3 (envelopes e LFO)
+
+Envelopes **por motor**, além dos globais:
+
+- **ADsynth / SUBsynth / PADsynth:** ataque, decay e release (×0,25…×4 sobre o
+  envelope global; ×1 = neutro) e sustain (offset −64…+64);
+- **envelope do filtro:** quantidade por motor, somada à global;
+- **forma dos LFOs:** sine, triangle, square, saw up/down, exp1/exp2 e random
+  para vibrato, LFO do filtro e tremolo (vale para AD e PAD; o SUB não tem LFO
+  no Zyn).
+
+O global continua funcionando como "mestre" (multiplica/offseta todos os
+motores); os controles por motor refinam cada um. Trocar de programa zera tudo.
+
+O que ficou de fora, com motivo: o "kit" do Zyn não tem faixa de velocity (só
+`Pminkey`/`Pmaxkey` por item), e os patches do Preseter usam um item só — a
+faixa de teclas da parte já está exposta no painel. Vozes individuais do ADsynth
+(8, com unísono e FM) continuam fora do escopo.
+
+Medido no offline: **161 verificações, 0 falhas de estado**, incluindo os 18
+controles novos.
