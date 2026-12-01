@@ -107,16 +107,19 @@ Mono" continua visível no painel. **Precisa de ouvido** com a placa.
 
 ### U7 — presets ao abrir
 
-O modo `scan` foi implementado (carrega cada preset, toca nota e acorde, mede nível/pico/NaN e escreve JSON),
-mas a varredura completa dos 1318 leva ~4 s por preset nesta máquina (~1h20) e **não foi concluída nesta
-leva** — só os 100 primeiros. Para rodar:
+Varredura completa concluída: **1318 presets**, 4 silenciosos, 434 com pico acima de 0 dBFS, 0 NaN/Inf.
+O relatório está em `docs/ZYN-PRESETS-VALIDACAO.md` (dados brutos em `docs/zyn-scan-full.json`) — a
+decisão do que corrigir é do Rafael; nada foi alterado nos presets.
+
+Para repetir:
 
 ```bash
-PreseterEngine --zyn-controls-test vendor/zyn/banks docs/zyn-scan.json 0 scan
-node scripts/zyn-presets-validacao.js   # gera docs/ZYN-PRESETS-VALIDACAO.md a partir do JSON
+PreseterEngine --zyn-controls-test vendor/zyn/banks docs/zyn-scan-full.json 0 scan
+node scripts/zyn-presets-validacao.js docs/zyn-scan-full.json
 ```
 
-`a confirmar`: lista de silenciosos/estourados fica pendente dessa execução.
+Os 4 silenciosos são presets de efeito/percussão (laser, clunk, tick) — provavelmente silêncio por design;
+o volume alto de metade dos bancos é o ponto a decidir (o concert tem ganho por layer).
 
 ### U9 — MIDI learn
 
