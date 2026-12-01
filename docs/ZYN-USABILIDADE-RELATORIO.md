@@ -120,11 +120,17 @@ node scripts/zyn-presets-validacao.js   # gera docs/ZYN-PRESETS-VALIDACAO.md a p
 
 ### U9 — MIDI learn
 
-**Não implementado nesta leva.** O MIDI learn dos nativos (commit `e7127a0`) já funciona nos knobs do Zyn
-porque o learn é por nome de parâmetro (`learnKey={param.name}` no painel), mas faltam: o teste automatizado
-de CC 0/127 por controle, a garantia de que o mapeamento sobrevive à troca de preset/patch, o mapeamento por
-patch e o comportamento de liga/desliga (limiar 64) e seletores. Fica registrado no relatório como pendência
-com o que já existe e o que falta.
+Implementado e testado. O learn dos nativos grava por **índice do parâmetro** (estável entre presets), no
+patch atual (`patchId`) e substitui o CC anterior do mesmo controle. Testes novos em
+`midi-learn.test.tsx`: arma e mapeia o próximo CC, Esc cancela sem gravar, mostra/limpa o mapping, o mapping
+sobrevive à troca de preset e a conversão CC 0/127 (limiar 64 nos liga/desliga). Aplicação no concert segue
+`mappingMin + (valor/127) × (max − min)`.
+
+### U5 — knobs sem efeito
+
+Implementado. O motor informa quais motores existem no preset (`available:false` nos parâmetros de um
+AD/SUB/PAD ausente) e o painel esmaece a seção correspondente; desligar o motor no painel também esmaece.
+Testes no painel cobrem os dois casos (`data-dimmed`).
 
 ### F1 — filtro e punch dos motores (novo)
 

@@ -381,3 +381,13 @@ faixa de teclas da parte já está exposta no painel. Vozes individuais do ADsyn
 
 Medido no offline: **161 verificações, 0 falhas de estado**, incluindo os 18
 controles novos.
+
+## U5 e U9 (usabilidade restante)
+
+- **U5 — knobs sem efeito:** o motor informa quais motores o preset tem
+  (`available:false` nos parâmetros de um AD/SUB/PAD ausente) e o painel
+  esmaece a seção; desligar o motor no painel também esmaece. Sem mudar
+  nenhum parâmetro existente.
+- **U9 — MIDI learn:** coberto por testes (`midi-learn.test.tsx`): arma/mostra
+  CC, Esc cancela, limpar, sobrevive à troca de preset e CC 0/127 com limiar
+  64 nos liga/desliga. O mapping é por patch e por índice de parâmetro.

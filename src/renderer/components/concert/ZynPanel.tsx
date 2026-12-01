@@ -541,6 +541,17 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
     ? pendingProgram
     : currentEntry?.index ?? -1;
 
+  // U5: motor ausente no preset (o motor devolve `available: false`) ou
+  // desligado no painel esmaece os controles que não teriam efeito.
+  const engineOn = (prefix: 'AD' | 'SUB' | 'PAD') => {
+    const present = params.find((item) => item.name.startsWith(`${prefix} `));
+    const toggle = params.find((item) => item.name === `${prefix} Engine`);
+    const fromPreset = toggle ? Number(toggle.text) : -1;
+    return present?.available !== false && fromPreset !== 0;
+  };
+  const dimStyle = (on: boolean): React.CSSProperties | undefined =>
+    on ? undefined : { opacity: 0.4 };
+
   return (
     <div className="space-y-3">
       <section className="hw-inset p-3">
@@ -753,7 +764,11 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
         </p>
       </details>
 
-      <details className="hw-inset p-3">
+      <details
+        className="hw-inset p-3"
+        style={dimStyle(engineOn('AD') || engineOn('PAD'))}
+        data-dimmed={engineOn('AD') || engineOn('PAD') ? undefined : 'true'}
+      >
         <summary className="hw-label cursor-pointer select-none">LFO</summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           {[
@@ -812,8 +827,16 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           ['ADsynth', ['AD Amp Attack', 'AD Amp Decay', 'AD Amp Sustain', 'AD Amp Release', 'AD Filter Amount']],
           ['SUBsynth', ['SUB Amp Attack', 'SUB Amp Decay', 'SUB Amp Sustain', 'SUB Amp Release', 'SUB Filter Amount']],
           ['PADsynth', ['PAD Amp Attack', 'PAD Amp Decay', 'PAD Amp Sustain', 'PAD Amp Release', 'PAD Filter Amount']],
-        ] as Array<[string, string[]]>).map(([label, names]) => (
-          <details key={label} className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+        ] as Array<[string, string[]]>).map(([label, names]) => {
+          const prefix = (label.startsWith('AD') ? 'AD' : label.startsWith('SUB') ? 'SUB' : 'PAD') as 'AD' | 'SUB' | 'PAD';
+          const on = engineOn(prefix);
+          return (
+          <details
+            key={label}
+            className="mt-2 rounded p-2"
+            style={{ background: 'rgba(255,255,255,0.03)', ...dimStyle(on) }}
+            data-dimmed={on ? undefined : 'true'}
+          >
             <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
               {label} — envelope
             </summary>
@@ -824,7 +847,8 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
               })}
             </div>
           </details>
-        ))}
+          );
+        })}
       </details>
 
       <details className="hw-inset p-3">
@@ -835,13 +859,22 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           <EngineSelect name="PAD Engine" label="PADsynth" param={param} onChange={onChange} />
         </div>
         <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-4">
-          {['AD Volume', 'SUB Volume', 'PAD Volume'].map((name) => {
+          {(['AD Volume', 'SUB Volume', 'PAD Volume'] as const).map((name) => {
             const item = param(name);
-            return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
+            const prefix = name.split(' ')[0] as 'AD' | 'SUB' | 'PAD';
+            return item ? (
+              <div key={name} style={dimStyle(engineOn(prefix))}>
+                <ZynKnob param={item} onChange={onChange} />
+              </div>
+            ) : null;
           })}
         </div>
 
-        <details className="mt-3 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+        <details
+          className="mt-3 rounded p-2"
+          style={{ background: 'rgba(255,255,255,0.03)', ...dimStyle(engineOn('AD')) }}
+          data-dimmed={engineOn('AD') ? undefined : 'true'}
+        >
           <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
             ADsynth — forma de onda, filtro e punch
           </summary>
@@ -864,7 +897,11 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           </div>
         </details>
 
-        <details className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+        <details
+          className="mt-2 rounded p-2"
+          style={{ background: 'rgba(255,255,255,0.03)', ...dimStyle(engineOn('SUB')) }}
+          data-dimmed={engineOn('SUB') ? undefined : 'true'}
+        >
           <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
             SUBsynth — filtro
           </summary>
@@ -887,7 +924,11 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           <EngineFilter prefix="sub" param={param} onChange={onChange} />
         </details>
 
-        <details className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
+        <details
+          className="mt-2 rounded p-2"
+          style={{ background: 'rgba(255,255,255,0.03)', ...dimStyle(engineOn('PAD')) }}
+          data-dimmed={engineOn('PAD') ? undefined : 'true'}
+        >
           <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
             PADsynth — timbre e filtro
           </summary>

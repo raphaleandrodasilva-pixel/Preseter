@@ -713,6 +713,23 @@ public:
      * atual. É o que o modo `restore` compara antes/depois de mexer e voltar um
      * controle — determinístico, ao contrário de medir o áudio de novo.
      */
+    /** Quais motores existem no preset atual (para a interface esmaecer o resto). */
+    juce::var describeEnginePresence()
+    {
+        const juce::SpinLock::ScopedTryLockType lock (instanceLock);
+        if (! lock.isLocked() || instance == nullptr)
+            return {};
+
+        bool ad = false, sub = false, pad = false;
+        for (int n = 0; n < NUM_KIT_ITEMS; ++n)
+        {
+            ad  = ad  || instance->part->kit[n].adpars  != nullptr;
+            sub = sub || instance->part->kit[n].subpars != nullptr;
+            pad = pad || instance->part->kit[n].padpars != nullptr;
+        }
+        return Obj().set ("ad", ad).set ("sub", sub).set ("pad", pad);
+    }
+
     juce::var describeMacroState()
     {
         juce::Array<juce::var> kit;
@@ -2499,6 +2516,13 @@ juce::var describeZynDiagnostics (juce::AudioProcessor* processor)
 {
     if (auto* zyn = dynamic_cast<ZynProcessor*> (processor))
         return zyn->describeDiagnostics();
+    return {};
+}
+
+juce::var describeZynEngines (juce::AudioProcessor* processor)
+{
+    if (auto* zyn = dynamic_cast<ZynProcessor*> (processor))
+        return zyn->describeEnginePresence();
     return {};
 }
 

@@ -4772,12 +4772,47 @@ juce::var Engine::describeSampler (const juce::String& requestedLayerId) const
 juce::var Engine::listParameters (const juce::String& requestedLayerId, bool includeNonAutomatable, int slot) const
 {
     juce::Array<juce::var> list;
+
+    // Zyn: diz à interface quais motores o preset atual tem. Os parâmetros de
+    // motor ausente voltam com `available: false` (o painel esmaece).
+    bool hasAd = true, hasSub = true, hasPad = true;
+    const int zynLayer = findLayer (resolveLayerId (requestedLayerId));
+    if (slot < 0 && zynLayer >= 0)
+    {
+        const auto& layer = layers[(size_t) zynLayer];
+        if (layer.native != nullptr && layer.native->getStableId() == "preseter.zyn")
+        {
+            const auto engines = layer.native->describeZynEngines();
+            if (! engines.isVoid())
+            {
+                hasAd = (bool) engines["ad"];
+                hasSub = (bool) engines["sub"];
+                hasPad = (bool) engines["pad"];
+            }
+        }
+    }
+
     if (auto* processor = getProcessor (requestedLayerId, slot))
     {
         const auto& params = processor->getParameters();
         for (int i = 0; i < params.size(); ++i)
-            if (includeNonAutomatable || params[i]->isAutomatable())
-                list.add (parameterToVar (*params[i], i));
+        {
+            if (! includeNonAutomatable && ! params[i]->isAutomatable())
+                continue;
+
+            auto entry = parameterToVar (*params[i], i);
+            if (slot < 0 && (! hasAd || ! hasSub || ! hasPad))
+            {
+                const auto name = params[i]->getName (64);
+                const bool missing = (! hasAd && name.startsWith ("AD "))
+                                  || (! hasSub && name.startsWith ("SUB "))
+                                  || (! hasPad && name.startsWith ("PAD "));
+                if (missing)
+                    if (auto* object = entry.getDynamicObject())
+                        object->setProperty ("available", false);
+            }
+            list.add (entry);
+        }
     }
     return juce::var (list);
 }

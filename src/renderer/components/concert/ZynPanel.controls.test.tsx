@@ -93,11 +93,11 @@ const names = [
   'Fabrica/Rhodes · DX Rhodes 2',
 ];
 
-const renderPanel = () => {
+const renderPanel = (items: EngineParameter[] = params) => {
   const onChange = vi.fn();
   render(
     <ZynPanel
-      params={params}
+      params={items}
       program={0}
       programNames={names}
       onChange={onChange}
@@ -215,5 +215,24 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
     expect(screen.getByLabelText('PADsynth: release (amp)')).toBeInTheDocument();
     expect(screen.getByLabelText('PADsynth: envelope do filtro')).toBeInTheDocument();
     expect(screen.getAllByLabelText('Forma').length).toBe(3); // vibrato, LFO do filtro, tremolo
+  });
+
+  it('esmaece os motores que o preset não tem (U5)', () => {
+    renderPanel(params.map((item) =>
+      item.name.startsWith('SUB ') ? { ...item, available: false } : item
+    ));
+    expect(screen.getByText('SUBsynth — filtro').closest('details')).toHaveAttribute('data-dimmed', 'true');
+    expect(screen.getByText('ADsynth — forma de onda, filtro e punch').closest('details'))
+      .not.toHaveAttribute('data-dimmed');
+    expect(screen.getByText('PADsynth — timbre e filtro').closest('details'))
+      .not.toHaveAttribute('data-dimmed');
+  });
+
+  it('esmaece quando o motor está desligado no painel (U5)', () => {
+    renderPanel(params.map((item) =>
+      item.name === 'AD Engine' ? { ...item, text: '0' } : item
+    ));
+    expect(screen.getByText('ADsynth — forma de onda, filtro e punch').closest('details'))
+      .toHaveAttribute('data-dimmed', 'true');
   });
 });

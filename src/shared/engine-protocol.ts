@@ -101,6 +101,11 @@ export interface EngineParameter {
   /** 0 = contínuo */
   stepCount: number;
   automatable: boolean;
+  /**
+   * `false` quando o motor dono do parâmetro não existe no preset atual
+   * (hoje só o Zyn marca: AD/SUB/PAD ausentes). Ausente = disponível.
+   */
+  available?: boolean;
 }
 
 export interface EngineDevices extends AudioDeviceSnapshot {}

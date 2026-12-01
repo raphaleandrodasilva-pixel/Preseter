@@ -1539,6 +1539,13 @@ juce::var NativeProcessor::describeZynDiagnostics() const
     return native::describeZynDiagnostics (delegatedProcessor.get());
 }
 
+juce::var NativeProcessor::describeZynEngines() const
+{
+    if (kind != NativeKind::zyn || delegatedProcessor == nullptr)
+        return {};
+    return native::describeZynEngines (delegatedProcessor.get());
+}
+
 bool NativeProcessor::loadZynPresetForDiagnostics (const juce::String& path, juce::var& result)
 {
     if (kind != NativeKind::zyn || delegatedProcessor == nullptr)

@@ -115,6 +115,8 @@ public:
     /** Preseter Zyn: diagnóstico Z0 (lista, carga por caminho e contadores). */
     juce::var describeZynPrograms() const;
     juce::var describeZynDiagnostics() const;
+    /** Motores presentes no preset (a interface esmaece os que não existem). */
+    juce::var describeZynEngines() const;
     bool loadZynPresetForDiagnostics (const juce::String& path, juce::var& result);
     void resetZynDiagnostics();
 

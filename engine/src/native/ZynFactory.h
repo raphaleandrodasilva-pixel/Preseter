@@ -35,6 +35,9 @@ juce::var describeZynDiagnostics (juce::AudioProcessor* processor);
 /** Diagnóstico do teste offline: valores que os macros escrevem no Part atual. */
 juce::var describeZynMacroState (juce::AudioProcessor* processor);
 
+/** Quais motores (AD/SUB/PAD) existem no preset atual, para a interface. */
+juce::var describeZynEngines (juce::AudioProcessor* processor);
+
 /** Diagnóstico Z0: zera contadores e o último perfil. */
 void resetZynDiagnostics (juce::AudioProcessor* processor);
 } // namespace native

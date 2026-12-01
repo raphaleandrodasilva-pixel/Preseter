@@ -499,6 +499,20 @@ int runZynControlsTest (const juce::StringArray& args)
         return 0;
     }
 
+    if (args.size() > 3 && args[3] == "engines")
+    {
+        // U5: o painel esmaece motor ausente. Aqui só conferimos a presença.
+        for (int idx : chosen)
+        {
+            loadProgram (idx);
+            const auto engines = preseter::native::describeZynEngines (rig.zyn.get());
+            std::printf ("[%d] %s  ad=%d sub=%d pad=%d\n", idx,
+                         rig.zyn->getProgramName (idx).toRawUTF8(),
+                         (int) engines["ad"], (int) engines["sub"], (int) engines["pad"]);
+        }
+        return 0;
+    }
+
     if (args.size() > 3 && args[3] == "restore")
     {
         // Mexer no controle e VOLTAR ao neutro: o som e o estado do Part precisam
