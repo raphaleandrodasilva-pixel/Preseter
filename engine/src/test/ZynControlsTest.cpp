@@ -510,7 +510,29 @@ int runZynControlsTest (const juce::StringArray& args)
                                 "AD Filter Cutoff", "AD Filter Q", "AD Filter Type", "AD Filter Category", "AD Filter Stages",
                                 "AD Punch Strength", "AD Punch Time", "AD Punch Stretch", "AD Punch Velocity",
                                 "SUB Filter Enabled", "SUB Filter Cutoff", "SUB Filter Q", "SUB Filter Type",
-                                "PAD Filter Cutoff", "PAD Filter Q", "PAD Filter Type" };
+                                "PAD Filter Cutoff", "PAD Filter Q", "PAD Filter Type",
+                                "AD Waveform", "AD Wave Shape", "SUB Stages", "SUB Bandwidth",
+                                "SUB Magnitude Type", "SUB Bandwidth Stretch",
+                                "PAD Bandwidth", "PAD Bandwidth Scale", "PAD Profile" };
+
+        // O PAD regera as tabelas num reload: a thread de áudio pede o reload
+        // ao soltar as teclas e o worker o executa. Aqui esperamos a carga.
+        const auto loadsNow = [&]
+        {
+            return (int) preseter::native::describeZynDiagnostics (rig.zyn.get())
+                .getProperty ("loadCount", 0);
+        };
+        const auto settle = [&] (const juce::String& nm, int loadsBefore, bool valueChanged)
+        {
+            if (! valueChanged)
+                return;
+            if (nm != "PAD Bandwidth" && nm != "PAD Bandwidth Scale" && nm != "PAD Profile")
+                return;
+            for (int t = 0; t < 400 && loadsNow() <= loadsBefore; ++t)
+                juce::Thread::sleep (25);
+            if (loadsNow() <= loadsBefore)
+                std::printf ("   [settle %s] sem reload (loads=%d)\n", nm.toRawUTF8(), loadsNow());
+        };
 
         juce::String report = "{\"presets\":[";
         bool firstPreset = true;
@@ -543,13 +565,21 @@ int runZynControlsTest (const juce::StringArray& args)
                     const auto stateBase = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
                     const auto base = rig.playNote();
 
+                    const int loadsBefore = loadsNow();
+                    const float before = q->getValue();
                     q->setValueNotifyingHost (side == 0 ? 0.0f : 1.0f);
+                    const bool valueChanged = q->getValue() != before;
                     rig.playNote();
+                    settle (nm, loadsBefore, valueChanged);
                     const auto stateMoved = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
                     const auto moved = rig.playNote();
 
+                    const int loadsBeforeReset = loadsNow();
+                    const float beforeReset = q->getValue();
                     q->setValueNotifyingHost (q->getDefaultValue());
+                    const bool resetChanged = q->getValue() != beforeReset;
                     rig.playNote();
+                    settle (nm, loadsBeforeReset, resetChanged);
                     const auto stateBack = juce::JSON::toString (preseter::native::describeZynMacroState (rig.zyn.get()), false);
                     const auto back = rig.playNote();
 

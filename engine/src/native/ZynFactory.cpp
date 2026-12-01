@@ -9,6 +9,7 @@
 #include "DSP/FFTwrapper.h"
 #include "Params/Controller.h"
 #include "Params/ADnoteParameters.h"
+#include "Synth/OscilGen.h"
 #include "Params/SUBnoteParameters.h"
 #include "Params/PADnoteParameters.h"
 #include "Params/EnvelopeParams.h"
@@ -273,6 +274,17 @@ struct EngineBases
     std::array<int, NUM_KIT_ITEMS> padFilterType {};
     std::array<int, NUM_KIT_ITEMS> padFilterCategory {};
     std::array<int, NUM_KIT_ITEMS> padFilterStages {};
+    /** F2: timbre do preset por kit item (AD guarda uma base por voz). */
+    std::array<std::array<int, NUM_VOICES>, NUM_KIT_ITEMS> adWave {};
+    std::array<std::array<int, NUM_VOICES>, NUM_KIT_ITEMS> adWaveShape {};
+    std::array<int, NUM_KIT_ITEMS> subStages {};
+    std::array<int, NUM_KIT_ITEMS> subBandwidth {};
+    std::array<int, NUM_KIT_ITEMS> subMagType {};
+    std::array<int, NUM_KIT_ITEMS> subBwStretch {};
+    std::array<int, NUM_KIT_ITEMS> padBandwidth {};
+    std::array<int, NUM_KIT_ITEMS> padBwScale {};
+    std::array<int, NUM_KIT_ITEMS> padProfile {};
+    std::array<int, NUM_KIT_ITEMS> padQuality {};
     /** Tipo e parâmetros originais dos 3 efeitos internos. */
     std::array<FxBase, 3> fx {};
     std::array<LfoBase, NUM_KIT_ITEMS> adFreqLfo {};
@@ -416,6 +428,16 @@ public:
         auto& part = *instance->part;
         applyMacros (part, false);
 
+        // F2 do PADsynth: timbre que exige refazer as tabelas. Lido aqui (a
+        // thread de áudio já lê o APVTS todo bloco) porque o listener só chega
+        // na message thread — e o valor tem de ser visto mesmo sem ela.
+        const auto padTimbre = readPadTimbre();
+        if (padTimbre != lastPadTimbre)
+        {
+            lastPadTimbre = padTimbre;
+            padTimbreDirty.store (true, std::memory_order_relaxed);
+        }
+
         auto* left = buffer.getWritePointer (0);
         auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
         const int numSamples = buffer.getNumSamples();
@@ -494,6 +516,18 @@ public:
 
         voiceCount.store (part.activeVoices());
         midi.clear();
+
+        // F2 do PADsynth: as tabelas só podem ser refeitas sem nota soando (as
+        // notas leem os buffers do PADnoteParameters). O reload entra quando
+        // você solta as teclas; a troca tem fade, então a cauda não estala.
+        if (padTimbreDirty.load (std::memory_order_relaxed) && noHeldNotes())
+        {
+            padTimbreDirty.store (false, std::memory_order_relaxed);
+            if (loader != nullptr)
+                loader->requestAsync (loadedProgram.load (std::memory_order_relaxed));
+            else
+                triggerAsyncUpdate();
+        }
     }
 
     juce::AudioProcessorEditor* createEditor() override { return nullptr; }
@@ -549,6 +583,8 @@ public:
 
         currentProgram = target;
         currentPath = programs[(size_t) target].path;
+        loadedProgram.store (target, std::memory_order_relaxed);
+        loadCounter.fetch_add (1, std::memory_order_relaxed);
         return true;
     }
 
@@ -575,6 +611,12 @@ public:
     {
         heldNotes[0].store (0, std::memory_order_relaxed);
         heldNotes[1].store (0, std::memory_order_relaxed);
+    }
+
+    bool noHeldNotes() const
+    {
+        return heldNotes[0].load (std::memory_order_relaxed) == 0
+            && heldNotes[1].load (std::memory_order_relaxed) == 0;
     }
 
     const juce::String getProgramName (int index) override
@@ -701,7 +743,11 @@ public:
                          .set ("punchStrength", (int) global.PPunchStrength)
                          .set ("punchTime", (int) global.PPunchTime)
                          .set ("punchStretch", (int) global.PPunchStretch)
-                         .set ("punchVelocity", (int) global.PPunchVelocitySensing);
+                         .set ("punchVelocity", (int) global.PPunchVelocitySensing)
+                         .set ("adWave", part.kit[n].adpars->VoicePar[0].OscilGn != nullptr
+                             ? (int) part.kit[n].adpars->VoicePar[0].OscilGn->Pcurrentbasefunc : -1)
+                         .set ("adWaveShape", part.kit[n].adpars->VoicePar[0].OscilGn != nullptr
+                             ? (int) part.kit[n].adpars->VoicePar[0].OscilGn->Pbasefuncpar : -1);
                     if (global.GlobalFilter != nullptr)
                         entry.set ("adFilterFreq", global.GlobalFilter->basefreq)
                              .set ("adFilterQ", global.GlobalFilter->baseq)
@@ -712,13 +758,24 @@ public:
                 if (part.kit[n].subpars != nullptr)
                 {
                     entry.set ("subStereo", part.kit[n].subpars->Pstereo)
-                         .set ("subFilterEnabled", part.kit[n].subpars->PGlobalFilterEnabled);
+                         .set ("subFilterEnabled", part.kit[n].subpars->PGlobalFilterEnabled)
+                         .set ("subStages", (int) part.kit[n].subpars->Pnumstages)
+                         .set ("subBandwidth", (int) part.kit[n].subpars->Pbandwidth)
+                         .set ("subMagType", (int) part.kit[n].subpars->Phmagtype)
+                         .set ("subBwStretch", (int) part.kit[n].subpars->Pbwscale);
                     if (const auto* filter = part.kit[n].subpars->GlobalFilter)
                         entry.set ("subFilterFreq", filter->basefreq)
                              .set ("subFilterQ", filter->baseq)
                              .set ("subFilterType", (int) filter->Ptype)
                              .set ("subFilterCategory", (int) filter->Pcategory)
                              .set ("subFilterStages", (int) filter->Pstages);
+                }
+                if (part.kit[n].padpars != nullptr)
+                {
+                    entry.set ("padBandwidth", (int) part.kit[n].padpars->Pbandwidth)
+                         .set ("padBwScale", (int) part.kit[n].padpars->Pbwscale)
+                         .set ("padProfile", (int) part.kit[n].padpars->Phrpos.type)
+                         .set ("padQuality", (int) part.kit[n].padpars->Pquality.samplesize);
                 }
                 if (part.kit[n].padpars != nullptr && part.kit[n].padpars->GlobalFilter != nullptr)
                 {
@@ -812,6 +869,28 @@ public:
                         ? part.kit[0].adpars->GlobalPar.PStereo : false)
                     .set ("adBandwidth", part.kit[0].adpars != nullptr
                         ? (int) part.kit[0].adpars->GlobalPar.PBandwidth : 0)
+                    .set ("adWave", part.kit[0].adpars != nullptr
+                        && part.kit[0].adpars->VoicePar[0].OscilGn != nullptr
+                        ? (int) part.kit[0].adpars->VoicePar[0].OscilGn->Pcurrentbasefunc : -1)
+                    .set ("adWaveShape", part.kit[0].adpars != nullptr
+                        && part.kit[0].adpars->VoicePar[0].OscilGn != nullptr
+                        ? (int) part.kit[0].adpars->VoicePar[0].OscilGn->Pbasefuncpar : -1)
+                    .set ("subStages", part.kit[0].subpars != nullptr
+                        ? (int) part.kit[0].subpars->Pnumstages : 0)
+                    .set ("subBandwidth", part.kit[0].subpars != nullptr
+                        ? (int) part.kit[0].subpars->Pbandwidth : 0)
+                    .set ("subMagType", part.kit[0].subpars != nullptr
+                        ? (int) part.kit[0].subpars->Phmagtype : 0)
+                    .set ("subBwStretch", part.kit[0].subpars != nullptr
+                        ? (int) part.kit[0].subpars->Pbwscale : 0)
+                    .set ("padBandwidth", part.kit[0].padpars != nullptr
+                        ? (int) part.kit[0].padpars->Pbandwidth : 0)
+                    .set ("padBwScale", part.kit[0].padpars != nullptr
+                        ? (int) part.kit[0].padpars->Pbwscale : 0)
+                    .set ("padProfile", part.kit[0].padpars != nullptr
+                        ? (int) part.kit[0].padpars->Phrpos.type : 0)
+                    .set ("padQuality", part.kit[0].padpars != nullptr
+                        ? (int) part.kit[0].padpars->Pquality.samplesize : 0)
                     .set ("vibratoIntensity", part.kit[0].adpars != nullptr
                         && part.kit[0].adpars->GlobalPar.FreqLfo != nullptr
                         ? (int) part.kit[0].adpars->GlobalPar.FreqLfo->Pintensity : -1)
@@ -845,6 +924,8 @@ public:
             .set ("allocFailures", (juce::int64) diagCounters.allocFailures.load())
             .set ("arenaBytes", (juce::int64) ZynPoolAllocator::kArenaBytes)
             .set ("programCount", (int) programs.size())
+            .set ("loadCount", loadCounter.load (std::memory_order_relaxed))
+            .set ("padTimbreDirty", padTimbreDirty.load (std::memory_order_relaxed))
             .set ("currentProgram", currentProgram)
             .set ("activeVoices", activeVoices())
             .set ("blockSize", kZynBlockSize)
@@ -959,6 +1040,22 @@ private:
         int padFilterCategory = -1;
         int padFilterStages = -1;
 
+        /**
+         * F2 dos motores: timbre. -1 = "Preset" (mantém o que veio no .xiz).
+         * AD/SUB escrevem ao vivo; PAD entra assado no próximo reload porque o
+         * `applyparameters` refaz as tabelas (e as notas em curso leem delas).
+         */
+        int adWave = -1;
+        int adWaveShape = -1;
+        int subStages = -1;
+        int subBandwidth = -1;
+        int subMagType = -1;
+        int subBwStretch = -1;
+        int padBandwidth = -1;
+        int padBwScale = -1;
+        int padProfile = -1;
+        int padQuality = -1;
+
         /** Offset em `PA_val` do envelope de filtro (0 = neutro, 64 = máximo). */
         int filterEnvAmount = 0;
         /** Detune fino em cents somado ao preset (0 = neutro). */
@@ -1021,6 +1118,11 @@ private:
                 && padFilterCutoff == other.padFilterCutoff && padFilterQ == other.padFilterQ
                 && padFilterType == other.padFilterType && padFilterCategory == other.padFilterCategory
                 && padFilterStages == other.padFilterStages
+                && adWave == other.adWave && adWaveShape == other.adWaveShape
+                && subStages == other.subStages && subBandwidth == other.subBandwidth
+                && subMagType == other.subMagType && subBwStretch == other.subBwStretch
+                && padBandwidth == other.padBandwidth && padBwScale == other.padBwScale
+                && padProfile == other.padProfile && padQuality == other.padQuality
                 && filterEnvAmount == other.filterEnvAmount && detune == other.detune
                 && stereoWidth == other.stereoWidth
                 && vibratoRate == other.vibratoRate && vibratoDepth == other.vibratoDepth
@@ -1062,6 +1164,13 @@ private:
             return result.load (std::memory_order_relaxed);
         }
 
+        /** Pedido sem espera (thread de áudio: F2 do PADsynth). */
+        void requestAsync (int index)
+        {
+            asyncPending.store (index, std::memory_order_relaxed);
+            wake.signal();
+        }
+
         void run() override
         {
             setPriority (juce::Thread::Priority::low); // longe do áudio
@@ -1073,15 +1182,24 @@ private:
                 wake.reset();
 
                 const int index = pending.exchange (-1, std::memory_order_relaxed);
-                if (index < 0)
-                    continue;
+                if (index >= 0)
+                {
+                    result.store (owner.loadProgramOnWorker (index), std::memory_order_relaxed);
+                    done.signal();
+                }
 
-                result.store (owner.loadProgramOnWorker (index), std::memory_order_relaxed);
-                done.signal();
+                const int asyncIndex = asyncPending.exchange (-1, std::memory_order_relaxed);
+                if (asyncIndex >= 0)
+                {
+                    owner.loadProgramOnWorker (asyncIndex);
+                    if (asyncPending.load (std::memory_order_relaxed) >= 0)
+                        wake.signal();
+                }
             }
         }
 
     private:
+        std::atomic<int> asyncPending { -1 };
         ZynProcessor& owner;
         std::atomic<int> pending { -1 };
         std::atomic<bool> result { false };
@@ -1131,6 +1249,15 @@ private:
     std::atomic<bool> macrosDirty { true };
     /** Valor de `padEngine` já assado no instrumento atual (para não recarregar à toa). */
     std::atomic<int> bakedPadEngine { -1 };
+    /** F2 do PADsynth: mudou o timbre e falta recarregar quando não houver nota. */
+    std::atomic<bool> padTimbreDirty { false };
+    /** Programa já carregado (a thread de áudio pede o reload do timbre). */
+    std::atomic<int> loadedProgram { 0 };
+    /** Cargas concluídas (o teste espera o reload do timbre do PAD). */
+    std::atomic<int> loadCounter { 0 };
+    /** Últimos valores de timbre do PAD aplicados (lidos pela thread de áudio). */
+    std::array<int, 4> lastPadTimbre { -9999, -9999, -9999, -9999 };
+
     std::atomic<int> voiceCount { 0 };
     /** Posição atual da alavanca (-8192..8191), levada para o próximo preset. */
     std::atomic<int> pitchWheel { 0 };
@@ -1221,6 +1348,20 @@ private:
         addInt ("padFilterCategory", "PAD Filter Category", -1, 4, -1);
         addInt ("padFilterStages", "PAD Filter Stages", -1, 5, -1);
 
+        // F2 dos motores: timbre. -1 = "Preset". AD e SUB valem ao vivo (o Zyn
+        // calcula o espectro por nota); PAD precisa regerar as tabelas
+        // (`applyparameters`) e entra no reload quando não houver nota soando.
+        addInt ("adWave", "AD Waveform", -1, 16, -1);
+        addInt ("adWaveShape", "AD Wave Shape", -1, 127, -1);
+        addInt ("subStages", "SUB Stages", -1, 5, -1);
+        addInt ("subBandwidth", "SUB Bandwidth", -1, 127, -1);
+        addInt ("subMagType", "SUB Magnitude Type", -1, 4, -1);
+        addInt ("subBwStretch", "SUB Bandwidth Stretch", -1, 127, -1);
+        addInt ("padBandwidth", "PAD Bandwidth", -1, 1000, -1);
+        addInt ("padBwScale", "PAD Bandwidth Scale", -1, 7, -1);
+        addInt ("padProfile", "PAD Profile", -1, 7, -1);
+        addInt ("padQuality", "PAD Quality", -1, 6, -1);
+
         addInt ("filterEnvAmount", "Filter Env Amount", -64, 64, 0);
         addFloat ("detune", "Detune", -35.0f, 35.0f, 0.5f, 0.0f);
         addFloat ("stereoWidth", "Stereo Width", 0.0f, 200.0f, 1.0f, 100.0f);
@@ -1278,6 +1419,15 @@ private:
         return parameter != nullptr ? parameter->load() : 0.0f;
     }
 
+    /** Timbre do PADsynth (F2): só estes exigem refazer as tabelas. */
+    std::array<int, 4> readPadTimbre() const
+    {
+        return { (int) std::lround (value ("padBandwidth")),
+                 (int) std::lround (value ("padBwScale")),
+                 (int) std::lround (value ("padProfile")),
+                 (int) std::lround (value ("padQuality")) };
+    }
+
     MacroState currentMacros() const
     {
         MacroState state;
@@ -1332,6 +1482,17 @@ private:
         state.padFilterType = (int) std::lround (value ("padFilterType"));
         state.padFilterCategory = (int) std::lround (value ("padFilterCategory"));
         state.padFilterStages = (int) std::lround (value ("padFilterStages"));
+
+        state.adWave = (int) std::lround (value ("adWave"));
+        state.adWaveShape = (int) std::lround (value ("adWaveShape"));
+        state.subStages = (int) std::lround (value ("subStages"));
+        state.subBandwidth = (int) std::lround (value ("subBandwidth"));
+        state.subMagType = (int) std::lround (value ("subMagType"));
+        state.subBwStretch = (int) std::lround (value ("subBwStretch"));
+        state.padBandwidth = (int) std::lround (value ("padBandwidth"));
+        state.padBwScale = (int) std::lround (value ("padBwScale"));
+        state.padProfile = (int) std::lround (value ("padProfile"));
+        state.padQuality = (int) std::lround (value ("padQuality"));
 
         state.filterEnvAmount = (int) std::lround (value ("filterEnvAmount"));
         state.detune = value ("detune");
@@ -1532,6 +1693,19 @@ private:
                                               macros.adPunchStretch);
                 global.PPunchVelocitySensing = punch (instance.bases.adPunchVelSensing[(size_t) n],
                                                       macros.adPunchVelSensing);
+                // F2: forma de onda vale para as 8 vozes do kit item. O Zyn
+                // refaz o espectro na próxima consulta (mesmo caminho do
+                // editor original); "Preset" devolve a base de cada voz.
+                for (int v = 0; v < NUM_VOICES; ++v)
+                    if (auto* osc = ad->VoicePar[v].OscilGn)
+                    {
+                        osc->Pcurrentbasefunc = (unsigned char) juce::jlimit (
+                            0, 127, macros.adWave >= 0
+                                ? macros.adWave : instance.bases.adWave[(size_t) n][(size_t) v]);
+                        osc->Pbasefuncpar = (unsigned char) juce::jlimit (
+                            0, 127, macros.adWaveShape >= 0
+                                ? macros.adWaveShape : instance.bases.adWaveShape[(size_t) n][(size_t) v]);
+                    }
             }
             if (part.kit[n].subpars != nullptr)
             {
@@ -1542,6 +1716,20 @@ private:
                 sub->PGlobalFilterEnabled = macros.subFilterEnabled < 0
                     ? instance.bases.subFilterEnabled[(size_t) n]
                     : macros.subFilterEnabled == 1;
+                // F2: o SUBnote monta o espectro a partir destes campos ao
+                // iniciar a nota, então vale ao vivo sem regerar tabelas.
+                sub->Pnumstages = (unsigned char) juce::jlimit (
+                    1, 5, macros.subStages >= 0
+                        ? macros.subStages : instance.bases.subStages[(size_t) n]);
+                sub->Pbandwidth = (unsigned char) juce::jlimit (
+                    0, 127, macros.subBandwidth >= 0
+                        ? macros.subBandwidth : instance.bases.subBandwidth[(size_t) n]);
+                sub->Phmagtype = (unsigned char) juce::jlimit (
+                    0, 4, macros.subMagType >= 0
+                        ? macros.subMagType : instance.bases.subMagType[(size_t) n]);
+                sub->Pbwscale = (unsigned char) juce::jlimit (
+                    0, 127, macros.subBwStretch >= 0
+                        ? macros.subBwStretch : instance.bases.subBwStretch[(size_t) n]);
                 applyFilter (sub->GlobalFilter,
                              instance.bases.subFilterFreq[(size_t) n],
                              instance.bases.subFilterQ[(size_t) n],
@@ -1683,8 +1871,16 @@ private:
     {
         const int pad = (int) std::lround (value ("padEngine"));
         bakedPadEngine.store (pad, std::memory_order_relaxed);
-        if (pad < 0 || fresh.part == nullptr)
+        if (fresh.part == nullptr)
             return;
+
+        // F2 do PADsynth: estes campos só valem depois de refazer as tabelas,
+        // e isso acontece no `applyparameters` do fim da carga. Escrever aqui
+        // (antes) é o que dá efeito sem tocar nas notas que estão soando.
+        const int padBandwidth = (int) std::lround (value ("padBandwidth"));
+        const int padBwScale = (int) std::lround (value ("padBwScale"));
+        const int padProfile = (int) std::lround (value ("padProfile"));
+        const int padQuality = (int) std::lround (value ("padQuality"));
 
         for (int n = 0; n < NUM_KIT_ITEMS; ++n)
         {
@@ -1699,8 +1895,20 @@ private:
                     *fresh.synth, fresh.fft.get(), fresh.absTime.get());
                 item.padpars->defaults();
             }
-            if (item.padpars != nullptr)
+            if (item.padpars != nullptr && pad >= 0)
                 item.Ppadenabled = pad == 1;
+
+            if (item.padpars != nullptr)
+            {
+                if (padBandwidth >= 0)
+                    item.padpars->Pbandwidth = (unsigned int) juce::jlimit (0, 1000, padBandwidth);
+                if (padBwScale >= 0)
+                    item.padpars->Pbwscale = (unsigned char) juce::jlimit (0, 7, padBwScale);
+                if (padProfile >= 0)
+                    item.padpars->Phrpos.type = (unsigned char) juce::jlimit (0, 7, padProfile);
+                if (padQuality >= 0)
+                    item.padpars->Pquality.samplesize = (unsigned char) juce::jlimit (0, 6, padQuality);
+            }
         }
     }
 
@@ -1797,6 +2005,12 @@ private:
                 fresh.bases.adPunchTime[(size_t) n] = (int) ad->GlobalPar.PPunchTime;
                 fresh.bases.adPunchStretch[(size_t) n] = (int) ad->GlobalPar.PPunchStretch;
                 fresh.bases.adPunchVelSensing[(size_t) n] = (int) ad->GlobalPar.PPunchVelocitySensing;
+                for (int v = 0; v < NUM_VOICES; ++v)
+                    if (auto* osc = ad->VoicePar[v].OscilGn)
+                    {
+                        fresh.bases.adWave[(size_t) n][(size_t) v] = (int) osc->Pcurrentbasefunc;
+                        fresh.bases.adWaveShape[(size_t) n][(size_t) v] = (int) osc->Pbasefuncpar;
+                    }
                 fresh.bases.adFreqLfo[(size_t) n] = captureLfo (ad->GlobalPar.FreqLfo);
                 fresh.bases.adAmpLfo[(size_t) n] = captureLfo (ad->GlobalPar.AmpLfo);
                 fresh.bases.adFilterLfo[(size_t) n] = captureLfo (ad->GlobalPar.FilterLfo);
@@ -1811,6 +2025,10 @@ private:
                 fresh.bases.subStereo[(size_t) n] = sub->Pstereo;
                 fresh.bases.subEnabled[(size_t) n] = fresh.part->kit[n].Psubenabled;
                 fresh.bases.subFilterEnabled[(size_t) n] = sub->PGlobalFilterEnabled;
+                fresh.bases.subStages[(size_t) n] = (int) sub->Pnumstages;
+                fresh.bases.subBandwidth[(size_t) n] = (int) sub->Pbandwidth;
+                fresh.bases.subMagType[(size_t) n] = (int) sub->Phmagtype;
+                fresh.bases.subBwStretch[(size_t) n] = (int) sub->Pbwscale;
                 if (sub->GlobalFilter != nullptr)
                 {
                     const auto* filter = sub->GlobalFilter;
@@ -1829,6 +2047,10 @@ private:
                 fresh.bases.padFilter[(size_t) n] = captureEnvelope (pad->FilterEnvelope);
                 fresh.bases.padDetune[(size_t) n] = (int) pad->PDetune;
                 fresh.bases.padStereo[(size_t) n] = pad->PStereo;
+                fresh.bases.padBandwidth[(size_t) n] = (int) pad->Pbandwidth;
+                fresh.bases.padBwScale[(size_t) n] = (int) pad->Pbwscale;
+                fresh.bases.padProfile[(size_t) n] = (int) pad->Phrpos.type;
+                fresh.bases.padQuality[(size_t) n] = (int) pad->Pquality.samplesize;
                 if (pad->GlobalFilter != nullptr)
                 {
                     const auto* filter = pad->GlobalFilter;
@@ -1923,6 +2145,7 @@ private:
             const juce::SpinLock::ScopedLockType lock (instanceLock);
             std::swap (instance, fresh);
             lastMacros = currentMacros();
+            lastPadTimbre = readPadTimbre();
             pendingPos = kZynBlockSize;
             if (fade)
             {

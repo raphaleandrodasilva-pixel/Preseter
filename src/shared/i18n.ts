@@ -771,6 +771,28 @@ const es: Record<string, string> = {
   'PADsynth: tipo de filtro': 'PADsynth: tipo de filtro',
   'PADsynth: classe do filtro': 'PADsynth: clase de filtro',
   'PADsynth: estágios': 'PADsynth: etapas',
+
+  // ---- Zyn: timbre de los motores (F2) ----
+  'ADsynth — forma de onda, filtro e punch': 'ADsynth — forma de onda, filtro y punch',
+  'PADsynth — timbre e filtro': 'PADsynth — timbre y filtro',
+  'Forma de onda': 'Forma de onda',
+  'Harmônicos/estágios': 'Armónicos/etapas',
+  'Magnitude': 'Magnitud',
+  'Escala da banda': 'Escala de banda',
+  'Perfil': 'Perfil',
+  'Qualidade': 'Calidad',
+  'ADsynth: forma de onda': 'ADsynth: forma de onda',
+  'ADsynth: forma (shape)': 'ADsynth: forma (shape)',
+  'SUBsynth: estágios harmônicos': 'SUBsynth: etapas armónicas',
+  'SUBsynth: largura de banda': 'SUBsynth: ancho de banda',
+  'SUBsynth: magnitude': 'SUBsynth: magnitud',
+  'SUBsynth: escala da banda': 'SUBsynth: escala de banda',
+  'PADsynth: largura de banda': 'PADsynth: ancho de banda',
+  'PADsynth: escala da banda': 'PADsynth: escala de banda',
+  'PADsynth: perfil': 'PADsynth: perfil',
+  'PADsynth: qualidade': 'PADsynth: calidad',
+  '“Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. O timbre do PADsynth regera as tabelas: vale quando você soltar as teclas (e a qualidade 1M usa bastante RAM). Ligar o PAD também recarrega o preset.':
+    '“Preset” mantiene lo que vino en el .xiz. Los volúmenes son offset sobre el preset. El timbre del PADsynth regenera las tablas: se aplica al soltar las teclas (y la calidad 1M usa bastante RAM). Encender el PAD también recarga el preset.',
 };
 
 const en: Record<string, string> = {
@@ -1511,6 +1533,28 @@ const en: Record<string, string> = {
   'PADsynth: tipo de filtro': 'PADsynth: filter type',
   'PADsynth: classe do filtro': 'PADsynth: filter class',
   'PADsynth: estágios': 'PADsynth: stages',
+
+  // ---- Zyn: engine timbre (F2) ----
+  'ADsynth — forma de onda, filtro e punch': 'ADsynth — waveform, filter and punch',
+  'PADsynth — timbre e filtro': 'PADsynth — timbre and filter',
+  'Forma de onda': 'Waveform',
+  'Harmônicos/estágios': 'Harmonics/stages',
+  'Magnitude': 'Magnitude',
+  'Escala da banda': 'Bandwidth scale',
+  'Perfil': 'Profile',
+  'Qualidade': 'Quality',
+  'ADsynth: forma de onda': 'ADsynth: waveform',
+  'ADsynth: forma (shape)': 'ADsynth: shape',
+  'SUBsynth: estágios harmônicos': 'SUBsynth: harmonic stages',
+  'SUBsynth: largura de banda': 'SUBsynth: bandwidth',
+  'SUBsynth: magnitude': 'SUBsynth: magnitude',
+  'SUBsynth: escala da banda': 'SUBsynth: bandwidth scale',
+  'PADsynth: largura de banda': 'PADsynth: bandwidth',
+  'PADsynth: escala da banda': 'PADsynth: bandwidth scale',
+  'PADsynth: perfil': 'PADsynth: profile',
+  'PADsynth: qualidade': 'PADsynth: quality',
+  '“Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. O timbre do PADsynth regera as tabelas: vale quando você soltar as teclas (e a qualidade 1M usa bastante RAM). Ligar o PAD também recarrega o preset.':
+    '“Preset” keeps what came in the .xiz. The volumes are offsets over the preset. PADsynth timbre regenerates the tables: it applies when you release the keys (and 1M quality uses a lot of RAM). Turning PAD on also reloads the preset.',
 };
 
 const dictionaries: Record<Exclude<Language, 'pt'>, Record<string, string>> = { es, en };

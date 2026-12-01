@@ -130,6 +130,16 @@ const PARAM_LABELS: Record<string, string> = {
   'PAD Filter Type': 'PADsynth: tipo de filtro',
   'PAD Filter Category': 'PADsynth: classe do filtro',
   'PAD Filter Stages': 'PADsynth: estágios',
+  'AD Waveform': 'ADsynth: forma de onda',
+  'AD Wave Shape': 'ADsynth: forma (shape)',
+  'SUB Stages': 'SUBsynth: estágios harmônicos',
+  'SUB Bandwidth': 'SUBsynth: largura de banda',
+  'SUB Magnitude Type': 'SUBsynth: magnitude',
+  'SUB Bandwidth Stretch': 'SUBsynth: escala da banda',
+  'PAD Bandwidth': 'PADsynth: largura de banda',
+  'PAD Bandwidth Scale': 'PADsynth: escala da banda',
+  'PAD Profile': 'PADsynth: perfil',
+  'PAD Quality': 'PADsynth: qualidade',
   'FX1 Bypass': 'FX1 desligado',
   'FX2 Bypass': 'FX2 desligado',
   'FX3 Bypass': 'FX3 desligado',
@@ -150,6 +160,10 @@ const formatParam = (param: EngineParameter): string => {
     return `${semitones >= 0 ? '+' : ''}${semitones.toFixed(1)} st`;
   }
   if (name.endsWith('FilterQ')) return `×${text}`;
+  if (name === 'AD Wave Shape' || name === 'SUB Bandwidth'
+      || name === 'SUB Bandwidth Stretch' || name === 'PAD Bandwidth') {
+    return Number(text) < 0 ? 'Preset' : text;
+  }
   if (/Rate$/.test(name) || /(Attack|Decay|Release)$/.test(name)) return `×${text}`;
   return text;
 };
@@ -197,6 +211,32 @@ const EngineSelect: React.FC<{
     </label>
   );
 };
+
+const AD_WAVES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'Sine'], [1, 'Triangle'], [2, 'Pulse'], [3, 'Saw'], [4, 'Power'],
+  [5, 'Gauss'], [6, 'Diode'], [7, 'Abs sine'], [8, 'Pulse sine'], [9, 'Stretch sine'],
+  [10, 'Chirp'], [11, 'Abs stretch sine'], [12, 'Chebyshev'], [13, 'Square'], [14, 'Spike'],
+  [15, 'Circle'], [16, 'Power sine'],
+];
+
+const SUB_MAG_TYPES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'Linear'], [1, '-40 dB'], [2, '-60 dB'], [3, '-80 dB'], [4, '-100 dB'],
+];
+
+const PAD_BW_SCALES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'Normal'], [1, 'Equal Hz'], [2, 'Quarter'], [3, 'Half'],
+  [4, '75%'], [5, '150%'], [6, 'Double'], [7, 'Inv. half'],
+];
+
+const PAD_PROFILES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, 'Harmonic'], [1, 'Shift U'], [2, 'Shift L'], [3, 'Power U'],
+  [4, 'Power L'], [5, 'Sine'], [6, 'Power'], [7, 'Shift'],
+];
+
+const PAD_QUALITIES: Array<[number, string]> = [
+  [-1, 'Preset'], [0, '16k (tiny)'], [1, '32k'], [2, '64k (small)'], [3, '128k'],
+  [4, '256k (normal)'], [5, '512k'], [6, '1M (big)'],
+];
 
 const FILTER_CATEGORIES: Array<[number, string]> = [
   [-1, 'Preset'], [0, 'Analog'], [1, 'Formant'], [2, 'St. Var.'], [3, 'Moog'], [4, 'Comb'],
@@ -759,8 +799,18 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
 
         <details className="mt-3 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
           <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
-            ADsynth — filtro e punch
+            ADsynth — forma de onda, filtro e punch
           </summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <ChoiceSelect name="AD Waveform" label="Forma de onda" min={-1} max={16}
+              options={AD_WAVES} param={param} onChange={onChange} />
+            <div className="flex items-start">
+              {(() => {
+                const shape = param('AD Wave Shape');
+                return shape ? <ZynKnob param={shape} onChange={onChange} /> : null;
+              })()}
+            </div>
+          </div>
           <EngineFilter prefix="ad" param={param} onChange={onChange} />
           <div className="mt-3 flex flex-wrap items-start gap-x-3 gap-y-3">
             {['AD Punch Strength', 'AD Punch Time', 'AD Punch Stretch', 'AD Punch Velocity'].map((name) => {
@@ -774,23 +824,49 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
             SUBsynth — filtro
           </summary>
-          <div className="mt-2 max-w-[220px]">
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
             <ChoiceSelect name="subFilterEnabled" label="Filtro do SUBsynth" min={-1} max={1}
               options={[[-1, 'Preset'], [0, 'Desligado'], [1, 'Ligado']]}
               param={param} onChange={onChange} />
+            <ChoiceSelect name="SUB Stages" label="Harmônicos/estágios" min={-1} max={5}
+              options={[[-1, 'Preset'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']]}
+              param={param} onChange={onChange} />
+            <ChoiceSelect name="SUB Magnitude Type" label="Magnitude" min={-1} max={4}
+              options={SUB_MAG_TYPES} param={param} onChange={onChange} />
+          </div>
+          <div className="mt-3 flex flex-wrap items-start gap-x-3 gap-y-3">
+            {['SUB Bandwidth', 'SUB Bandwidth Stretch'].map((name) => {
+              const item = param(name);
+              return item ? <ZynKnob key={name} param={item} onChange={onChange} /> : null;
+            })}
           </div>
           <EngineFilter prefix="sub" param={param} onChange={onChange} />
         </details>
 
         <details className="mt-2 rounded p-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
           <summary className="cursor-pointer text-[10px] font-semibold" style={{ color: '#C6C6CB' }}>
-            PADsynth — filtro
+            PADsynth — timbre e filtro
           </summary>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <ChoiceSelect name="PAD Bandwidth Scale" label="Escala da banda" min={-1} max={7}
+              options={PAD_BW_SCALES} param={param} onChange={onChange} />
+            <ChoiceSelect name="PAD Profile" label="Perfil" min={-1} max={7}
+              options={PAD_PROFILES} param={param} onChange={onChange} />
+            <ChoiceSelect name="PAD Quality" label="Qualidade" min={-1} max={6}
+              options={PAD_QUALITIES} param={param} onChange={onChange} />
+          </div>
+          <div className="mt-3 flex flex-wrap items-start gap-x-3 gap-y-3">
+            {(() => {
+              const bandwidth = param('PAD Bandwidth');
+              return bandwidth ? <ZynKnob param={bandwidth} onChange={onChange} /> : null;
+            })()}
+          </div>
           <EngineFilter prefix="pad" param={param} onChange={onChange} />
         </details>
         <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
-          “Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. Ligar o PAD
-          gera as tabelas do PADsynth e recarrega o preset (pode levar alguns segundos).
+          “Preset” mantém o que veio no .xiz. Os volumes são offset sobre o preset. O timbre do
+          PADsynth regera as tabelas: vale quando você soltar as teclas (e a qualidade 1M usa
+          bastante RAM). Ligar o PAD também recarrega o preset.
         </p>
       </details>
 

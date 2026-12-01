@@ -331,6 +331,31 @@ andamento (mesmo mecanismo do editor original). A troca de programa devolve os
 controles ao neutro (preset), como no resto dos macros.
 
 Medido no teste offline (`restore`, 2 presets): **106 verificações, 0 falhas de
-estado**, incluindo filtro e punch dos três motores. Ficaram para a próxima fase
-os parâmetros que exigem regerar tabelas (forma de onda do ADsynth, harmônicos do
-SUBsynth, perfil do PADsynth).
+estado**, incluindo filtro e punch dos três motores.
+
+## Motores do Zyn — F2 (timbre)
+
+Agora o timbre dos motores também está no painel:
+
+- **ADsynth:** forma de onda (sine…powersine, 17 formas) e "shape" (0…127);
+- **SUBsynth:** estágios/harmônicos (1…5), largura de banda, tipo de magnitude
+  (linear…-100 dB) e escala da banda;
+- **PADsynth:** largura de banda, escala da banda, perfil (Harmonic…Shift) e
+  qualidade (16k…1M).
+
+Como cada um aplica:
+
+- ADsynth e SUBsynth valem **ao vivo** — o Zyn recalcula o espectro a cada nota
+  (o AD refaz a tabela do oscilador na próxima consulta, o mesmo caminho do
+  editor original);
+- PADsynth exige `applyparameters` (refazer as tabelas). O motor detecta a
+  mudança na thread de áudio e **recarrega o preset quando você solta as
+  teclas**; a troca tem fade, então a cauda não estala. A qualidade 1M gera
+  tabelas grandes (use com consciência da RAM);
+- todos com "Preset" (−1) devolvem o valor do `.xiz`, e a troca de programa
+  zera tudo como no resto dos macros.
+
+Medido no offline (`restore`, 2 presets): **111 verificações, 0 falhas de
+estado**, com mudança de som registrada em forma de onda, harmônicos e perfil
+(brilho/nível/ataque/afinação). O reload do PAD é coberto: o teste espera a
+carga e confere que o estado mudou e voltou.

@@ -58,6 +58,16 @@ const params = [
   param(38, 'PAD Filter Type', 0.5, '-1'),
   param(39, 'PAD Filter Category', 0.5, '0'),
   param(40, 'PAD Filter Stages', 0.5, '1'),
+  param(41, 'AD Waveform', 0.5, '-1'),
+  param(42, 'AD Wave Shape', 0.5, '-1'),
+  param(43, 'SUB Stages', 0.5, '-1'),
+  param(44, 'SUB Bandwidth', 0.5, '-1'),
+  param(45, 'SUB Magnitude Type', 0.5, '-1'),
+  param(46, 'SUB Bandwidth Stretch', 0.5, '-1'),
+  param(47, 'PAD Bandwidth', 0.5, '-1'),
+  param(48, 'PAD Bandwidth Scale', 0.5, '-1'),
+  param(49, 'PAD Profile', 0.5, '-1'),
+  param(50, 'PAD Quality', 0.5, '-1'),
 ];
 
 const names = [
@@ -148,9 +158,9 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
 
   it('mostra o filtro e o punch dos motores (F1)', () => {
     renderPanel();
-    expect(screen.getByText('ADsynth — filtro e punch')).toBeInTheDocument();
+    expect(screen.getByText('ADsynth — forma de onda, filtro e punch')).toBeInTheDocument();
     expect(screen.getByText('SUBsynth — filtro')).toBeInTheDocument();
-    expect(screen.getByText('PADsynth — filtro')).toBeInTheDocument();
+    expect(screen.getByText('PADsynth — timbre e filtro')).toBeInTheDocument();
     expect(screen.getByLabelText('ADsynth: corte do filtro')).toBeInTheDocument();
     expect(screen.getByLabelText('ADsynth: ressonância')).toBeInTheDocument();
     expect(screen.getByLabelText('ADsynth: punch (força)')).toBeInTheDocument();
@@ -159,5 +169,20 @@ describe('ZynPanel — controles da primeira leva (Z4a)', () => {
     expect(screen.getAllByLabelText('Classe').length).toBe(3);
     expect(screen.getAllByLabelText('Tipo').length).toBe(3);
     expect(screen.getAllByLabelText('Estágios').length).toBe(3);
+  });
+
+  it('mostra o timbre dos motores (F2)', () => {
+    renderPanel();
+    expect(screen.getByLabelText('Forma de onda')).toBeInTheDocument();
+    expect(screen.getByLabelText('ADsynth: forma (shape)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Harmônicos/estágios')).toBeInTheDocument();
+    expect(screen.getByLabelText('SUBsynth: largura de banda')).toBeInTheDocument();
+    expect(screen.getByLabelText('Magnitude')).toBeInTheDocument();
+    expect(screen.getByLabelText('SUBsynth: escala da banda')).toBeInTheDocument();
+    expect(screen.getByLabelText('PADsynth: largura de banda')).toBeInTheDocument();
+    expect(screen.getByLabelText('Escala da banda')).toBeInTheDocument();
+    expect(screen.getByLabelText('Perfil')).toBeInTheDocument();
+    expect(screen.getByLabelText('Qualidade')).toBeInTheDocument();
+    expect(screen.getAllByText('Preset').length).toBeGreaterThan(0); // shape em -1 mostra "Preset"
   });
 });

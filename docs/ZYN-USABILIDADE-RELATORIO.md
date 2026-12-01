@@ -138,8 +138,16 @@ multiplicador e tipo/classe/estágios com a opção "Preset" (que devolve o valo
 - Medido no `restore` (2 presets): **106 verificações, 0 falhas de estado**. No modo `full`, o filtro do ADsynth
   muda brilho no Accordion e o SUB/PAD mudam nível/brilho nos presets que usam esses motores.
 - Painel testado (rótulos e seções) e traduzido em PT/EN/ES; MIDI learn por nome de parâmetro, como o resto.
-- Fora da F1 (precisam regerar tabelas): forma de onda do ADsynth, harmônicos do SUBsynth, perfil/qualidade do
-  PADsynth. Ficam para a próxima fase.
+- Fora da F1 naquele momento: forma de onda do ADsynth, harmônicos do SUBsynth, perfil/qualidade do PADsynth.
+
+### F2 — timbre dos motores (novo)
+
+Forma de onda e shape do ADsynth (17 formas), harmônicos/banda/magnitude do SUBsynth e banda/escala/perfil/
+qualidade do PADsynth. AD e SUB valem ao vivo; o PAD refaz as tabelas num reload disparado ao soltar as teclas
+(a thread de áudio compara os valores por bloco e pede a carga ao worker, com fade). "Preset" devolve o `.xiz`.
+
+Medido no `restore` (2 presets): **111 verificações, 0 falhas de estado**; o teste espera o reload do PAD e
+confirma estado ida/volta. Diferente da F1, estes controles trocam o timbre do preset — não são offset.
 
 ## Decisões (seção 6 do documento) e o padrão assumido
 
