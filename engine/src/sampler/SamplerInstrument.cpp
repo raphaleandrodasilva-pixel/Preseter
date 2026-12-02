@@ -1127,17 +1127,49 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
 
     auto applyOps = [&] (const juce::String& text)
     {
+        // Divide em pares `chave=valor`. O valor pode ter espaços
+        // (`sample=PP B-1.flac`), então só cortamos quando o próximo trecho
+        // começa com `chave=`; aspas em volta do valor são removidas.
         juce::StringArray tokens;
-        tokens.addTokens (text, " \t", "");
-        for (const auto& token : tokens)
+        const int length = text.length();
+        int start = 0;
+        for (int i = 0; i < length; ++i)
         {
+            if (! juce::CharacterFunctions::isWhitespace (text[i]))
+                continue;
+
+            int next = i;
+            while (next < length && juce::CharacterFunctions::isWhitespace (text[next]))
+                ++next;
+
+            int keyEnd = next;
+            while (keyEnd < length
+                   && (juce::CharacterFunctions::isLetterOrDigit (text[keyEnd])
+                       || text[keyEnd] == '_' || text[keyEnd] == '$' || text[keyEnd] == '.'))
+                ++keyEnd;
+
+            if (keyEnd > next && keyEnd < length && text[keyEnd] == '=')
+            {
+                tokens.add (text.substring (start, i));
+                start = next;
+                i = next - 1;
+            }
+        }
+        if (start < length)
+            tokens.add (text.substring (start));
+
+        for (auto token : tokens)
+        {
+            token = token.trim();
             if (token.isEmpty())
                 continue;
             const int equals = token.indexOfChar ('=');
             if (equals <= 0)
                 continue;
             const auto key = expand (token.substring (0, equals).trim()).toLowerCase();
-            const auto value = expand (token.substring (equals + 1).trim());
+            auto value = expand (token.substring (equals + 1).trim());
+            if (value.length() >= 2 && value.startsWithChar ('"') && value.endsWithChar ('"'))
+                value = value.substring (1, value.length() - 1);
             if (key == "default_path")
                 state.defaultPath = value;
             if (sectionKind == Section::region)      state.region.set (key, value);
