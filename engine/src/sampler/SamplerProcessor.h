@@ -121,6 +121,8 @@ private:
         Svf filter;
         bool sustained = false;
         juce::uint32 order = 0;
+        /** SF2 `exclusiveClass` da região (0 = sem choke). */
+        int exclusiveClass = 0;
     };
 
     void handleMidi (const juce::MidiMessage& message);

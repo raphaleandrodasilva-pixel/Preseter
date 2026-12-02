@@ -143,7 +143,7 @@ bool mapWav (const juce::File& file, std::shared_ptr<juce::MemoryMappedFile>& ma
     return frames > 0;
 }
 
-/** Converte FLAC/OGG/WAV 24 bits para um WAV 16 bits em cache (uma vez). */
+/** Converte FLAC/WAV 24 bits para um WAV 16 bits em cache (uma vez). */
 bool ensureWavCache (const juce::File& source, const juce::File& destination, juce::String& error)
 {
     if (destination.existsAsFile() && destination.getSize() > 64)
@@ -410,6 +410,13 @@ bool InstrumentCache::prepare (const juce::File& file, int bank, int program,
     result.format = instrument->getFormat();
     result.regions = instrument->getRegionCount();
     result.samples = instrument->getSampleCount();
+    for (const auto& region : instrument->getRegions())
+    {
+        if (region.exclusiveClass > 0)
+            ++result.exclusiveRegions;
+        if (std::abs (region.scaleTuning - 100.0f) > 0.01f)
+            ++result.scaleTunedRegions;
+    }
     return true;
 }
 
@@ -861,6 +868,8 @@ bool Instrument::loadSf2 (const juce::File& file, juce::String& error)
         float qCb = 0.0f;
         int sampleModes = 0;
         int sampleId = -1;
+        int exclusiveClass = 0;
+        float scaleTuning = 100.0f;
         int presetInstrument = -1;
         juce::int64 startOffset = 0, endOffset = 0, loopStartOffset = 0, loopEndOffset = 0;
     };
@@ -893,6 +902,8 @@ bool Instrument::loadSf2 (const juce::File& file, juce::String& error)
             case 52: state.tuneCents += (double) amount; break;
             case 53: state.sampleId = (int) (juce::uint16) amount; break;
             case 54: state.sampleModes = (int) amount; break;
+            case 56: state.scaleTuning = (float) amount; break;
+            case 57: state.exclusiveClass = (int) amount; break;
             case 58: state.rootKey = (int) amount; break;
             case 41: state.presetInstrument = (int) (juce::uint16) amount; break;
             default: break;
@@ -1005,6 +1016,8 @@ bool Instrument::loadSf2 (const juce::File& file, juce::String& error)
                 region.release = (float) timecentsToSeconds (instrumentZone.releaseTc);
                 region.cutoff = juce::jlimit (20.0f, 20000.0f, centsToHz (instrumentZone.cutoffCents));
                 region.resonance = juce::jlimit (0.0f, 1.0f, instrumentZone.qCb / 1000.0f);
+                region.exclusiveClass = juce::jmax (0, instrumentZone.exclusiveClass);
+                region.scaleTuning = juce::jlimit (0.0f, 1200.0f, instrumentZone.scaleTuning);
                 region.label = header.name;
                 preset.regions.push_back (region);
             }
@@ -1219,6 +1232,19 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
 
         region.velLow = juce::jlimit (1, 127, (int) parseNumber (ops.get ("lovel", "1"), 1));
         region.velHigh = juce::jlimit (1, 127, (int) parseNumber (ops.get ("hivel", "127"), 127));
+
+        const int chanLow = juce::jlimit (1, 16, (int) parseNumber (ops.get ("lochan", "1"), 1));
+        const int chanHigh = juce::jlimit (1, 16, (int) parseNumber (ops.get ("hichan", "16"), 16));
+        region.chanLow = juce::jmin (chanLow, chanHigh);
+        region.chanHigh = juce::jmax (chanLow, chanHigh);
+
+        // Crossfade de velocity: presente só quando o opcode existe (ver Region).
+        region.xfIn = ops.has ("xfin_lovel") || ops.has ("xfin_hivel");
+        region.xfOut = ops.has ("xfout_lovel") || ops.has ("xfout_hivel");
+        region.xfInLow = juce::jlimit (0, 127, (int) parseNumber (ops.get ("xfin_lovel", "0"), 0));
+        region.xfInHigh = juce::jlimit (0, 127, (int) parseNumber (ops.get ("xfin_hivel", "0"), 0));
+        region.xfOutLow = juce::jlimit (0, 127, (int) parseNumber (ops.get ("xfout_lovel", "127"), 127));
+        region.xfOutHigh = juce::jlimit (0, 127, (int) parseNumber (ops.get ("xfout_hivel", "127"), 127));
         region.rootKey = noteOr ("pitch_keycenter", region.keyLow);
         region.tuneCents = parseNumber (ops.get ("tune", "0"), 0)
                          + parseNumber (ops.get ("transpose", "0"), 0) * 100.0;

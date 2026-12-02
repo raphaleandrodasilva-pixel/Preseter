@@ -21,6 +21,27 @@ namespace
 {
 constexpr float kMinDb = -24.0f;
 constexpr float kMaxDb = 12.0f;
+
+/**
+ * Ganho equal-power do crossfade de velocity de uma região (SFZ xfin/xfout).
+ * Sem os opcodes o ganho é 1, então nenhuma biblioteca atual muda.
+ */
+float velocityCrossfadeGain (const sampler::Region& region, float velocity) noexcept
+{
+    auto fade = [] (bool present, int low, int high, bool rising, float value) noexcept
+    {
+        if (! present || high <= low)
+            return 1.0f;
+
+        const float t = juce::jlimit (0.0f, 1.0f,
+                                      (value - (float) low) / (float) (high - low));
+        const float angle = t * juce::MathConstants<float>::halfPi;
+        return rising ? std::sin (angle) : std::cos (angle);
+    };
+
+    return fade (region.xfIn, region.xfInLow, region.xfInHigh, true, velocity)
+         * fade (region.xfOut, region.xfOutLow, region.xfOutHigh, false, velocity);
+}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -380,6 +401,8 @@ juce::var SamplerProcessor::describeRegions() const
         item->setProperty ("velLow", region.velLow);
         item->setProperty ("velHigh", region.velHigh);
         item->setProperty ("rootKey", region.rootKey);
+        item->setProperty ("exclusiveClass", region.exclusiveClass);
+        item->setProperty ("scaleTuning", region.scaleTuning);
         item->setProperty ("loop", region.loop);
         item->setProperty ("loopStart", (double) region.loopStart);
         item->setProperty ("loopEnd", (double) region.loopEnd);
@@ -497,6 +520,8 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
     const float resonanceAdd = values[ParamIndex::resonance].load();
     const float velTrackScale = values[ParamIndex::velocity].load();
     const float outputGain = juce::Decibels::decibelsToGain (values[ParamIndex::outputGain].load());
+    /** Vozes antigas a esta chamada (o choke não corta o que esta nota começar). */
+    const juce::uint32 orderBeforeNote = voiceOrder;
 
     for (int r = 0; r < (int) regions.size(); ++r)
     {
@@ -507,8 +532,22 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
             continue;
         if (velocityValue < region.velLow || velocityValue > region.velHigh)
             continue;
+        // Regiões presas a um canal (SFZ lochan/hichan): as guitarras do Meta
+        // mapeiam cada corda em um canal e o canal 1 é a posição padrão.
+        if (channel > 0 && (channel < region.chanLow || channel > region.chanHigh))
+            continue;
         if (region.sample < 0)
             continue;
+
+        // SF2 exclusiveClass: um chimbal fechado corta o aberto (e vice-versa).
+        // Fade de 6 ms para não estalar; só corta vozes começadas antes desta nota.
+        if (region.exclusiveClass > 0)
+        {
+            for (auto& other : voices)
+                if (other.active && other.exclusiveClass == region.exclusiveClass
+                    && other.order <= orderBeforeNote && other.envelope.isActive())
+                    other.envelope.noteOff (0.006f, currentSampleRate);
+        }
 
         const int index = findFreeVoice();
         auto& voice = voices[(size_t) index];
@@ -520,8 +559,9 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
         voice.position = (double) region.start;
         voice.sustained = false;
         voice.order = ++voiceOrder;
+        voice.exclusiveClass = region.exclusiveClass;
 
-        const double semitones = (double) (note - region.rootKey)
+        const double semitones = (double) (note - region.rootKey) * (region.scaleTuning / 100.0)
                                + (double) transposeValue
                                + (region.tuneCents + (double) fine) / 100.0;
         voice.ratio = std::pow (2.0, semitones / 12.0)
@@ -531,7 +571,9 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
         const float velTrack = juce::jlimit (0.0f, 1.0f, region.velTrack * velTrackScale);
         const float velGain = (1.0f - velTrack) + velTrack * velocityCurve;
 
-        voice.gain = region.gain * velGain * outputGain;
+        voice.gain = region.gain * velGain
+                   * velocityCrossfadeGain (region, (float) velocityValue)
+                   * outputGain;
         const float pan = juce::jlimit (-1.0f, 1.0f, region.pan);
         const float angle = (pan + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
         voice.gainLeft = std::cos (angle);

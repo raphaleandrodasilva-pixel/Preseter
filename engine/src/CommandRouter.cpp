@@ -382,6 +382,8 @@ void CommandRouter::handleLine (const juce::String& line)
                     .set ("format", prepared.format)
                     .set ("regions", prepared.regions)
                     .set ("samples", prepared.samples)
+                    .set ("exclusiveRegions", prepared.exclusiveRegions)
+                    .set ("scaleTunedRegions", prepared.scaleTunedRegions)
                     .set ("bytes", (juce::int64) prepared.fileBytes)
                     .set ("error", prepared.error));
         return;

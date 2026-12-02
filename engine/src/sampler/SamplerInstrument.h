@@ -28,7 +28,28 @@ struct Region
     int keyHigh = 127;
     int velLow = 1;
     int velHigh = 127;
+    /**
+     * SF2 `exclusiveClass` (generator 57): notas com a mesma classe se cortam
+     * (chimbal fechado x aberto). 0 = sem exclusividade. SFZ não usa este campo.
+     */
+    int exclusiveClass = 0;
+    /** Faixa de canal MIDI (SFZ lochan/hichan), 1..16. */
+    int chanLow = 1;
+    int chanHigh = 16;
+    /**
+     * Crossfade de velocity (SFZ xfin_lovel/hivel e xfout_lovel/hivel).
+     * `xfIn`/`xfOut` só valem quando o opcode aparece no SFZ: o padrão do
+     * formato (0/0 e 127/127) silenciaria as pontas da faixa.
+     */
+    bool xfIn = false;
+    bool xfOut = false;
+    int xfInLow = 0;
+    int xfInHigh = 0;
+    int xfOutLow = 127;
+    int xfOutHigh = 127;
     int rootKey = 60;
+    /** SF2 `scaleTuning` (generator 56): cents por tecla (100 = temperamento normal). */
+    float scaleTuning = 100.0f;
     int sample = -1;
     juce::int64 start = 0;
     juce::int64 end = 0;
@@ -144,6 +165,9 @@ public:
         juce::String format;
         int regions = 0;
         int samples = 0;
+        /** Regiões com SF2 `exclusiveClass` / com `scaleTuning` diferente de 100. */
+        int exclusiveRegions = 0;
+        int scaleTunedRegions = 0;
         juce::int64 fileBytes = 0;
         double ms = 0.0;
     };
