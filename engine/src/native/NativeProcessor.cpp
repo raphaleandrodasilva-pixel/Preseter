@@ -1650,6 +1650,10 @@ bool NativeProcessor::setDrumPattern (const juce::var& options, juce::String& er
             track.pad = juce::jlimit (0, 15, (int) item.getProperty ("pad", trackCount));
             track.mute = (bool) item.getProperty ("mute", false);
             track.levelDb = (float) (double) item.getProperty ("level", 0.0);
+            track.tuneCents = juce::jlimit (-1200.0f, 1200.0f,
+                (float) (double) item.getProperty ("tune", 0.0));
+            track.pan = juce::jlimit (-1.0f, 1.0f,
+                (float) (double) item.getProperty ("pan", 0.0));
 
             if (auto* steps = item["steps"].getArray())
             {
@@ -1703,6 +1707,8 @@ void NativeProcessor::applyDrumPatternPadSettings (const drums::DrumPattern& pat
         const auto& track = pattern.tracks[(size_t) t];
         drumKit->setPadLevelDb (track.pad, track.levelDb);
         drumKit->setPadMuted (track.pad, track.mute);
+        drumKit->setPadTuneCents (track.pad, track.tuneCents);
+        drumKit->setPadPan (track.pad, track.pan);
     }
 }
 
@@ -1731,6 +1737,8 @@ juce::var NativeProcessor::describeDrums() const
         trackObject->setProperty ("pad", track.pad);
         trackObject->setProperty ("mute", track.mute);
         trackObject->setProperty ("level", track.levelDb);
+        trackObject->setProperty ("tune", track.tuneCents);
+        trackObject->setProperty ("pan", track.pan);
 
         juce::Array<juce::var> steps;
         for (int s = 0; s < drumPattern.totalSteps(); ++s)
@@ -1755,6 +1763,8 @@ juce::var NativeProcessor::describeDrums() const
         padObject->setProperty ("levelDb", drumKit != nullptr ? drumKit->getPadLevelDb (p) : 0.0f);
         padObject->setProperty ("muted", drumKit != nullptr && drumKit->getPadMuted (p));
         padObject->setProperty ("solo", drumKit != nullptr && drumKit->getPadSolo (p));
+        padObject->setProperty ("tuneCents", drumKit != nullptr ? drumKit->getPadTuneCents (p) : 0.0f);
+        padObject->setProperty ("pan", drumKit != nullptr ? drumKit->getPadPan (p) : 0.0f);
 
         if (drumKit != nullptr && drumKit->hasPadSource (p))
         {

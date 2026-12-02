@@ -45,7 +45,12 @@ const lastSetPayload = () => {
       stepsPerBar: number;
       bars: number;
       swing: number;
-      tracks: Array<{ pad: number; steps: Array<{ on: boolean; velocity: number }> }>;
+      tracks: Array<{
+        pad: number;
+        tune?: number;
+        pan?: number;
+        steps: Array<{ on: boolean; velocity: number }>;
+      }>;
     };
     gainDb?: number;
     soloPad?: number;
@@ -104,6 +109,19 @@ describe('DrumMachinePanel', () => {
 
     fireEvent.change(screen.getByLabelText('Volume geral'), { target: { value: '-6' } });
     await waitFor(() => expect(lastSetPayload()?.gainDb).toBe(-6));
+  }, TEST_TIMEOUT);
+
+  it('afina e posiciona o pad (tune/pan)', async () => {
+    vi.mocked(window.electronAPI.drumsInfo).mockResolvedValue(makeInfo());
+    render(<DrumMachinePanel layerId="drums-1" />);
+
+    await screen.findByTestId('step-0-1');
+
+    fireEvent.change(screen.getByLabelText('Afinação Bumbo'), { target: { value: '-200' } });
+    await waitFor(() => expect(lastSetPayload()?.pattern?.tracks[0].tune).toBe(-200));
+
+    fireEvent.change(screen.getByLabelText('Pan Bumbo'), { target: { value: '-50' } });
+    await waitFor(() => expect(lastSetPayload()?.pattern?.tracks[0].pan).toBeCloseTo(-0.5));
   }, TEST_TIMEOUT);
 
   it('pré-ouve o pad e aplica solo', async () => {

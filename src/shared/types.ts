@@ -643,6 +643,10 @@ export interface EngineDrumTrack {
   mute?: boolean;
   /** Nível em dB (-60..12); vira o volume do pad. */
   level?: number;
+  /** Afinação do pad em cents (-1200..1200; 0 = como o sample está). */
+  tune?: number;
+  /** Pan do pad (-1..1), somado ao pan da região do sample. */
+  pan?: number;
   steps?: Array<EngineDrumStep | boolean | number>;
 }
 
@@ -682,6 +686,8 @@ export interface EngineDrumsState {
     pad: number;
     mute: boolean;
     level: number;
+    tune?: number;
+    pan?: number;
     steps: Array<{ on: boolean; velocity: number }>;
   }>;
   pads: Array<{
@@ -691,6 +697,8 @@ export interface EngineDrumsState {
     levelDb: number;
     muted: boolean;
     solo: boolean;
+    tuneCents?: number;
+    pan?: number;
     /** Sample próprio do pad; ausente = usa o kit do layer. */
     source?: DrumPadSource | null;
   }>;

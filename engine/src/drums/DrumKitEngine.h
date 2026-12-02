@@ -93,6 +93,13 @@ public:
     void setPadSolo (int pad, bool solo) noexcept;
     bool getPadSolo (int pad) const noexcept;
 
+    /** Afinação do pad em cents (-1200..1200). */
+    void setPadTuneCents (int pad, float cents) noexcept;
+    float getPadTuneCents (int pad) const noexcept;
+    /** Pan do pad (-1..1), somado ao pan da região. */
+    void setPadPan (int pad, float pan) noexcept;
+    float getPadPan (int pad) const noexcept;
+
     /** Volume geral do kit em dB (-60..12). */
     void setOutputGainDb (float db) noexcept;
     float getOutputGainDb() const noexcept;
@@ -174,6 +181,8 @@ private:
     std::array<std::atomic<float>, kPadCount> padGain {};
     std::array<std::atomic<bool>, kPadCount> padMuted {};
     std::array<std::atomic<bool>, kPadCount> padSolo {};
+    std::array<std::atomic<float>, kPadCount> padTuneCents {};
+    std::array<std::atomic<float>, kPadCount> padPan {};
     std::atomic<float> outputGain { 1.0f };
     juce::uint32 voiceOrder = 0;
     std::atomic<int> activeVoices { 0 };

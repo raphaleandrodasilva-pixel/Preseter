@@ -35,6 +35,8 @@ DrumKitEngine::DrumKitEngine()
         padGain[(size_t) pad].store (1.0f, std::memory_order_relaxed);
         padMuted[(size_t) pad].store (false, std::memory_order_relaxed);
         padSolo[(size_t) pad].store (false, std::memory_order_relaxed);
+        padTuneCents[(size_t) pad].store (0.0f, std::memory_order_relaxed);
+        padPan[(size_t) pad].store (0.0f, std::memory_order_relaxed);
         padInstruments[(size_t) pad].store (nullptr, std::memory_order_relaxed);
         padSourceNotes[(size_t) pad].store (kFirstPadNote + pad, std::memory_order_relaxed);
         padSourceInfo[(size_t) pad].note = kFirstPadNote + pad;
@@ -372,8 +374,10 @@ void DrumKitEngine::startVoice (const sampler::Instrument* source,
     voice->position = (double) region.start;
     voice->order = ++voiceOrder;
 
+    const float padTune = pad >= 0
+        ? padTuneCents[(size_t) pad].load (std::memory_order_relaxed) : 0.0f;
     const double semitones = (double) (note - region.rootKey)
-                           + region.tuneCents / 100.0;
+                           + (region.tuneCents + padTune) / 100.0;
     voice->ratio = std::pow (2.0, semitones / 12.0)
                  * (region.sampleRate > 0.0 ? region.sampleRate / sampleRate : 1.0);
 
@@ -384,7 +388,9 @@ void DrumKitEngine::startVoice (const sampler::Instrument* source,
 
     voice->gain = region.gain * velGain * padLinear
                 * outputGain.load (std::memory_order_relaxed);
-    const float pan = juce::jlimit (-1.0f, 1.0f, region.pan);
+    const float padPanValue = pad >= 0
+        ? padPan[(size_t) pad].load (std::memory_order_relaxed) : 0.0f;
+    const float pan = juce::jlimit (-1.0f, 1.0f, region.pan + padPanValue);
     const float angle = (pan + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
     voice->gainLeft = std::cos (angle);
     voice->gainRight = std::sin (angle);
@@ -566,6 +572,35 @@ void DrumKitEngine::setPadSolo (int pad, bool solo) noexcept
     if (pad < 0 || pad >= kPadCount)
         return;
     padSolo[(size_t) pad].store (solo, std::memory_order_relaxed);
+}
+
+void DrumKitEngine::setPadTuneCents (int pad, float cents) noexcept
+{
+    if (pad < 0 || pad >= kPadCount)
+        return;
+    padTuneCents[(size_t) pad].store (juce::jlimit (-1200.0f, 1200.0f, cents),
+                                      std::memory_order_relaxed);
+}
+
+float DrumKitEngine::getPadTuneCents (int pad) const noexcept
+{
+    if (pad < 0 || pad >= kPadCount)
+        return 0.0f;
+    return padTuneCents[(size_t) pad].load (std::memory_order_relaxed);
+}
+
+void DrumKitEngine::setPadPan (int pad, float pan) noexcept
+{
+    if (pad < 0 || pad >= kPadCount)
+        return;
+    padPan[(size_t) pad].store (juce::jlimit (-1.0f, 1.0f, pan), std::memory_order_relaxed);
+}
+
+float DrumKitEngine::getPadPan (int pad) const noexcept
+{
+    if (pad < 0 || pad >= kPadCount)
+        return 0.0f;
+    return padPan[(size_t) pad].load (std::memory_order_relaxed);
 }
 
 bool DrumKitEngine::getPadSolo (int pad) const noexcept

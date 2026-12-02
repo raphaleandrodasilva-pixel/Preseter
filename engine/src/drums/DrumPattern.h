@@ -25,6 +25,10 @@ struct DrumTrack
     int pad = 0;
     bool mute = false;
     float levelDb = 0.0f;
+    /** Afinação do pad em cents (-1200..1200; 0 = como o sample está). */
+    float tuneCents = 0.0f;
+    /** Pan do pad (-1..1), somado ao pan da região do sample. */
+    float pan = 0.0f;
     std::array<DrumStep, kMaxPatternSteps> steps {};
 };
 

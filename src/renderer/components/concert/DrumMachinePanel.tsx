@@ -31,6 +31,10 @@ interface UiTrack {
   pad: number;
   mute: boolean;
   level: number;
+  /** Afinação em cents (-1200..1200). */
+  tune: number;
+  /** Pan (-1..1) somado ao pan do sample. */
+  pan: number;
   steps: UiStep[];
 }
 
@@ -61,6 +65,8 @@ const makeTrack = (pad: number, totalSteps: number): UiTrack => ({
   pad,
   mute: false,
   level: 0,
+  tune: 0,
+  pan: 0,
   steps: Array.from({ length: totalSteps }, makeStep),
 });
 
@@ -75,6 +81,8 @@ const patternFromInfo = (info: EngineDrumsState | null): UiPattern => {
     const target = tracks[track.pad];
     target.mute = track.mute;
     target.level = track.level;
+    target.tune = track.tune ?? 0;
+    target.pan = track.pan ?? 0;
     track.steps.slice(0, total).forEach((step, index) => {
       target.steps[index] = { on: step.on, velocity: step.velocity };
     });
@@ -127,6 +135,8 @@ const toEnginePattern = (pattern: UiPattern): EngineDrumPattern => {
     pad: track.pad,
     mute: track.mute,
     level: track.level,
+    tune: track.tune,
+    pan: track.pan,
     steps: track.steps.map<EngineDrumStep>((step) => ({
       on: step.on,
       velocity: step.velocity,
@@ -395,6 +405,20 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
     markCustom();
     const next = clonePattern(pattern);
     next.tracks[pad].level = Math.max(-60, Math.min(12, level));
+    queuePattern(next);
+  };
+
+  const setPadTune = (pad: number, cents: number) => {
+    markCustom();
+    const next = clonePattern(pattern);
+    next.tracks[pad].tune = Math.max(-1200, Math.min(1200, Math.round(cents)));
+    queuePattern(next);
+  };
+
+  const setPadPan = (pad: number, pan: number) => {
+    markCustom();
+    const next = clonePattern(pattern);
+    next.tracks[pad].pan = Math.max(-1, Math.min(1, pan));
     queuePattern(next);
   };
 
@@ -736,7 +760,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
             {pattern.tracks.map((track) => (
               <div key={track.pad} className="flex items-stretch gap-1" role="row">
                 <div
-                  className="flex w-[190px] shrink-0 items-center gap-1 py-[2px]"
+                  className="flex w-[250px] shrink-0 items-center gap-1 py-[2px]"
                   style={{ borderTop: '1px solid #2C2C2E' }}
                 >
                   <button
@@ -765,6 +789,28 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     value={track.level}
                     onChange={(event) => setPadLevel(track.pad, Number(event.target.value))}
                     className="w-[54px]"
+                  />
+                  <input
+                    aria-label={`Afinação ${PAD_NAMES[track.pad]}`}
+                    title="Afinação do pad em cents"
+                    type="number"
+                    min={-1200}
+                    max={1200}
+                    step={10}
+                    value={track.tune}
+                    onChange={(event) => setPadTune(track.pad, Number(event.target.value))}
+                    className="hw-inset h-[18px] w-[46px] px-1 text-[9px] text-white"
+                  />
+                  <input
+                    aria-label={`Pan ${PAD_NAMES[track.pad]}`}
+                    title="Pan do pad (esquerda/direita)"
+                    type="range"
+                    min={-100}
+                    max={100}
+                    step={5}
+                    value={Math.round(track.pan * 100)}
+                    onChange={(event) => setPadPan(track.pad, Number(event.target.value) / 100)}
+                    className="w-[40px]"
                   />
                   <button
                     type="button"
