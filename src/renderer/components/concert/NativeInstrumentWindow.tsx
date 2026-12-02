@@ -75,6 +75,30 @@ const MdaSection: React.FC<{ title: string; children: React.ReactNode; className
 
 const knobRow = 'flex flex-wrap items-start justify-around gap-x-3 gap-y-3';
 
+/** Tipos de filtro do rotativo do setBfree (eqcomp: 0..8). */
+const ORGAN_FILTER_TYPES = ['LPF', 'HPF', 'BPF 0', 'BPF 1', 'Notch', 'Allpass', 'Peaking', 'Low shelf', 'High shelf'];
+
+const FilterTypeSelect: React.FC<{
+  label: string;
+  name: string;
+  valueOf: (name: string) => number;
+  setNamed: (name: string, value: number) => void;
+}> = ({ label, name, valueOf, setNamed }) => (
+  <label className="block text-[10px]" style={{ color: '#9A9AA0' }}>
+    {label}
+    <select
+      aria-label={label}
+      className="hw-inset mt-1 w-full px-2 py-1 text-[10px] text-white"
+      value={Math.round(valueOf(name) * 8)}
+      onChange={(event) => void setNamed(name, Number(event.target.value) / 8)}
+    >
+      {ORGAN_FILTER_TYPES.map((typeName, index) => (
+        <option key={typeName} value={index}>{typeName}</option>
+      ))}
+    </select>
+  </label>
+);
+
 const MdaKnob: React.FC<{
   label: string;
   name: string;
@@ -733,6 +757,61 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                     ))}
                   </div>
 
+                </section>
+
+                <section className="hw-inset p-3">
+                  <div className="hw-label mb-2">Rotativo — vazamento e EQ</div>
+                  <div className="flex flex-wrap items-start gap-3">
+                    <ParamKnob
+                      label="Vazamento"
+                      paramName="Vazamento do rotativo"
+                      min={0} max={1} step={0.01} decimals={2}
+                      valueOf={valueOf} setNamed={setNamed} defaultOf={defaultOf}
+                      display={(value) => `${Math.round(value * 100)}%`}
+                    />
+                  </div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {(['A', 'B'] as const).map((band) => {
+                      const paramName = (part: string) => `EQ ${band} do rotativo: ${part}`;
+                      return (
+                        <div key={band}>
+                          <FilterTypeSelect
+                            label={`EQ ${band}: tipo`}
+                            name={paramName('tipo')}
+                            valueOf={valueOf}
+                            setNamed={setNamed}
+                          />
+                          <div className="mt-2 flex flex-wrap items-start gap-2">
+                            <ParamKnob
+                              label={`EQ ${band}: freq`}
+                              paramName={paramName('frequencia')}
+                              min={20} max={8000} step={5} decimals={0}
+                              valueOf={valueOf} setNamed={setNamed} defaultOf={defaultOf}
+                              display={(value) => `${Math.round(value)} Hz`}
+                            />
+                            <ParamKnob
+                              label={`EQ ${band}: ganho`}
+                              paramName={paramName('ganho')}
+                              min={-48} max={48} step={1} decimals={1}
+                              valueOf={valueOf} setNamed={setNamed} defaultOf={defaultOf}
+                              display={(value) => `${value.toFixed(1)} dB`}
+                            />
+                            <ParamKnob
+                              label={`EQ ${band}: Q`}
+                              paramName={paramName('Q')}
+                              min={0.1} max={6} step={0.01} decimals={2}
+                              valueOf={valueOf} setNamed={setNamed} defaultOf={defaultOf}
+                              display={(value) => `Q ${value.toFixed(2)}`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
+                    Vazamento = som que escapa do corneta para o microfone. O EQ molda o sinal que vai
+                    ao corneta (os dois filtros do Leslie no setBfree). Padrões = os do setBfree.
+                  </p>
                 </section>
               </div>
             </div>

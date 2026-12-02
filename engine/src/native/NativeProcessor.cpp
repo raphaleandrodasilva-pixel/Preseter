@@ -254,6 +254,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout NativeProcessor::createLayou
         add ("organ_reverb", "Reverb", 0.0f, 1.0f, 0.01f, 0.2f);
         add ("organ_key_click", "Key click", 0.0f, 1.0f, 0.01f, 0.3f);
         add ("organ_volume", "Volume", 0.0f, 1.0f, 0.01f, 0.8f);
+
+        // Rotativo: vazamento do horn e os dois filtros que moldam o sinal
+        // (o "EQ" do Leslie no setBfree). Defaults = os do setBfree.
+        add ("organ_rotary_leak", "Vazamento do rotativo", 0.0f, 1.0f, 0.01f, 0.15f);
+        add ("organ_horn_eq_a_type", "EQ A do rotativo: tipo", 0.0f, 8.0f, 1.0f, 0.0f);
+        add ("organ_horn_eq_a_hz", "EQ A do rotativo: frequencia", 20.0f, 8000.0f, 5.0f, 4500.0f);
+        add ("organ_horn_eq_a_q", "EQ A do rotativo: Q", 0.1f, 6.0f, 0.001f, 2.7456f);
+        add ("organ_horn_eq_a_gain", "EQ A do rotativo: ganho", -48.0f, 48.0f, 1.0f, -30.0f);
+        add ("organ_horn_eq_b_type", "EQ B do rotativo: tipo", 0.0f, 8.0f, 1.0f, 7.0f);
+        add ("organ_horn_eq_b_hz", "EQ B do rotativo: frequencia", 20.0f, 8000.0f, 5.0f, 300.0f);
+        add ("organ_horn_eq_b_q", "EQ B do rotativo: Q", 0.1f, 6.0f, 0.001f, 1.0f);
+        add ("organ_horn_eq_b_gain", "EQ B do rotativo: ganho", -48.0f, 48.0f, 1.0f, -30.0f);
     }
     else if (kind == NativeKind::tines)
     {
@@ -983,6 +995,19 @@ void NativeProcessor::updateOrganParameters()
     setBfree->setOverdrive (parameter ("organ_overdrive"));
     setBfree->setReverb (parameter ("organ_reverb"));
     setBfree->setKeyClick (parameter ("organ_key_click"));
+
+    SetBfreeRotaryTone rotary;
+    rotary.leak = parameter ("organ_rotary_leak");
+    rotary.filterAType = (int) std::lround (parameter ("organ_horn_eq_a_type"));
+    rotary.filterAFreq = parameter ("organ_horn_eq_a_hz");
+    rotary.filterAQ = parameter ("organ_horn_eq_a_q");
+    rotary.filterAGainDb = parameter ("organ_horn_eq_a_gain");
+    rotary.filterBType = (int) std::lround (parameter ("organ_horn_eq_b_type"));
+    rotary.filterBFreq = parameter ("organ_horn_eq_b_hz");
+    rotary.filterBQ = parameter ("organ_horn_eq_b_q");
+    rotary.filterBGainDb = parameter ("organ_horn_eq_b_gain");
+    setBfree->setRotaryTone (rotary);
+
     setBfree->setVolume (parameter ("organ_volume") * organExpression);
 }
 

@@ -17,6 +17,25 @@ struct SetBfreeMidiEvent
 };
 
 /**
+    Timbre do rotativo (Leslie) do setBfree: vazamento do corneta e os dois
+    filtros que moldam o sinal enviado ao horn (o "EQ" do rotativo).
+*/
+struct SetBfreeRotaryTone
+{
+    /** `whirl.horn.leak`: 0..1 (0,15 é o padrão do setBfree). */
+    float leak = 0.15f;
+    /** Tipo de filtro (0 LPF, 1 HPF, 2 BPF0, 3 BPF1, 4 notch, 5 allpass, 6 peaking, 7 low shelf, 8 high shelf). */
+    int filterAType = 0;
+    float filterAFreq = 4500.0f;
+    float filterAQ = 2.7456f;
+    float filterAGainDb = -30.0f;
+    int filterBType = 7;
+    float filterBFreq = 300.0f;
+    float filterBQ = 1.0f;
+    float filterBGainDb = -30.0f;
+};
+
+/**
     Wrapper do DSP original do setBfree (tonegen + vibrato/chorus + preamp +
     reverb + Leslie). Reproduz a mesma ordem de inicialização e de
     processamento do `b_synth/lv2.c` do setBfree.
@@ -52,6 +71,12 @@ public:
     void setOverdrive (float amount);
     void setReverb (float mix);
     void setKeyClick (float amount);
+
+    /**
+        Timbre do rotativo. Pode ser chamado da message thread: os valores vão
+        para atomics e são aplicados no começo do próximo bloco de áudio.
+    */
+    void setRotaryTone (const SetBfreeRotaryTone& tone);
 
     /**
         Ganho de saída calibrado por valor de overdrive.

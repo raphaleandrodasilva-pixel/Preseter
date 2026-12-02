@@ -15,6 +15,7 @@ extern "C"
 #include "state.h"
 #include "tonegen.h"
 #include "vibrato.h"
+#include "whirl.h"
 }
 
 namespace preseter
@@ -59,6 +60,13 @@ struct SetBfreeOrgan::Impl
     int keyClick = -1;
     int volume = -1;
 
+    /** Timbre do rotativo vindo da interface (atomics) e o já aplicado (áudio). */
+    std::array<std::atomic<float>, 9> pendingRotary {};
+    SetBfreeRotaryTone appliedRotary {};
+    bool rotaryApplied = false;
+
+    void applyPendingRotary();
+
     void prepare (double sampleRate);
     void release();
     void resetCaches();
@@ -77,6 +85,50 @@ void SetBfreeOrgan::Impl::resetCaches()
     reverbMix = -1;
     keyClick = -1;
     volume = -1;
+}
+
+void SetBfreeOrgan::Impl::applyPendingRotary()
+{
+    if (! prepared || inst.whirl == nullptr)
+        return;
+
+    const auto load = [this] (size_t index)
+    {
+        return pendingRotary[index].load (std::memory_order_relaxed);
+    };
+
+    SetBfreeRotaryTone tone;
+    tone.leak = load (0);
+    tone.filterAType = (int) std::lround (load (1));
+    tone.filterAFreq = load (2);
+    tone.filterAQ = load (3);
+    tone.filterAGainDb = load (4);
+    tone.filterBType = (int) std::lround (load (5));
+    tone.filterBFreq = load (6);
+    tone.filterBQ = load (7);
+    tone.filterBGainDb = load (8);
+
+    if (! rotaryApplied || tone.leak != appliedRotary.leak)
+        inst.whirl->leakLevel = std::clamp (tone.leak, 0.0f, 1.0f);
+    if (! rotaryApplied || tone.filterAType != appliedRotary.filterAType)
+        isetHornFilterAType (inst.whirl, tone.filterAType);
+    if (! rotaryApplied || tone.filterAFreq != appliedRotary.filterAFreq)
+        fsetHornFilterAFrequency (inst.whirl, tone.filterAFreq);
+    if (! rotaryApplied || tone.filterAQ != appliedRotary.filterAQ)
+        fsetHornFilterAQ (inst.whirl, tone.filterAQ);
+    if (! rotaryApplied || tone.filterAGainDb != appliedRotary.filterAGainDb)
+        fsetHornFilterAGain (inst.whirl, tone.filterAGainDb);
+    if (! rotaryApplied || tone.filterBType != appliedRotary.filterBType)
+        isetHornFilterBType (inst.whirl, tone.filterBType);
+    if (! rotaryApplied || tone.filterBFreq != appliedRotary.filterBFreq)
+        fsetHornFilterBFrequency (inst.whirl, tone.filterBFreq);
+    if (! rotaryApplied || tone.filterBQ != appliedRotary.filterBQ)
+        fsetHornFilterBQ (inst.whirl, tone.filterBQ);
+    if (! rotaryApplied || tone.filterBGainDb != appliedRotary.filterBGainDb)
+        fsetHornFilterBGain (inst.whirl, tone.filterBGainDb);
+
+    appliedRotary = tone;
+    rotaryApplied = true;
 }
 
 void SetBfreeOrgan::Impl::release()
@@ -99,6 +151,7 @@ void SetBfreeOrgan::Impl::release()
     inst = b_instance {};
     boffset = kBufferSize;
     prepared = false;
+    rotaryApplied = false;
     resetCaches();
 }
 
@@ -140,6 +193,19 @@ void SetBfreeOrgan::Impl::prepare (double sampleRate)
     unsigned int defaultPreset[9] = { 8, 8, 6, 0, 0, 0, 0, 0, 0 };
     setDrawBars (&inst, 0, defaultPreset);
 
+    // Padrões do setBfree; a interface sobrescreve no primeiro bloco.
+    const SetBfreeRotaryTone defaults;
+    pendingRotary[0].store (defaults.leak, std::memory_order_relaxed);
+    pendingRotary[1].store ((float) defaults.filterAType, std::memory_order_relaxed);
+    pendingRotary[2].store (defaults.filterAFreq, std::memory_order_relaxed);
+    pendingRotary[3].store (defaults.filterAQ, std::memory_order_relaxed);
+    pendingRotary[4].store (defaults.filterAGainDb, std::memory_order_relaxed);
+    pendingRotary[5].store ((float) defaults.filterBType, std::memory_order_relaxed);
+    pendingRotary[6].store (defaults.filterBFreq, std::memory_order_relaxed);
+    pendingRotary[7].store (defaults.filterBQ, std::memory_order_relaxed);
+    pendingRotary[8].store (defaults.filterBGainDb, std::memory_order_relaxed);
+    rotaryApplied = false;
+
     boffset = kBufferSize;
     prepared = true;
     resetCaches();
@@ -155,6 +221,7 @@ int SetBfreeOrgan::Impl::render (int written, int nframes, float* left, float* r
         if (boffset >= kBufferSize)
         {
             boffset = 0;
+            applyPendingRotary();
             oscGenerateFragment (inst.synth, bufA, (size_t) kBufferSize);
             preamp (inst.preamp, bufA, bufB, (size_t) kBufferSize);
             reverb (inst.reverb, bufB, bufC, (size_t) kBufferSize);
@@ -359,6 +426,22 @@ void SetBfreeOrgan::setKeyClick (float amount)
     impl->keyClick = value;
     setEnvAttackClickLevel (impl->inst.synth, (double) amount);
     setEnvReleaseClickLevel (impl->inst.synth, (double) amount * 0.5);
+}
+
+void SetBfreeOrgan::setRotaryTone (const SetBfreeRotaryTone& tone)
+{
+    if (! impl->prepared)
+        return;
+
+    impl->pendingRotary[0].store (tone.leak, std::memory_order_relaxed);
+    impl->pendingRotary[1].store ((float) tone.filterAType, std::memory_order_relaxed);
+    impl->pendingRotary[2].store (tone.filterAFreq, std::memory_order_relaxed);
+    impl->pendingRotary[3].store (tone.filterAQ, std::memory_order_relaxed);
+    impl->pendingRotary[4].store (tone.filterAGainDb, std::memory_order_relaxed);
+    impl->pendingRotary[5].store ((float) tone.filterBType, std::memory_order_relaxed);
+    impl->pendingRotary[6].store (tone.filterBFreq, std::memory_order_relaxed);
+    impl->pendingRotary[7].store (tone.filterBQ, std::memory_order_relaxed);
+    impl->pendingRotary[8].store (tone.filterBGainDb, std::memory_order_relaxed);
 }
 
 void SetBfreeOrgan::setVolume (float amount)
