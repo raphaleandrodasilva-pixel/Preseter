@@ -58,6 +58,10 @@ lista aparece na janela **Ajuda → Sobre** (fonte: `src/shared/credits.ts`).
 | MuseScore_General (S. Christian Collins, base FluidR3Mono) | MIT | Pianos, cordas, metais e kit do Preseter Drums |
 | Sonatina Symphonic Orchestra (Mattias Westlund) | CC Sampling Plus 1.0 | Cordas, metais e sopros |
 | Salamander Grand Piano (Alexander Holm) | CC BY 3.0 | Piano de cauda |
+| Meta Open Sound — Meta Piano, Meta Nylon Guitar, Meta Steel Guitar (Meta Creative Audio) | CC0 1.0 | Pianos e violões opcionais da Loja |
+| Steinway D-274 / Keppy-Steinway-Piano (KaleidonKep99) | CC BY-SA 4.0 | SoundFont opcional da Loja (download manual) |
+| Greg Sullivan E-Pianos — CP80, Pianet T, Wurlitzer EP200 | CC BY 3.0 | Pianos elétricos opcionais da Loja |
+| Splendid Grand Piano (AKAI, conversão de kinwie) | Domínio público | Piano acústico opcional da Loja |
 
 As bibliotecas de som são baixadas na primeira execução (menu de configurações) e ficam em
 `PreseterSons`, fora do instalador. O texto das licenças acompanha cada pasta de origem.

@@ -4,7 +4,17 @@ import { MAX_AUX_BUSES, SEND_OFF_DB } from './types';
 /** Estrutura dos 40 patches da Factory 40. */
 
 /** Bibliotecas que o sampler nativo lê. */
-export type SampleLibrary = 'musescore' | 'sonatina' | 'salamander';
+export type SampleLibrary =
+  | 'musescore'
+  | 'sonatina'
+  | 'salamander'
+  | 'meta-piano'
+  | 'meta-nylon-guitar'
+  | 'meta-steel-guitar'
+  | 'greg-cp80'
+  | 'greg-pianet'
+  | 'greg-wurlitzer'
+  | 'splendid-grand-piano';
 
 export interface SampleSpec {
   /** Biblioteca padrão ou uma declarada em `sampleLibraries` do arquivo de biblioteca. */
@@ -194,6 +204,34 @@ export const SAMPLE_LIBRARY_FILES: Record<SampleLibrary, { path: string; name: s
   salamander: {
     path: 'Salamander/SalamanderGrandPiano-master/Salamander Grand Piano V3.sfz',
     name: 'Salamander Grand Piano V3',
+  },
+  'meta-piano': {
+    path: 'MetaPiano/meta-piano/meta-piano.sfz',
+    name: 'Meta Piano',
+  },
+  'meta-nylon-guitar': {
+    path: 'MetaNylonGuitar/meta-nylon-guitar/meta-nylon-guitar.sfz',
+    name: 'Meta Nylon Guitar',
+  },
+  'meta-steel-guitar': {
+    path: 'MetaSteelGuitar/meta-steel-guitar/meta-steel-guitar.sfz',
+    name: 'Meta Steel Guitar',
+  },
+  'greg-cp80': {
+    path: 'GregSullivan/GregSullivan.E-Pianos-master/CP80/CP80.sfz',
+    name: 'Greg Sullivan CP80',
+  },
+  'greg-pianet': {
+    path: 'GregSullivan/GregSullivan.E-Pianos-master/Pianet T/Pianet T.sfz',
+    name: 'Greg Sullivan Pianet T',
+  },
+  'greg-wurlitzer': {
+    path: 'GregSullivan/GregSullivan.E-Pianos-master/Wurlitzer EP200/Wurlitzer EP200.sfz',
+    name: 'Greg Sullivan Wurlitzer EP200',
+  },
+  'splendid-grand-piano': {
+    path: 'Splendid/SplendidGrandPiano-master/Splendid Grand Piano.sfz',
+    name: 'Splendid Grand Piano',
   },
 };
 
@@ -515,5 +553,68 @@ export const COLLECTION_SETS: CollectionSet[] = [
       r: { preset: 'arena', db: -8 },
       d: { preset: 'echo', db: -12 },
     })],
+  ]],
+];
+
+/**
+ * Expansões fora dos 40/64: bibliotecas opcionais da Loja (Meta Open Sound,
+ * CC0). Só entram no concert gerado quando a biblioteca está instalada — assim
+ * a Factory 40 continua com 40 timbres e quem instala ganha os patches extras.
+ */
+export const OPTIONAL_SETS: CollectionSet[] = [
+  ['Meta Open Sound', [
+    ['Meta Piano', [
+      S(-2, 0, 127, 'Piano vertical Meta', {
+        library: 'meta-piano', loop: false, velocity: 1, polyphony: 64,
+      }),
+    ], PATCH_FX({ r: { preset: 'hall', db: -14 } })],
+    ['Meta Nylon Guitar', [
+      S(-3, 0, 127, 'Violão de nylon Meta', {
+        library: 'meta-nylon-guitar', loop: false, velocity: 1, polyphony: 24,
+      }),
+    ], PATCH_FX({
+      r: { preset: 'room', db: -16 },
+      d: { preset: 'echo', db: -20 },
+    })],
+    ['Meta Steel Guitar', [
+      S(-3, 0, 127, 'Violão de aço Meta', {
+        library: 'meta-steel-guitar', loop: false, velocity: 1, polyphony: 24,
+      }),
+    ], PATCH_FX({
+      inserts: [FX('calfNXT Compressor', 'default')],
+      r: { preset: 'room', db: -16 },
+      d: { preset: 'echo', db: -20 },
+    })],
+  ]],
+  ['Pianos extras', [
+    ['CP80 Electric Grand', [
+      S(-2, 0, 127, 'Yamaha CP80', {
+        library: 'greg-cp80', loop: false, velocity: 1, polyphony: 64,
+      }),
+    ], PATCH_FX({
+      inserts: [FX('calfNXT Chorus', 'subtle')],
+      r: { preset: 'plate', db: -16 },
+    })],
+    ['Pianet T', [
+      S(-3, 0, 127, 'Hohner Pianet T', {
+        library: 'greg-pianet', loop: false, velocity: 1, polyphony: 48,
+      }),
+    ], PATCH_FX({
+      r: { preset: 'room', db: -16 },
+      d: { preset: 'slap', db: -22 },
+    })],
+    ['Wurlitzer EP200', [
+      S(-3, 0, 127, 'Wurlitzer EP200', {
+        library: 'greg-wurlitzer', loop: false, velocity: 1, polyphony: 48,
+      }),
+    ], PATCH_FX({
+      inserts: [FX('calfNXT Compressor', 'default')],
+      r: { preset: 'room', db: -16 },
+    })],
+    ['Splendid Grand', [
+      S(-2, 0, 127, 'Steinway', {
+        library: 'splendid-grand-piano', loop: false, velocity: 1, polyphony: 64,
+      }),
+    ], PATCH_FX({ r: { preset: 'hall', db: -14 } })],
   ]],
 ];

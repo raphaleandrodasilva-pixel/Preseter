@@ -497,6 +497,33 @@ describe('buildCollectionConcert', () => {
     }
   });
 
+  it('acrescenta os patches Meta só quando a biblioteca está instalada', () => {
+    const sounds = makeSoundsFolder();
+    try {
+      const semMeta = buildCollectionConcert(plugins, { soundsFolder: sounds });
+      expect(semMeta.file.patches).toHaveLength(40);
+      expect(semMeta.file.sets.map((set) => set.name)).not.toContain('Meta Open Sound');
+
+      const meta = path.join(sounds, 'MetaPiano', 'meta-piano');
+      fs.mkdirSync(meta, { recursive: true });
+      fs.writeFileSync(path.join(meta, 'meta-piano.sfz'), '// fake');
+
+      const comMeta = buildCollectionConcert(plugins, { soundsFolder: sounds });
+      expect(comMeta.file.patches).toHaveLength(41);
+      expect(comMeta.file.sets.map((set) => set.name)).toContain('Meta Open Sound');
+      expect(
+        comMeta.file.patches.find((patch) => patch.name === 'Meta Piano')?.plugins?.[0]
+      ).toMatchObject({
+        sourceKind: 'sampler',
+        samplePath: 'MetaPiano/meta-piano/meta-piano.sfz',
+      });
+      expect(comMeta.skipped).toEqual([]);
+      expect(comMeta.missing).toEqual([]);
+    } finally {
+      removeTempDir(sounds);
+    }
+  });
+
   it('gera os 40 patches sem depender de plugins externos de instrumento', () => {
     const sounds = makeSoundsFolder();
     try {

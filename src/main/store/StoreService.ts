@@ -195,6 +195,15 @@ export class StoreService {
   private async loadCatalog(): Promise<void> {
     const embedded = await this.readEmbedded();
     const cached = await this.readCache();
+    // Catálogo embutido mais novo que o cache: o `store-sources.list` ainda não
+    // conhece os itens que chegaram nesta versão do app. Sem isso o item novo
+    // aparece na Loja sem link de download, porque o config é a fonte da verdade.
+    const newerEmbedded =
+      embedded.catalog &&
+      cached.catalog &&
+      catalogUpdatedAt(embedded.catalog) > catalogUpdatedAt(cached.catalog)
+        ? { previous: cached.catalog, next: embedded.catalog }
+        : null;
     if (
       cached.catalog &&
       (!embedded.catalog || catalogUpdatedAt(cached.catalog) >= catalogUpdatedAt(embedded.catalog))
@@ -214,6 +223,9 @@ export class StoreService {
     await this.loadSourceConfig();
     await this.loadLocalSources();
     await this.loadLegacyAddresses();
+    if (newerEmbedded && this.syncConfigWithCatalog(newerEmbedded.previous, newerEmbedded.next)) {
+      await this.writeConfigFile();
+    }
     this.mergeCatalogs();
     if (this.catalog.items.length === 0) {
       this.catalogError = embedded.error ?? cached.error ?? 'Catálogo da Loja vazio.';

@@ -7,7 +7,7 @@ import * as path from 'path';
 import { CONCERT_FILE_FORMAT, CONCERT_FILE_VERSION, DEFAULT_TEMPO } from '../../shared/constants';
 import { createDefaultConcertSettings, createEmptyLayout } from '../concert/ConcertFile';
 import { migrateConcertLayout } from '../../shared/concert-layout';
-import { COLLECTION_SETS, SAMPLE_LIBRARY_FILES, type CollectionLayerSpec, type CollectionSet, type EffectSpec } from '../../shared/collection-presets';
+import { COLLECTION_SETS, OPTIONAL_SETS, SAMPLE_LIBRARY_FILES, type CollectionLayerSpec, type CollectionSet, type EffectSpec } from '../../shared/collection-presets';
 import { buildPatchLayout } from '../../shared/collection-layouts';
 import { effectKey, findEffect } from '../../shared/effects/catalog';
 import { suggestPatchIcon } from '../../shared/patch-icons';
@@ -248,7 +248,26 @@ export function buildCollectionConcert(
   const missing = new Set<string>();
   let program = 0;
 
-  for (const [setName, patches] of options.sets ?? COLLECTION_SETS) {
+  const libraryReady = (layer: CollectionLayerSpec): boolean => {
+    if (! layer.sample) return true;
+    const library = options.sampleLibraries?.[layer.sample.library]
+      ?? SAMPLE_LIBRARY_FILES[layer.sample.library as keyof typeof SAMPLE_LIBRARY_FILES];
+    if (! library || ! options.soundsFolder) return false;
+    return existsSync(path.join(options.soundsFolder, library.path));
+  };
+
+  // Expansões (Meta Open Sound) só entram na coleção padrão, patch a patch,
+  // quando a biblioteca correspondente está instalada.
+  const optionalSets: CollectionSet[] = options.sets
+    ? []
+    : OPTIONAL_SETS
+        .map(([setName, patches]) => [
+          setName,
+          patches.filter(([, layers]) => layers.every(libraryReady)),
+        ] as CollectionSet)
+        .filter(([, patches]) => patches.length > 0);
+
+  for (const [setName, patches] of [...(options.sets ?? COLLECTION_SETS), ...optionalSets]) {
     const setId = nextId('set');
     let setOrder = 0;
     for (const [name, layers, meta] of patches) {

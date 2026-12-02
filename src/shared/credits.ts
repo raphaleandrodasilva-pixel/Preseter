@@ -84,6 +84,26 @@ export const CREDITS: CreditGroup[] = [
         license: 'CC BY 3.0',
         use: 'Piano de cauda',
       },
+      {
+        name: 'Meta Open Sound — Meta Piano, Meta Nylon Guitar, Meta Steel Guitar (Meta Creative Audio)',
+        license: 'CC0 1.0',
+        use: 'Pianos e violões opcionais da Loja',
+      },
+      {
+        name: 'Steinway D-274 / Keppy-Steinway-Piano (KaleidonKep99)',
+        license: 'CC BY-SA 4.0',
+        use: 'SoundFont opcional da Loja (download manual)',
+      },
+      {
+        name: 'Greg Sullivan E-Pianos — CP80, Pianet T, Wurlitzer EP200',
+        license: 'CC BY 3.0',
+        use: 'Pianos elétricos opcionais da Loja',
+      },
+      {
+        name: 'Splendid Grand Piano (AKAI, conversão de kinwie)',
+        license: 'Domínio público',
+        use: 'Piano acústico opcional da Loja',
+      },
     ],
   },
   {

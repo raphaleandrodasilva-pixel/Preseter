@@ -1940,6 +1940,360 @@
           "linkStatus": "unknown"
         }
       ]
+    },
+    {
+      "id": "meta-piano",
+      "type": "library",
+      "name": "Meta Piano (SFZ)",
+      "category": "Pianos",
+      "author": "Meta Open Sound",
+      "description": "Piano vertical de 88 teclas com 4 camadas de velocidade, em WAV 24 bits/48 kHz.",
+      "version": "1.0.0",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC0 1.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/facebookincubator/Meta-open-sound/blob/main/LICENSE",
+      "page": "https://github.com/facebookincubator/Meta-open-sound",
+      "tags": [
+        "piano",
+        "SFZ",
+        "acústico",
+        "CC0"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Opcional e grande. Traz mapa SFZ próprio e toca no sampler nativo.",
+      "format": "SFZ",
+      "approxBytes": 752311261,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/facebookincubator/Meta-open-sound/releases/download/meta-piano-v1.0.0/meta-open-sound-meta-piano-wav.zip",
+          "fileName": "meta-open-sound-meta-piano-wav.zip",
+          "page": "https://github.com/facebookincubator/Meta-open-sound",
+          "approxBytes": 752311261,
+          "destSubfolder": "MetaPiano",
+          "soundfontPatterns": ["*.sfz"],
+          "notes": "WAV 24 bits/48 kHz."
+        }
+      ]
+    },
+    {
+      "id": "meta-nylon-guitar",
+      "type": "library",
+      "name": "Meta Nylon Guitar (SFZ)",
+      "category": "Guitarras",
+      "author": "Meta Open Sound",
+      "description": "Violão de nylon (E2–B5) com três camadas dinâmicas e keyswitch de estilo.",
+      "version": "1.0.0",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC0 1.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/facebookincubator/Meta-open-sound/blob/main/LICENSE",
+      "page": "https://github.com/facebookincubator/Meta-open-sound",
+      "tags": [
+        "violão",
+        "nylon",
+        "SFZ",
+        "CC0"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Opcional. O keyswitch C1 alterna auto/finger/pick; o mapa padrão é o auto.",
+      "format": "SFZ",
+      "approxBytes": 423127309,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/facebookincubator/Meta-open-sound/releases/download/meta-nylon-guitar-v1.0.0/meta-open-sound-meta-nylon-guitar-wav.zip",
+          "fileName": "meta-open-sound-meta-nylon-guitar-wav.zip",
+          "page": "https://github.com/facebookincubator/Meta-open-sound",
+          "approxBytes": 423127309,
+          "destSubfolder": "MetaNylonGuitar",
+          "soundfontPatterns": ["*.sfz"],
+          "notes": "WAV 24 bits/48 kHz."
+        }
+      ]
+    },
+    {
+      "id": "meta-steel-guitar",
+      "type": "library",
+      "name": "Meta Steel Guitar (SFZ)",
+      "category": "Guitarras",
+      "author": "Meta Open Sound",
+      "description": "Violão de aço (E2–C6) com três camadas de velocidade e uma região por corda.",
+      "version": "1.0.0",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC0 1.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/facebookincubator/Meta-open-sound/blob/main/LICENSE",
+      "page": "https://github.com/facebookincubator/Meta-open-sound",
+      "tags": [
+        "violão",
+        "aço",
+        "SFZ",
+        "CC0"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Opcional. Cada corda é uma região com grupo/off_by; o canal 1 usa a primeira posição.",
+      "format": "SFZ",
+      "approxBytes": 663385210,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/facebookincubator/Meta-open-sound/releases/download/meta-steel-guitar-v1.0.0/meta-open-sound-meta-steel-guitar-wav.zip",
+          "fileName": "meta-open-sound-meta-steel-guitar-wav.zip",
+          "page": "https://github.com/facebookincubator/Meta-open-sound",
+          "approxBytes": 663385210,
+          "destSubfolder": "MetaSteelGuitar",
+          "soundfontPatterns": ["*.sfz"],
+          "notes": "WAV 24 bits/48 kHz."
+        }
+      ]
+    },
+    {
+      "id": "steinway-d-274",
+      "type": "library",
+      "name": "Steinway D-274 (SF2)",
+      "category": "Pianos",
+      "author": "KaleidonKep99 (Keppy)",
+      "description": "Piano de concerto Steinway D-274 em SoundFont, com vários presets de fábrica.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "github",
+      "license": "CC BY-SA 4.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/tongxunlu/Steinway-D-274",
+      "page": "https://github.com/tongxunlu/Steinway-D-274",
+      "tags": [
+        "SF2",
+        "piano",
+        "Steinway",
+        "CC BY-SA"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Distribuído em 8 partes .rar: baixe, extraia e abra o .sf2 no Preseter. Crédito obrigatório: KaleidonKep99 (Keppy-Steinway-Piano).",
+      "format": "SF2",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SF2",
+          "kind": "manual",
+          "page": "https://github.com/tongxunlu/Steinway-D-274",
+          "approxBytes": 0,
+          "manualReason": "O repositório publica 8 partes .rar; a extração é manual.",
+          "notes": "Baixe as 8 partes, extraia o .sf2 e abra no Preseter.",
+          "linkStatus": "unknown"
+        }
+      ]
+    },
+    {
+      "id": "greg-cp80",
+      "type": "library",
+      "name": "Greg Sullivan CP80 (SFZ)",
+      "category": "Pianos elétricos",
+      "author": "Greg Sullivan",
+      "description": "Yamaha CP80 em SFZ, com três camadas de velocidade.",
+      "version": "atual",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC BY 3.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+      "page": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+      "tags": [
+        "piano elétrico",
+        "SFZ",
+        "CP80",
+        "CC BY"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "O zip traz também o Pianet T e o Wurlitzer EP200; cada um tem item próprio.",
+      "format": "SFZ",
+      "approxBytes": 19250842,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/archive/refs/heads/master.zip",
+          "fileName": "GregSullivan.E-Pianos-master.zip",
+          "page": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+          "approxBytes": 19250842,
+          "destSubfolder": "GregSullivan",
+          "soundfontPatterns": [
+            "CP80.sfz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greg-pianet",
+      "type": "library",
+      "name": "Greg Sullivan Pianet T (SFZ)",
+      "category": "Pianos elétricos",
+      "author": "Greg Sullivan",
+      "description": "Hohner Pianet T em SFZ.",
+      "version": "atual",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC BY 3.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+      "page": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+      "tags": [
+        "piano elétrico",
+        "SFZ",
+        "Pianet",
+        "CC BY"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Mesmo zip do CP80; usa o mapa do Pianet T.",
+      "format": "SFZ",
+      "approxBytes": 19250842,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/archive/refs/heads/master.zip",
+          "fileName": "GregSullivan.E-Pianos-master.zip",
+          "page": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+          "approxBytes": 19250842,
+          "destSubfolder": "GregSullivan",
+          "soundfontPatterns": [
+            "Pianet T.sfz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greg-wurlitzer",
+      "type": "library",
+      "name": "Greg Sullivan Wurlitzer EP200 (SFZ)",
+      "category": "Pianos elétricos",
+      "author": "Greg Sullivan",
+      "description": "Wurlitzer EP200 em SFZ.",
+      "version": "atual",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC BY 3.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+      "page": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+      "tags": [
+        "piano elétrico",
+        "SFZ",
+        "Wurlitzer",
+        "CC BY"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Mesmo zip do CP80; usa o mapa do Wurlitzer.",
+      "format": "SFZ",
+      "approxBytes": 19250842,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/GregSullivan.E-Pianos/archive/refs/heads/master.zip",
+          "fileName": "GregSullivan.E-Pianos-master.zip",
+          "page": "https://github.com/sfzinstruments/GregSullivan.E-Pianos",
+          "approxBytes": 19250842,
+          "destSubfolder": "GregSullivan",
+          "soundfontPatterns": [
+            "Wurlitzer EP200.sfz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "splendid-grand-piano",
+      "type": "library",
+      "name": "Splendid Grand Piano (SFZ)",
+      "category": "Pianos",
+      "author": "AKAI",
+      "description": "Steinway em SFZ, domínio público.",
+      "version": "atual",
+      "tier": "verified",
+      "source": "github",
+      "license": "Domínio público",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/sfzinstruments/SplendidGrandPiano",
+      "page": "https://github.com/sfzinstruments/SplendidGrandPiano",
+      "tags": [
+        "piano",
+        "SFZ",
+        "Steinway",
+        "domínio público"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Amostras AKAI em domínio público, convertidas por kinwie.",
+      "format": "SFZ",
+      "approxBytes": 74509312,
+      "variants": [
+        {
+          "os": "all",
+          "arch": ["x64", "arm64"],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/SplendidGrandPiano/archive/refs/heads/master.zip",
+          "fileName": "SplendidGrandPiano-master.zip",
+          "page": "https://github.com/sfzinstruments/SplendidGrandPiano",
+          "approxBytes": 74509312,
+          "destSubfolder": "Splendid",
+          "soundfontPatterns": [
+            "Splendid Grand Piano.sfz"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -174,6 +174,64 @@ describe('StoreService', () => {
     expect(snapshot.lastCheckedAt).toBe('2026-02-01T00:00:00.000Z');
   });
 
+  it('adiciona ao config os links dos itens que chegaram no catálogo embutido novo', async () => {
+    const piano = item({
+      id: 'new-piano',
+      name: 'Piano novo',
+      variants: [
+        variant({
+          url: 'https://github.com/example/piano/releases/download/v1.0/Piano.zip',
+          fileName: 'Piano.zip',
+          resolve: 'head',
+          repository: undefined,
+          assetPattern: undefined,
+        }),
+      ],
+    });
+    const semLink = item({ id: 'sem-link', name: 'Item sem link' });
+
+    // Cache antigo (só o plugin) + config antigo (só o link do plugin).
+    await fs.writeFile(
+      path.join(userData, 'store-catalog.json'),
+      JSON.stringify({
+        catalog: catalog(item(), semLink),
+        checkedAt: '2026-01-01T00:00:00.000Z',
+        etag: null,
+      }),
+      'utf8'
+    );
+    await fs.writeFile(
+      path.join(userData, 'store-sources.list'),
+      'source main https://example.com/main.json\n' +
+        'address plugin windows https://github.com/example/plugin/releases/download/v1.0/Plugin-Windows.zip\n',
+      'utf8'
+    );
+    // Catálogo embutido novo, com o piano que o config ainda não conhece.
+    await fs.writeFile(
+      path.join(appPath, 'store', 'store-catalog.json'),
+      JSON.stringify({
+        ...catalog(item(), semLink, piano),
+        updatedAt: '2026-06-01T00:00:00.000Z',
+      }),
+      'utf8'
+    );
+
+    const store = service(createInstaller());
+    const snapshot = await store.snapshot();
+    expect(snapshot.source).toBe('embedded');
+    const novo = snapshot.items.find((entry) => entry.id === 'new-piano');
+    expect(novo?.variant?.url).toBe(
+      'https://github.com/example/piano/releases/download/v1.0/Piano.zip'
+    );
+    // Item que já existia sem link no config continua sem link (remoção é intencional).
+    const antigo = snapshot.items.find((entry) => entry.id === 'sem-link');
+    expect(antigo?.variant?.url).toBeUndefined();
+
+    await expect(
+      fs.readFile(path.join(userData, 'store-sources.list'), 'utf8')
+    ).resolves.toContain('address new-piano windows');
+  });
+
   it('downloads through the shared installer and returns updated statuses', async () => {
     const installer = createInstaller();
     const store = service(installer);
