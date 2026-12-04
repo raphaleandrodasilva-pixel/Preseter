@@ -1,2 +1,32 @@
-# Material de teste do separador (arquivos grandes, não versionar)
+node_modules/
+dist/
+release/
+release-new/
+release-*/
+.env
+.env.*
+!.env.example
+*.log
+docs/*.pdf
+pdf/
+presets/*.json
+
+# SDK ASIO da Steinberg: licença própria, obtido separadamente e não versionado.
+# O engine usa os headers ASIO embutidos no JUCE.
+asio/
+
+# Motor nativo (JUCE)
+engine/build/
+engine/build-*/
+engine/.cache/
+engine/vst2-sdk/
+engine/CMakeUserPresets.json
+
+# OpenWurli (Rust)
+engine/third_party/openwurli/target/
+
+# Testes
+coverage/
+
+# Material de teste do separador (arquivos grandes, nao versionar)
 /testdata/
