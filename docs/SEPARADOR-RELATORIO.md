@@ -203,6 +203,40 @@ Para o caso de uso do Rafael — **ter o teclado/piano em faixa própria** — i
 
 Em compensação, o 6s reconstrói pior (15,75 dB contra 22,03 dB).
 
+### 6.6 Música real — Felipe Rodrigues, "Grandes Coisas" (ao vivo)
+
+Trecho 2:00–3:00, MP3 192 kbps 48 kHz → WAV 44,1 kHz estéreo. Modelo 6s.
+
+| Métrica | Valor |
+|---|---|
+| **Tempo** | **8,97 min** (8,97× tempo real) |
+| **RAM de pico** | **6,43 GB** |
+| Faixas | 6, duração exata |
+| Reconstrução | **22,08 dB** |
+| Modelo 6s em material real | igualou o 4s em reconstrução (o sintético tinha piorado) |
+
+Níveis:
+
+| Faixa | Pico | RMS |
+|---|---|---|
+| `drums` | −2,72 | −16,72 |
+| `bass` | −11,07 | −20,42 |
+| `other` | −9,54 | −28,29 |
+| `vocals` | −1,99 | −17,17 |
+| `guitar` | −6,17 | −23,49 |
+| **`piano`** | −18,95 | **−49,58** |
+
+**Achado importante — `piano` saiu praticamente vazio** (−49,6 dB RMS, só transientes).
+Duas explicações possíveis:
+1. o trecho realmente não tem teclado/piano; ou
+2. o teclado caiu em `other`/`guitar` — a fraqueza conhecida do `6s`, que o próprio plano previa.
+
+Isso vai direto ao ponto que importa para o Rafael (tecladista). Precisa ser resolvido no ouvido:
+ouvir `03 Outros` e `06 Piano` e ver onde o teclado foi parar.
+
+Correlação entre faixas separadas (proxy de vazamento): todas baixas (máx. **0,32** entre `other` e `guitar`),
+sem sinal de contaminação grosseira.
+
 ## 7. Conclusão e recomendação
 
 ### O que ficou provado
