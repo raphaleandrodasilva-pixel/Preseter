@@ -6,7 +6,8 @@ Data: 03/12/2026.
 Ambiente: Windows x64, MSVC 14.44.35207 (VS 2022 Build Tools), CMake 4.4.4.
 
 > Status: **concluída** — aguardando o G0 (julgamento de ouvido com música real).
-> Medidor usado: `testdata/s0/medir.mjs` (entra no `.gitignore`; artefato do spike).
+> Medidor: `scripts/separador/medir.mjs`.
+> Build do separador no Linux: `docs/SEPARADOR-BUILD-LINUX.md` (`scripts/separador/build-demucs.sh`).
 
 ---
 

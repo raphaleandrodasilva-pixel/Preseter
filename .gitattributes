@@ -4,3 +4,6 @@
 *.zip -text
 *.sf2 -text
 *.sfz -text
+
+# Scripts de shell: sempre LF, senão não executam no Linux.
+*.sh text eol=lf
