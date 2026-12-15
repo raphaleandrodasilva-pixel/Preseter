@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { TemplateReadiness } from '@shared/template-requirements';
 import { useAppContext } from '../../context/AppContext';
 
@@ -25,12 +25,23 @@ export const TemplatePrepareModal: React.FC<TemplatePrepareModalProps> = ({
   onClose,
   onProceed,
 }) => {
-  const { downloadCollection, rescanVstPlugins, openCollectionInstaller } = useAppContext();
+  const { downloadCollection, rescanVstPlugins, openCollectionInstaller, collectionStatus, collectionProgress } =
+    useAppContext();
   const [readiness, setReadiness] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Caminho do instalador baixado (itens .exe/.msi). */
+  /** Caminho do instalador baixado (itens instaláveis da Loja). */
   const [installers, setInstallers] = useState<Record<string, string>>({});
+
+  // Progresso do lote: só vale quando o evento é de um item que este modal está baixando.
+  const batchIds = useMemo(() => new Set(readiness.missingIds), [readiness.missingIds]);
+  const liveProgress = collectionProgress && batchIds.has(collectionProgress.item.id) ? collectionProgress : null;
+  const overall = busy ? liveProgress?.overall ?? null : null;
+  const percent = busy
+    ? overall?.percent ?? liveProgress?.item.percent
+    : undefined;
+  const statusPercent = (id: string): number | undefined =>
+    collectionStatus.find((item) => item.id === id)?.percent;
 
   const download = async () => {
     setBusy(true);
@@ -87,31 +98,77 @@ export const TemplatePrepareModal: React.FC<TemplatePrepareModalProps> = ({
               {' '}(~{formatBytes(readiness.approxBytes)}).
             </p>
             <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-lg p-2" style={{ background: '#111113' }}>
-              {readiness.missing.map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-200">
-                  <span className="min-w-0 truncate" title={item.name}>
-                    {item.name}
-                    <span className="ml-1 text-[9px]" style={{ color: '#6E6E73' }}>{item.kind}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <span className="text-[9px]" style={{ color: '#8E8E93' }}>{formatBytes(item.approxBytes)}</span>
-                    {installers[item.id] && (
-                      <button
-                        type="button"
-                        className="rounded px-1.5 py-0.5 text-[9px]"
-                        style={{ background: '#3A3A3C', color: '#E5E5EA' }}
-                        onClick={() => void openCollectionInstaller(installers[item.id])}
-                      >
-                        Abrir instalador
-                      </button>
+              {readiness.missing.map((item) => {
+                const itemPercent = busy ? statusPercent(item.id) : undefined;
+                return (
+                  <li key={item.id} className="flex flex-col gap-1 text-[11px] text-slate-200">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate" title={item.name}>
+                        {item.name}
+                        <span className="ml-1 text-[9px]" style={{ color: '#6E6E73' }}>{item.kind}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="text-[9px]" style={{ color: '#8E8E93' }}>
+                          {itemPercent !== undefined ? `${Math.round(itemPercent)}%` : formatBytes(item.approxBytes)}
+                        </span>
+                        {installers[item.id] && (
+                          <button
+                            type="button"
+                            className="rounded px-1.5 py-0.5 text-[9px]"
+                            style={{ background: '#3A3A3C', color: '#E5E5EA' }}
+                            onClick={() => void openCollectionInstaller(installers[item.id])}
+                          >
+                            Abrir instalador
+                          </button>
+                        )}
+                      </span>
+                    </span>
+                    {itemPercent !== undefined && itemPercent < 100 && (
+                      <span className="block h-0.5 overflow-hidden rounded-full" style={{ background: '#242426' }}>
+                        <span
+                          className="block h-full rounded-full transition-[width] duration-200"
+                          style={{ width: `${itemPercent}%`, background: '#0A84FF' }}
+                        />
+                      </span>
                     )}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
+            {busy && (
+              <div className="mt-3" aria-live="polite">
+                <div className="flex items-center justify-between gap-2 text-[10px]" style={{ color: '#9A9AA0' }}>
+                  <span>
+                    {overall
+                      ? `Baixando ${Math.min(overall.completed + 1, overall.total)} de ${overall.total} item(ns)`
+                      : 'Preparando download…'}
+                  </span>
+                  <span>{percent !== undefined ? `${Math.round(percent)}%` : ''}</span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Progresso do download"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent !== undefined ? Math.round(percent) : undefined}
+                  className="mt-1 h-1.5 overflow-hidden rounded-full"
+                  style={{ background: '#242426' }}
+                >
+                  <div
+                    className="h-full rounded-full transition-[width] duration-200"
+                    style={{ width: `${percent ?? 15}%`, background: '#0A84FF' }}
+                  />
+                </div>
+                {overall && overall.totalBytes > 0 && (
+                  <div className="mt-1 text-right text-[9px]" style={{ color: '#6E6E73' }}>
+                    {formatBytes(overall.receivedBytes)} de {formatBytes(overall.totalBytes)}
+                  </div>
+                )}
+              </div>
+            )}
             {error && <div className="mt-2 text-[10px]" style={{ color: '#FF8A80' }}>{error}</div>}
             <p className="mt-2 text-[10px] leading-relaxed" style={{ color: '#8E8E93' }}>
-              Instaladores (.exe/.msi) são baixados e precisam ser executados. Itens manuais abrem na Loja.
+              Os instaladores baixados precisam ser executados manualmente. Itens manuais abrem na Loja.
               O template cria os patches; alguns instrumentos ainda podem precisar ser adicionados ao patch.
             </p>
           </>

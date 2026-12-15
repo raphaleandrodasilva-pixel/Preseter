@@ -965,9 +965,21 @@ export interface AudioDeviceSnapshot {
   midiInputs: Array<{ name: string; identifier: string; enabled: boolean }>;
 }
 
+/** Relógio do servidor JACK/PipeWire: taxa e buffer são do servidor. */
+export interface SystemAudioClock {
+  /** false quando não há `pw-metadata` (outro JACK, macOS, Windows…). */
+  supported: boolean;
+  rate: number | null;
+  quantum: number | null;
+  forcedRate: number | null;
+  forcedQuantum: number | null;
+  /** Duração de um bloco em ms (quantum ÷ taxa). */
+  blockMs: number | null;
+  error?: string;
+}
+
 /** Estado do modo de desempenho máximo (Configurações → Áudio). */
-export interface AudioPerformanceStatus {
-  enabled: boolean;
+export interface AudioPerformanceStatus {  enabled: boolean;
   supported: boolean;
   method: 'powercfg' | 'cpupower' | 'powerprofilesctl' | 'none';
   onAc: boolean;

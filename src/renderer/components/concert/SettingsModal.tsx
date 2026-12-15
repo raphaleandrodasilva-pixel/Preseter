@@ -7,6 +7,7 @@ import type {
   RecordingFormat,
   SamplerInterpolation,
   ScrollSpeed,
+  SystemAudioClock,
 } from '@shared/types';
 import { useAppContext } from '../../context/AppContext';
 import { LANGUAGES, type Language } from '@shared/i18n';
@@ -38,7 +39,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
     midiDevices, midiError, midiLastMessage, openMidiInputs, selectedMidiOutputId, listMidiDevices, openMidiPort,
     scannedPlugins, loadedPlugins, scanVstPlugins, rescanVstPlugins, unblacklistVstPlugin, addVstPluginFolder, removeVstPluginFolder,
     hideVstPlugin, showVstPlugin, hiddenPluginIds,
-    loadVstPlugin, unloadVstPlugin, setVstParameter,
+    loadVstPlugin,
     audioDevices, audioSettings, refreshAudioSettings, startAudio, stopAudio,
     preferences, updatePreferences, layout, vstScanReport,
     midiMonitor, clearMidiMonitor,
@@ -49,7 +50,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
   const [availableOpen, setAvailableOpen] = useState(false);
   /** Relatório de varredura (log) em janela própria. */
   const [pluginLogOpen, setPluginLogOpen] = useState(false);
-  const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
   const [audioType, setAudioType] = useState('');
   const [audioInput, setAudioInput] = useState('');
   const [audioOutput, setAudioOutput] = useState('');
@@ -59,6 +59,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
   const [audioOutputPairs, setAudioOutputPairs] = useState(1);
   const [audioBusy, setAudioBusy] = useState(false);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
+  /** Relógio do servidor JACK/PipeWire (Linux): lido/escrito por pw-metadata. */
+  const [systemClock, setSystemClock] = useState<SystemAudioClock | null>(null);
+  const [systemClockLoading, setSystemClockLoading] = useState(false);
+  const [serverQuantum, setServerQuantum] = useState(256);
+  const [serverRate, setServerRate] = useState(48000);
   const [performanceStatus, setPerformanceStatus] = useState<AudioPerformanceStatus | null>(null);
   const platform = window.electronAPI.platform;
   const isWindows = platform === 'win32';
@@ -141,6 +146,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
   const jackAvailable = isLinux && audioDevices?.jackAvailable === true;
   const jackSupported = isLinux && audioDevices?.jackSupported === true;
   const jackSelected = isLinux && /jack/i.test(audioType);
+
+  /** Lê o relógio do servidor e sincroniza os seletores com o que está valendo. */
+  const loadServerClock = React.useCallback(async () => {
+    try {
+      const clock = await window.electronAPI.systemAudioGet();
+      setSystemClock(clock);
+      if (clock.rate) setServerRate(clock.rate);
+      if (clock.quantum) setServerQuantum(clock.quantum);
+    } catch (error) {
+      setSystemClock({
+        supported: false,
+        rate: null,
+        quantum: null,
+        forcedRate: null,
+        forcedQuantum: null,
+        blockMs: null,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, []);
+
+  /** Aplica buffer/taxa no servidor e reinicia o áudio para abrir no novo bloco. */
+  const applyServerClock = React.useCallback(async () => {
+    setSystemClockLoading(true);
+    setAudioBusy(true);
+    try {
+      const clock = await window.electronAPI.systemAudioSet({
+        quantum: serverQuantum,
+        rate: serverRate,
+      });
+      setSystemClock(clock);
+      if (clock.error) {
+        setAudioNotice(`Servidor não aceitou o ajuste: ${clock.error}`);
+        return;
+      }
+      const restart = await window.electronAPI.audioRestart();
+      setAudioNotice(
+        restart.devices.running
+          ? `Servidor em ${clock.rate} Hz · buffer ${clock.quantum}. Áudio reiniciado.`
+          : 'Servidor ajustado, mas o áudio não reabriu. Confira o backend.'
+      );
+      await refreshAudioSettings(true);
+    } catch (error) {
+      setAudioNotice(error instanceof Error ? error.message : 'Falha ao ajustar o servidor.');
+    } finally {
+      setSystemClockLoading(false);
+      setAudioBusy(false);
+    }
+  }, [serverQuantum, serverRate, refreshAudioSettings]);
+
+  // No Linux o buffer/taxa do JACK vêm do servidor: lê ao abrir a aba Áudio.
+  useEffect(() => {
+    if (tab !== 'audio' || !isLinux) return;
+    void loadServerClock();
+  }, [tab, isLinux, loadServerClock]);
 
   const accentBtn: React.CSSProperties = {
     background: '#0A84FF',
@@ -466,9 +526,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                   )
                 )}
                 {jackSelected && (
-                  <p className="rounded-lg border border-sky-700/50 bg-sky-950/30 p-2 text-[11px] text-sky-200">
-                    O JACK usa a taxa de amostragem e o buffer do servidor. Ajuste esses valores no jackd/PipeWire, não aqui.
-                  </p>
+                  <div className="space-y-2 rounded-lg border border-sky-700/50 bg-sky-950/30 p-2 text-[11px] text-sky-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">Servidor JACK/PipeWire</span>
+                      <span className="tabular-nums" style={{ color: '#BAE6FD' }}>
+                        {systemClock?.supported && systemClock.rate && systemClock.quantum
+                          ? `${systemClock.rate} Hz · buffer ${systemClock.quantum} · ${
+                              systemClock.blockMs ? systemClock.blockMs.toFixed(1) : '—'
+                            } ms/bloco`
+                          : systemClockLoading
+                            ? 'Lendo…'
+                            : 'Indisponível'}
+                      </span>
+                    </div>
+                    {systemClock?.supported ? (
+                      <>
+                        <div className="flex flex-wrap items-end gap-2">
+                          <label className="text-[10px]" style={{ color: '#BAE6FD' }}>
+                            Buffer (samples)
+                            <select
+                              value={serverQuantum}
+                              onChange={(event) => setServerQuantum(Number(event.target.value))}
+                              className="hw-inset mt-1 block px-2 py-1 text-xs text-slate-100"
+                            >
+                              {[64, 128, 256, 512, 1024].map((size) => (
+                                <option key={size} value={size}>{size}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="text-[10px]" style={{ color: '#BAE6FD' }}>
+                            Taxa (Hz)
+                            <select
+                              value={serverRate}
+                              onChange={(event) => setServerRate(Number(event.target.value))}
+                              className="hw-inset mt-1 block px-2 py-1 text-xs text-slate-100"
+                            >
+                              {[44100, 48000, 88200, 96000].map((rate) => (
+                                <option key={rate} value={rate}>{rate}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="hw-squarebtn px-3 py-1.5 text-[10px] disabled:opacity-40"
+                            style={{ color: '#EDEDEF' }}
+                            disabled={audioBusy || systemClockLoading}
+                            onClick={() => void applyServerClock()}
+                          >
+                            {systemClockLoading ? 'Aplicando…' : 'Aplicar e reiniciar áudio'}
+                          </button>
+                        </div>
+                        <p style={{ color: '#7DD3FC' }}>
+                          O servidor manda na taxa e no buffer. Mudar aqui afeta todo o sistema
+                          (PipeWire); o áudio do Preseter reinicia para abrir no novo bloco.
+                        </p>
+                        {systemClock.error && <p style={{ color: '#FCA5A5' }}>{systemClock.error}</p>}
+                      </>
+                    ) : (
+                      <p style={{ color: '#7DD3FC' }}>
+                        Ajuste no servidor: <code>pw-metadata -n settings 0 clock.quantum 256</code>.
+                        {systemClock?.error ? ` ${systemClock.error}` : ''}
+                      </p>
+                    )}
+                  </div>
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block text-xs" style={{ color: '#9A9AA0' }}>
@@ -496,68 +616,83 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                   <label className="block text-xs" style={{ color: '#9A9AA0' }}>
                     Taxa de amostragem
                     <select
-                      value={sampleRate}
+                      value={jackSelected ? (systemClock?.rate ?? sampleRate) : sampleRate}
                       disabled={followDevice || jackSelected}
                       onChange={(event) => setSampleRate(Number(event.target.value))}
                       className="hw-inset mt-1 w-full px-2 py-2 text-xs text-slate-100 disabled:opacity-50"
                     >
-                      {availableSampleRates.map((rate) => <option key={rate} value={rate}>{rate} Hz</option>)}
+                      {availableSampleRates
+                        .concat(
+                          jackSelected && systemClock?.rate && !availableSampleRates.includes(systemClock.rate)
+                            ? [systemClock.rate]
+                            : []
+                        )
+                        .map((rate) => <option key={rate} value={rate}>{rate} Hz</option>)}
                     </select>
                   </label>
                   <label className="block text-xs" style={{ color: '#9A9AA0' }}>
                     Tamanho do buffer
                     <select
-                      value={bufferSize}
+                      value={jackSelected ? (systemClock?.quantum ?? bufferSize) : bufferSize}
                       disabled={followDevice || jackSelected}
                       onChange={(event) => setBufferSize(Number(event.target.value))}
                       className="hw-inset mt-1 w-full px-2 py-2 text-xs text-slate-100 disabled:opacity-50"
                     >
-                      {availableBufferSizes.map((size) => <option key={size} value={size}>{size} samples</option>)}
+                      {availableBufferSizes
+                        .concat(
+                          jackSelected && systemClock?.quantum && !availableBufferSizes.includes(systemClock.quantum)
+                            ? [systemClock.quantum]
+                            : []
+                        )
+                        .map((size) => <option key={size} value={size}>{size} samples</option>)}
                     </select>
                   </label>
                 </div>
-                <label className="flex items-start gap-2 text-xs" style={{ color: '#C6C6CB' }}>
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    style={{ accentColor: '#0A84FF' }}
-                    checked={followDevice}
-                    disabled={jackSelected}
-                    onChange={(event) => setFollowDevice(event.target.checked)}
-                  />
-                  <span>
-                    <span className="font-semibold text-white">Seguir o dispositivo</span>
-                    <span className="mt-0.5 block" style={{ color: '#9A9AA0' }}>
-                      Não envia taxa nem buffer: usa o que o driver abriu. Desmarcado (padrão), a
-                      sua escolha é aplicada; se o driver recusar, o app avisa aqui embaixo.
+                {!jackSelected && (
+                  <label className="flex items-start gap-2 text-xs" style={{ color: '#C6C6CB' }}>
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      style={{ accentColor: '#0A84FF' }}
+                      checked={followDevice}
+                      onChange={(event) => setFollowDevice(event.target.checked)}
+                    />
+                    <span>
+                      <span className="font-semibold text-white">Seguir o dispositivo</span>
+                      <span className="mt-0.5 block" style={{ color: '#9A9AA0' }}>
+                        Não envia taxa nem buffer: usa o que o driver abriu. Desmarcado (padrão), a
+                        sua escolha é aplicada; se o driver recusar, o app avisa aqui embaixo.
+                      </span>
                     </span>
-                  </span>
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className="hw-squarebtn px-3 py-1.5 text-[10px] disabled:opacity-40"
-                    style={{ color: '#EDEDEF' }}
-                    disabled={audioBusy || !currentAudio}
-                    onClick={() => {
-                      if (!currentAudio) return;
-                      setSampleRate(currentAudio.sampleRate);
-                      setBufferSize(currentAudio.bufferSize);
-                      setFollowDevice(false);
-                      setAudioNotice(
-                        `Configuração do driver: ${currentAudio.sampleRate} Hz · buffer ${currentAudio.bufferSize}. Clique em “Aplicar e iniciar áudio”.`
-                      );
-                    }}
-                    title="Copia a taxa e o buffer que o driver está usando para os campos acima"
-                  >
-                    Usar a configuração do driver
-                  </button>
-                  {currentAudio && (
-                    <span className="text-[10px]" style={{ color: '#8E8E93' }}>
-                      Driver agora: {currentAudio.sampleRate} Hz · buffer {currentAudio.bufferSize}
-                    </span>
-                  )}
-                </div>
+                  </label>
+                )}
+                {!jackSelected && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="hw-squarebtn px-3 py-1.5 text-[10px] disabled:opacity-40"
+                      style={{ color: '#EDEDEF' }}
+                      disabled={audioBusy || !currentAudio}
+                      onClick={() => {
+                        if (!currentAudio) return;
+                        setSampleRate(currentAudio.sampleRate);
+                        setBufferSize(currentAudio.bufferSize);
+                        setFollowDevice(false);
+                        setAudioNotice(
+                          `Configuração do driver: ${currentAudio.sampleRate} Hz · buffer ${currentAudio.bufferSize}. Clique em “Aplicar e iniciar áudio”.`
+                        );
+                      }}
+                      title="Copia a taxa e o buffer que o driver está usando para os campos acima"
+                    >
+                      Usar a configuração do driver
+                    </button>
+                    {currentAudio && (
+                      <span className="text-[10px]" style={{ color: '#8E8E93' }}>
+                        Driver agora: {currentAudio.sampleRate} Hz · buffer {currentAudio.bufferSize}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <label className="block text-xs" style={{ color: '#9A9AA0' }}>
                   Saídas estéreo
                   <select
@@ -1148,54 +1283,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                 )}
                   </>
                 )}
-              </section>
-              <section>
-                <h4 className="hw-label mb-2">Carregados ({loadedPlugins.length})</h4>
-                <div className="space-y-1.5">
-                  {loadedPlugins.map((p) => {
-                    const layerId = p.layerId ?? p.id;
-                    const open = activeLayerId === layerId;
-                    return (
-                      <div key={layerId} className="hw-inset overflow-hidden">
-                        <div className="flex cursor-pointer items-center gap-2 px-3 py-2" onClick={() => setActiveLayerId(open ? null : layerId)}>
-                          <span className="min-w-0 flex-1 truncate text-xs font-medium" style={{ color: '#EDEDEF' }}>{p.name}</span>
-                          <span className="text-[10px]" style={{ color: '#9A9AA0' }}>{open ? '▾' : '▸'}</span>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); void unloadVstPlugin(layerId); }}
-                            className="rounded px-1.5 text-xs hover:text-red-300"
-                            style={{ color: '#9A9AA0' }}
-                            title="Descarregar"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                        {open && (
-                          <div className="space-y-2 border-t px-3 py-2" style={{ borderColor: '#3A3A3C' }}>
-                            {p.parameters.length === 0 && <p className="text-[11px]" style={{ color: '#9A9AA0' }}>Sem parâmetros expostos.</p>}
-                            {p.parameters.map((param) => (
-                              <div key={param.id}>
-                                <div className="mb-0.5 flex justify-between text-[11px]">
-                                  <span style={{ color: '#9A9AA0' }}>{param.name}</span>
-                                  <span className="hw-badge tabular-nums" style={{ fontSize: 10 }}>{param.value.toFixed(2)}</span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min={param.minValue}
-                                  max={param.maxValue}
-                                  step={(param.maxValue - param.minValue) / 100}
-                                  value={param.value}
-                                  onChange={(e) => void setVstParameter(layerId, param.id, parseFloat(e.target.value))}
-                                  className="w-full"
-                                  style={{ accentColor: '#0A84FF' }}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
               </section>
             </div>
           )}

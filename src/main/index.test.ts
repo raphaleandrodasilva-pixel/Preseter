@@ -28,7 +28,7 @@ afterAll(() => {
 
 describe('main process IPC wiring', () => {
   it('registers the complete renderer contract', () => {
-    expect(handlers.size).toBe(137);
+    expect(handlers.size).toBe(139);
     for (const channel of [
       'concert-prepare-cancel',
       'get-app-version',
@@ -55,6 +55,8 @@ describe('main process IPC wiring', () => {
       'audio-settings-get',
       'audio-restart',
       'audio-open-log',
+      'system-audio-get',
+      'system-audio-set',
       'audio-control-panel',
       'preferences-get',
       'performance-mode-get',

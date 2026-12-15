@@ -412,3 +412,70 @@ describe('SettingsModal — dispositivos de áudio selecionados', () => {
     expect(await screen.findByText(/O driver abriu 44100 Hz · buffer 512/)).toBeInTheDocument();
   });
 });
+
+describe('SettingsModal — servidor JACK/PipeWire', () => {
+  it('mostra taxa/buffer do servidor e aplica o ajuste reiniciando o áudio', async () => {
+    const api = window.electronAPI as unknown as { platform: string };
+    api.platform = 'linux';
+    try {
+      const devices = createAudioDeviceSnapshot({
+        running: true,
+        jackSupported: true,
+        jackAvailable: true,
+        current: {
+          type: 'JACK',
+          name: 'Built-in Audio Analog Stereo',
+          sampleRate: 44100,
+          bufferSize: 256,
+          inputChannels: 2,
+          outputChannels: 2,
+          outputLatencyMs: 5.8,
+        },
+        audioTypes: [{ type: 'JACK', outputs: ['Built-in Audio Analog Stereo'], inputs: ['Built-in Audio Analog Stereo'] }],
+      });
+      vi.mocked(window.electronAPI.audioSettingsGet).mockResolvedValue(
+        createAudioSettingsSnapshot({
+          devices,
+          settings: createSavedAudioSettings({ type: 'JACK', inputs: 2, outputs: 2, enabled: true }),
+        })
+      );
+      vi.mocked(window.electronAPI.systemAudioGet).mockResolvedValue({
+        supported: true,
+        rate: 44100,
+        quantum: 256,
+        forcedRate: 0,
+        forcedQuantum: 0,
+        blockMs: 5.8,
+      });
+      vi.mocked(window.electronAPI.systemAudioSet).mockResolvedValue({
+        supported: true,
+        rate: 48000,
+        quantum: 128,
+        forcedRate: 0,
+        forcedQuantum: 0,
+        blockMs: 2.67,
+      });
+
+      render(
+        <AppProvider>
+          <SettingsModal initialTab="audio" onClose={vi.fn()} />
+        </AppProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText(/Servidor JACK\/PipeWire/)).toBeInTheDocument();
+        expect(screen.getByText(/44100 Hz · buffer 256 · 5\.8 ms\/bloco/)).toBeInTheDocument();
+      });
+
+      fireEvent.change(screen.getByLabelText('Buffer (samples)'), { target: { value: '128' } });
+      fireEvent.click(screen.getByRole('button', { name: /Aplicar e reiniciar áudio/ }));
+
+      await waitFor(() => {
+        expect(window.electronAPI.systemAudioSet).toHaveBeenCalledWith({ quantum: 128, rate: 44100 });
+        expect(window.electronAPI.audioRestart).toHaveBeenCalled();
+      });
+    } finally {
+      api.platform = 'win32';
+    }
+  });
+});

@@ -1,4 +1,15 @@
-import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync, cpSync, copyFileSync } from 'fs';
+import {
+  closeSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  statSync,
+  cpSync,
+  copyFileSync,
+} from 'fs';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import * as https from 'https';
@@ -76,6 +87,29 @@ function formatBytes(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB'];
   const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   return `${(bytes / Math.pow(1024, index)).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+/**
+ * SoundFont completo? O cabeçalho RIFF declara o tamanho total do arquivo; se o
+ * disco tiver menos bytes (download/extração interrompidos), o motor recusa o
+ * arquivo com "SoundFont sem os blocos sdta/pdta". Aqui isso volta como
+ * "não instalado", para o usuário poder baixar de novo.
+ */
+export function sf2IsComplete(filePath: string): boolean {  try {
+    const stat = statSync(filePath);
+    if (!stat.isFile() || stat.size < 12) return false;
+    const fd = openSync(filePath, 'r');
+    const head = Buffer.alloc(12);
+    try {
+      readSync(fd, head, 0, 12, 0);
+    } finally {
+      closeSync(fd);
+    }
+    if (head.toString('latin1', 0, 4) !== 'RIFF' || head.toString('latin1', 8, 12) !== 'sfbk') return false;
+    return head.readUInt32LE(4) + 8 === stat.size;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -173,6 +207,10 @@ export class CollectionInstaller {
     }
     const folder = path.join(soundsFolder, item.destSubfolder ?? '');
     const found = findSoundfont(folder, item);
+    if (found && found.toLowerCase().endsWith('.sf2') && !sf2IsComplete(found)) {
+      // Arquivo interrompido no meio: trata como ausente para poder baixar de novo.
+      return { ...base, status: 'missing', message: 'Arquivo incompleto — baixe novamente' };
+    }
     return found
       ? { ...base, status: 'installed', filePath: found }
       : { ...base, status: 'missing' };
@@ -341,7 +379,7 @@ export class CollectionInstaller {
         const folder = path.join(soundsFolder, item.destSubfolder ?? '');
         mkdirSync(folder, { recursive: true });
         const dest = path.join(folder, item.fileName ?? path.basename(downloadPath));
-        await fs.copyFile(downloadPath, dest);
+        await this.copySoundfont(downloadPath, dest);
         const done = { ...base, status: 'installed' as const, filePath: dest, message: 'Biblioteca instalada' };
         this.emit(done);
         return done;
@@ -350,7 +388,24 @@ export class CollectionInstaller {
       if (item.kind === 'soundfont-zip') {
         const folder = path.join(soundsFolder, item.destSubfolder ?? item.id);
         mkdirSync(folder, { recursive: true });
-        await extractZip(downloadPath, { dir: folder });
+        // Extrai num diretório temporário e só move depois de conferir o SF2:
+        // se o app fechar no meio, o destino não fica com um arquivo truncado.
+        const staging = `${folder}.extraindo`;
+        await fs.rm(staging, { recursive: true, force: true });
+        mkdirSync(staging, { recursive: true });
+        try {
+          await extractZip(downloadPath, { dir: staging });
+          const found = findSoundfont(staging, item);
+          if (found && found.toLowerCase().endsWith('.sf2') && !sf2IsComplete(found)) {
+            throw new Error('A extração ficou incompleta. Baixe a biblioteca novamente.');
+          }
+          for (const entry of readdirSync(staging)) {
+            await fs.rm(path.join(folder, entry), { recursive: true, force: true });
+            await fs.rename(path.join(staging, entry), path.join(folder, entry));
+          }
+        } finally {
+          await fs.rm(staging, { recursive: true, force: true });
+        }
         const found = findSoundfont(folder, item) ?? folder;
         const done = { ...base, status: 'installed' as const, filePath: found, message: 'Biblioteca instalada' };
         this.emit(done);
@@ -469,9 +524,14 @@ export class CollectionInstaller {
             const file = createWriteStream(dest);
             let received = 0;
             let lastEmit = 0;
+            // Respeita o backpressure do disco: sem isto, um arquivo de 700 MB
+            // fica inteiro na memória e o app parece travado.
             res.on('data', (chunk: Buffer) => {
               received += chunk.length;
-              file.write(chunk);
+              if (!file.write(chunk)) {
+                res.pause();
+                file.once('drain', () => res.resume());
+              }
               const now = Date.now();
               if (now - lastEmit > 200) {
                 lastEmit = now;
@@ -500,8 +560,25 @@ export class CollectionInstaller {
     });
   }
 
-  private extractMsi(msiPath: string, targetDir: string): void {
-    const result = spawnSync('msiexec.exe', ['/a', msiPath, '/qn', `TARGETDIR=${targetDir}`], {
+  /**
+   * Copia um SoundFont conferindo o cabeçalho RIFF antes de publicar o arquivo.
+   * Uma cópia interrompida fica como `.baixando` e nunca parece instalada.
+   */
+  private async copySoundfont(source: string, dest: string): Promise<void> {
+    const isSf2 = dest.toLowerCase().endsWith('.sf2');
+    if (isSf2 && !sf2IsComplete(source)) {
+      throw new Error('O download ficou incompleto. Baixe a biblioteca novamente.');
+    }
+    const temporary = `${dest}.baixando`;
+    await fs.copyFile(source, temporary);
+    if (isSf2 && !sf2IsComplete(temporary)) {
+      await fs.rm(temporary, { force: true });
+      throw new Error('O download ficou incompleto. Baixe a biblioteca novamente.');
+    }
+    await fs.rename(temporary, dest);
+  }
+
+  private extractMsi(msiPath: string, targetDir: string): void {    const result = spawnSync('msiexec.exe', ['/a', msiPath, '/qn', `TARGETDIR=${targetDir}`], {
       windowsHide: true,
     });
     if (result.status !== 0) {

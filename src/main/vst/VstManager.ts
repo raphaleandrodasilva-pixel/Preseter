@@ -554,14 +554,28 @@ export class VstManager extends EventEmitter {
 
   async sendMidi(bytes: number[]): Promise<boolean> {
     if (this.loadedPlugins.size === 0) return false;
-    await this.engine.request('midi', { bytes });
-    return true;
+    try {
+      await this.engine.request('midi', { bytes });
+      return true;
+    } catch (error) {
+      // Sem o áudio aberto o motor recusa MIDI ("Inicie o áudio antes").
+      // Para o músico isso não é erro: a nota não tem para onde tocar ainda.
+      const message = error instanceof Error ? error.message : String(error);
+      if (/Inicie o áudio antes/i.test(message)) return false;
+      throw error;
+    }
   }
 
   /** Panic do motor: all notes off + all sound off em todos os canais. */
   async panic(): Promise<boolean> {
-    await this.engine.request('panic', {});
-    return true;
+    try {
+      await this.engine.request('panic', {});
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/Inicie o áudio antes/i.test(message)) return false;
+      throw error;
+    }
   }
 
   async getPluginState(
@@ -909,18 +923,24 @@ export class VstManager extends EventEmitter {
   }
 
   private async ensureAudioRunning(): Promise<void> {
-    const devices = await this.getAudioDevices();
-    if (devices.running) return;
+    // Falha de áudio não pode impedir o instrumento de carregar: o usuário
+    // ajusta o backend em Configurações e o som volta sem recarregar o patch.
+    try {
+      const devices = await this.getAudioDevices();
+      if (devices.running) return;
 
-    if (this.ensureAudio) {
-      const started = await this.ensureAudio();
-      if (!started.running) {
-        throw new Error('O áudio não iniciou com a configuração salva do Preseter.');
+      if (this.ensureAudio) {
+        const started = await this.ensureAudio();
+        if (!started.running) {
+          console.warn('[Preseter] O áudio não iniciou com a configuração salva; o instrumento carrega em silêncio.');
+        }
+        return;
       }
-      return;
-    }
 
-    await this.startAudio({ outputs: 2, inputs: 0, useDefaultChannels: true });
+      await this.startAudio({ outputs: 2, inputs: 0, useDefaultChannels: true });
+    } catch (error) {
+      console.warn('[Preseter] Áudio indisponível ao carregar o instrumento:', error);
+    }
   }
 
   async removeInsert(layerId: string, slot: number): Promise<EngineInsertState> {

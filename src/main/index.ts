@@ -35,6 +35,7 @@ import { collectConcertPrepareItems, type SamplerPrepareItem } from './concert/p
 import { PatchLoadDebounce } from './concert/patch-load-queue';
 import { findFactoryDrumPattern, toEngineDrumPattern } from '../shared/drum-patterns';
 import { PerformanceMode } from './performance/PerformanceMode';
+import { applyPipewireClock, readPipewireClock } from './system/pipewire';
 import {
   getPlatformPaths,
   bundledPluginFolder,
@@ -299,7 +300,6 @@ class MainWindow {
   init(): void {
     // Carregar presets (rápido, JSON local)
     this.presetManager.loadPresets();
-
     // Registrar handlers IPC antes da janela existir
     this.registerIpcHandlers();
 
@@ -374,6 +374,15 @@ class MainWindow {
     return app.isPackaged
       ? path.join(process.resourcesPath, 'icon.png')
       : path.join(app.getAppPath(), 'build', 'icon.png');
+  }
+
+  /** Traz a janela já aberta para frente (segunda instância do app). */
+  focusExistingWindow(): void {
+    const window = this.window;
+    if (!window || window.isDestroyed()) return;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
   }
 
   private createSplash(): void {
@@ -1527,6 +1536,25 @@ class MainWindow {
 
     ipcMain.handle('audio-restart', () => this.restartAudioLogged());
     ipcMain.handle('audio-open-log', () => this.openAudioLog());
+
+    // Relógio do servidor JACK/PipeWire (taxa e buffer são do servidor, não do app).
+    ipcMain.handle('system-audio-get', () => readPipewireClock());
+    ipcMain.handle('system-audio-set', async (_event, patch: { quantum?: number; rate?: number }) => {
+      const clock = await applyPipewireClock(patch ?? {});
+      if (!clock.error) {
+        // Com JACK os valores efetivos são os do servidor: grava o que está
+        // valendo para a próxima abertura já mostrar taxa/buffer corretos.
+        const saved = this.readAudioSettings();
+        if (/jack/i.test(saved.type ?? '')) {
+          this.writeAudioSettings({
+            ...saved,
+            sampleRate: clock.rate ?? saved.sampleRate,
+            bufferSize: clock.quantum ?? saved.bufferSize,
+          });
+        }
+      }
+      return clock;
+    });
 
     // === Preferências gerais ===
     ipcMain.handle('preferences-get', () => this.readPreferences());
@@ -3280,8 +3308,18 @@ class MainWindow {
         watcher.on('error', (error) => console.warn(`[Preseter] Watcher de VST falhou em ${dir}:`, error));
         this.vstWatchers.push(watcher);
       } catch (error) {
-        // Alguns sistemas não permitem watch recursivo: o botão "Reescanear" cobre esse caso.
-        console.warn(`[Preseter] Não foi possível observar ${dir}:`, error);
+        // Linux não suporta watch recursivo: observa a pasta raiz (não recursivo)
+        // para pegar instalações feitas direto nela. O botão "Reescanear" cobre o resto.
+        try {
+          const watcher = fs.watch(dir, () => this.scheduleVstRefresh());
+          watcher.on('error', (failure) => console.warn(`[Preseter] Watcher de VST falhou em ${dir}:`, failure));
+          this.vstWatchers.push(watcher);
+        } catch {
+          console.warn(
+            `[Preseter] Não foi possível observar ${dir}:`,
+            error instanceof Error ? error.message : error
+          );
+        }
       }
     }
   }
@@ -4070,5 +4108,20 @@ class MainWindow {
 }
 
 // Inicializar aplicação
-const mainWindow = new MainWindow();
-mainWindow.init();
+// Em Linux o processo de GPU do Chromium pode falhar (i915 antigo, VM, sessão
+// remota, AppArmor/snap) e o app inteiro morre com "GPU process isn't usable".
+// A interface do Preseter não precisa de GPU: renderiza em software por padrão.
+// PRESETER_ENABLE_GPU=1 reativa a aceleração de hardware.
+if (process.platform === 'linux' && process.env.PRESETER_ENABLE_GPU !== '1') {
+  app.disableHardwareAcceleration();
+}
+
+// Uma segunda instância disputaria o mesmo perfil do Chromium (cache, Local
+// Storage) e podia ficar sem responder; aqui só focamos a janela que já existe.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  const mainWindow = new MainWindow();
+  app.on('second-instance', () => mainWindow.focusExistingWindow());
+  mainWindow.init();
+}

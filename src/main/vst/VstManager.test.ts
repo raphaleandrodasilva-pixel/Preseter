@@ -516,20 +516,19 @@ describe('VstManager loading', () => {
     expect(loadAttempts).toBe(2);
   });
 
-  it('unloads the layer and reports a preparation failure when audio setup fails', async () => {
+  it('keeps loading the layer when audio setup fails (warns instead of aborting)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { engine, request } = makeEngine((command) => {
       if (command === 'load') return enginePlugin();
       if (command === 'audioConfiguration') throw new Error('audio down');
-      if (command === 'unload') throw new Error('unload failed');
       return undefined;
     });
     const manager = new VstManager(engine);
-    await expect(manager.loadPlugin('C:/plugins/test.vst3', 'layer-1')).rejects.toThrow(
-      /preparar.*audio down/
-    );
-    expect(request).toHaveBeenCalledWith('unload', { layerId: 'layer-1' });
-    expect(manager.getLoadedPlugins()).toEqual([]);
+    await expect(manager.loadPlugin('C:/plugins/test.vst3', 'layer-1')).resolves.toMatchObject({
+      name: 'Test Plugin',
+    });
+    expect(request).not.toHaveBeenCalledWith('unload', { layerId: 'layer-1' });
+    expect(manager.getLoadedPlugins()).toHaveLength(1);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -1111,5 +1110,37 @@ describe('VstManager plugin operations', () => {
     request.mockClear();
     await manager.setInsertState('layer-1', 0, 'AAAA');
     expect(request).toHaveBeenCalledWith('setState', { layerId: 'layer-1', slot: 0, data: 'AAAA' });
+  });
+});
+
+describe('VstManager — MIDI sem áudio aberto', () => {
+  const comPlugin = async (handler: Handler) => {
+    const { engine } = makeEngine((command) => {
+      if (command === 'load') return enginePlugin();
+      if (command === 'params') return [];
+      return handler(command);
+    });
+    const manager = new VstManager(engine);
+    await manager.loadPlugin('C:/plugins/test.vst3', 'layer-1');
+    return manager;
+  };
+
+  it('não propaga o erro do motor quando o áudio ainda não iniciou', async () => {
+    const manager = await comPlugin((command) => {
+      if (command === 'midi' || command === 'panic') {
+        throw new Error('Inicie o áudio antes (comando audioStart).');
+      }
+      return undefined;
+    });
+    await expect(manager.sendMidi([0x90, 60, 100])).resolves.toBe(false);
+    await expect(manager.panic()).resolves.toBe(false);
+  });
+
+  it('continua propagando outros erros de MIDI', async () => {
+    const manager = await comPlugin((command) => {
+      if (command === 'midi') throw new Error('engine quebrado');
+      return undefined;
+    });
+    await expect(manager.sendMidi([0x90, 60, 100])).rejects.toThrow('engine quebrado');
   });
 });

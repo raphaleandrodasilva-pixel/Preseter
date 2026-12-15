@@ -102,12 +102,6 @@ export const ConcertPrepareOverlay: React.FC = () => {
           <span className="tabular-nums">{elapsed}</span>
         </div>
 
-        {!finished && (
-          <div className="mt-3 text-[11px]" style={{ color: '#7A7A80' }}>
-            O patch atual continua soando. O palco libera quando todos os instrumentos estiverem prontos.
-          </div>
-        )}
-
         {finished && (concertPrepare.warmupSkipped ?? 0) > 0 && (
           <div
             className="mt-3 rounded-lg border px-3 py-2 text-[11px]"

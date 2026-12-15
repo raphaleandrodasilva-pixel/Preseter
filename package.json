@@ -194,8 +194,15 @@
       "category": "AudioVideo",
       "synopsis": "Live performance host para VST3, LV2 e MIDI",
       "description": "Preseter organiza patches, timbres e controles para performance ao vivo, com VST3/LV2, MIDI externo e áudio de baixa latência.",
-      "icon": "build/icon.png",
+      "icon": "build/icons",
+      "desktop": {
+        "StartupWMClass": "preseter"
+      },
       "extraResources": [
+        {
+          "from": "build/icon.png",
+          "to": "icon.png"
+        },
         {
           "from": "engine/build/PreseterEngine_artefacts/Release/PreseterEngine",
           "to": "engine/PreseterEngine"

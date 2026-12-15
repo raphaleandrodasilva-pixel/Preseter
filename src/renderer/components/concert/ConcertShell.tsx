@@ -1872,10 +1872,12 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
       } catch {
         // O erro principal abaixo já explica a falha.
       }
+      const motivo = cause instanceof Error ? cause.message : String(cause);
+      const motorCaiu = /engine JUCE encerrou|não confirmou o carregamento/i.test(motivo);
       onError(
-        `Falha ao trocar "${assignment.name}" por "${plugin.name}": ${
-          cause instanceof Error ? cause.message : String(cause)
-        }`
+        motorCaiu
+          ? `O motor de áudio caiu ao carregar "${plugin.name}" (o JACK/PipeWire mata o thread de tempo real em plugins pesados). O instrumento anterior foi mantido. Troque o backend para ALSA em Configurações → Áudio ou tente de novo.`
+          : `Falha ao trocar "${assignment.name}" por "${plugin.name}": ${motivo}`
       );
       return false;
     }

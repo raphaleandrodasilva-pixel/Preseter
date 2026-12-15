@@ -100,7 +100,7 @@ export async function checkForUpdates (manual = false): Promise<void> {
         type: 'info',
         title: 'Atualizações',
         message: 'Verificação disponível na versão instalada.',
-        detail: 'Esta cópia do Preseter roda fora do instalador e não se atualiza sozinha. Instale pelo instalador oficial (Preseter-Setup.exe) para receber atualizações.',
+        detail: 'Esta cópia do Preseter roda fora do instalador e não se atualiza sozinha. Instale pelo pacote oficial do seu sistema para receber atualizações.',
       });
     }
     return;

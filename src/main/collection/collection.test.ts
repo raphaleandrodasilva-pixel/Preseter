@@ -11,6 +11,7 @@ import {
 import { N } from '../../shared/collection-presets';
 import { findEffect } from '../../shared/effects/catalog';
 import { COLLECTION_CATALOG, resolveCollectionItems } from '../../shared/collection';
+import { CollectionInstaller, sf2IsComplete } from './CollectionInstaller';
 import { makeTempDir, removeTempDir } from '../../test/helpers/temp';
 
 const plugins = [
@@ -630,6 +631,58 @@ describe('buildCollectionConcert', () => {
       expect(blocked.readyToGenerate).toBe(false);
       expect(blocked.blocked).toBeGreaterThan(0);
       expect(blocked.missing.length).toBeGreaterThan(0);
+    } finally {
+      removeTempDir(sounds);
+    }
+  });
+});
+
+describe('verificação de SoundFont', () => {
+  /** Monta um RIFF/sfbk mínimo com o tamanho declarado pedido. */
+  const writeSf2 = (file: string, declaredSize: number, realSize: number) => {
+    const head = Buffer.alloc(12);
+    head.write('RIFF', 0, 'latin1');
+    head.writeUInt32LE(declaredSize - 8, 4);
+    head.write('sfbk', 8, 'latin1');
+    const rest = Buffer.alloc(Math.max(0, realSize - 12));
+    fs.writeFileSync(file, Buffer.concat([head, rest]));
+  };
+
+  it('aceita um SF2 cujo cabeçalho RIFF bate com o tamanho do arquivo', () => {
+    const dir = makeTempDir();
+    try {
+      const file = path.join(dir, 'ok.sf2');
+      writeSf2(file, 4096, 4096);
+      expect(sf2IsComplete(file)).toBe(true);
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
+  it('recusa um SF2 truncado (extração interrompida)', () => {
+    const dir = makeTempDir();
+    try {
+      const file = path.join(dir, 'cortado.sf2');
+      writeSf2(file, 494_723_490, 357_092_517);
+      expect(sf2IsComplete(file)).toBe(false);
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
+  it('trata SoundFont truncado como "não instalado" na coleção', () => {
+    const sounds = makeSoundsFolder();
+    try {
+      writeSf2(path.join(sounds, 'Sonatina', 'Sonatina_Symphonic_Orchestra.sf2'), 8192, 1024);
+      const installer = new CollectionInstaller({
+        getSoundsFolder: () => sounds,
+        platform: 'linux',
+        onProgress: () => undefined,
+      });
+      const items = resolveCollectionItems(COLLECTION_CATALOG.items, 'linux');
+      const status = installer.status(items).find((item) => item.id === 'sonatina');
+      expect(status?.status).toBe('missing');
+      expect(status?.message).toMatch(/incompleto/i);
     } finally {
       removeTempDir(sounds);
     }

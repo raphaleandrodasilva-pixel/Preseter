@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createInterface } from 'readline';
 import type { EngineCommandName, EngineCommands } from '../../shared/engine-protocol';
+import { ensurePipewireClientConfig } from './pipewire-config';
 
 type PendingRequest = {
   resolve: (result: unknown) => void;
@@ -125,9 +126,20 @@ export class EngineProcess extends EventEmitter {
       );
     }
 
+    // Linux: sobe o motor com os .conf do PipeWire sem module-rt. Sem isso, o
+    // RLIMIT_RTTIME (200 ms) do thread de áudio mata o processo com SIGKILL ao
+    // carregar plugins pesados (Odin2, Vital) ou ao mexer no grafo.
+    let pipewireConfigDir: string | null = null;
+    if (process.platform === 'linux' && !process.env.PIPEWIRE_CONFIG_DIR) {
+      pipewireConfigDir = ensurePipewireClientConfig(app.getPath('userData'));
+    }
+
     const engineEnv = process.platform === 'win32'
       ? { ...process.env, __COMPAT_LAYER: 'DPIUNAWARE' }
-      : process.env;
+      : {
+          ...process.env,
+          ...(pipewireConfigDir ? { PIPEWIRE_CONFIG_DIR: pipewireConfigDir } : {}),
+        };
     const child = spawn(enginePath, [], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,

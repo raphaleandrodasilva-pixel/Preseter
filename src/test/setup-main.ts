@@ -33,6 +33,8 @@ vi.mock('electron', async () => {
     getAppPath: vi.fn(() => path.join(fallbackRoot, 'app')),
     isPackaged: false,
     whenReady: vi.fn(() => Promise.resolve()),
+    requestSingleInstanceLock: vi.fn(() => true),
+    disableHardwareAcceleration: vi.fn(),
     on: vi.fn(),
     once: vi.fn(),
     quit: vi.fn(),

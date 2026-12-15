@@ -24,6 +24,7 @@ import type {
   RecentConcert,
   RecordingResult,
   SavedAudioSettings,
+  SystemAudioClock,
   VstPluginInfo,
   VstPreset,
   VstPresetListResult,
@@ -231,6 +232,9 @@ export interface ElectronAPI {
   audioStop: () => Promise<{ devices: AudioDeviceSnapshot; settings: SavedAudioSettings }>;
   audioRestart: () => Promise<{ devices: AudioDeviceSnapshot; settings: SavedAudioSettings }>;
   audioOpenLog: () => Promise<boolean>;
+  /** Relógio do servidor JACK/PipeWire (Linux). */
+  systemAudioGet: () => Promise<SystemAudioClock>;
+  systemAudioSet: (patch: { quantum?: number; rate?: number }) => Promise<SystemAudioClock>;
   openPluginDialog: () => Promise<any>;
 
   // Preset

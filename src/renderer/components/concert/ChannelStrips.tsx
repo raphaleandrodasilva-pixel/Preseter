@@ -34,6 +34,37 @@ import {
   type StripValue,
 } from '@shared/strip-levels';
 import { learnParameter, subscribeParameterLearn } from '../../services/parameter-learn';
+import { InlineNumber, parseNumericText } from '../ui/InlineNumber';
+
+/** Texto do pan ("C", "L 25", "R 100"). */
+function formatPan (pan: number): string {
+  if (Math.abs(pan) < 0.005) return 'C';
+  return pan < 0 ? `L ${Math.round(-pan * 100)}` : `R ${Math.round(pan * 100)}`;
+}
+
+/** Aceita "-25", "25", "25%" ou "L25"/"R25" e devolve -1..1. */
+function parsePan (text: string): number | null {
+  const match = text.trim().match(/^([lrLR])?\s*(-?\d+(?:[.,]\d+)?)\s*%?$/);
+  if (!match) return null;
+  const number = Number(match[2].replace(',', '.'));
+  if (!Number.isFinite(number)) return null;
+  const letter = match[1]?.toLowerCase();
+  const sign = letter === 'l' ? -1 : letter === 'r' ? 1 : Math.sign(number);
+  return (sign * Math.min(100, Math.abs(number))) / 100;
+}
+
+/** Texto de nível em dB, com −∞ para o mínimo do send. */
+function formatLevel (level: number): string {
+  return level <= SEND_OFF_DB ? '−∞' : `${level.toFixed(1)} dB`;
+}
+
+/** Nível de send digitado: "-60" desliga (vira −∞). */
+function parseLevel (text: string): number | null {
+  const parsed = parseNumericText(text);
+  if (parsed === null) return null;
+  return Math.max(SEND_OFF_DB, Math.min(6, parsed));
+}
+
 
 /**
  * Efeitos embutidos do Preseter (calfnXT e a cadeia de guitarra do Guitarix).
@@ -622,7 +653,18 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
             <div className="absolute bottom-0 w-full" style={{ height: `${percent}%`, background: percent > 90 ? '#FF554D' : '#30D158' }} />
           </div>
           <div className="flex h-28 flex-col items-center justify-between">
-            <span className="text-[8px]" style={{ color: '#C6C6CB' }}>{options.volumeDb.toFixed(1)} dB</span>
+            <InlineNumber
+              value={options.volumeDb}
+              min={-60}
+              max={24}
+              format={(level) => `${level.toFixed(1)} dB`}
+              onCommit={(level) => options.onMix({ volumeDb: level })}
+              onReset={() => options.onMix({ volumeDb: 0 })}
+              disabled={disabled}
+              ariaLabel={`Volume de ${label} (valor)`}
+              className="w-11 text-[8px]"
+              style={{ color: '#C6C6CB' }}
+            />
             <input
               aria-label={`Volume de ${label}`}
               type="range"
@@ -642,7 +684,22 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
           </div>
         </div>
         <label className="mt-2 block text-[8px]" style={{ color: '#9A9AA0' }}>
-          PAN <span className="float-right">{options.pan === 0 ? 'C' : options.pan < 0 ? `L ${Math.round(-options.pan * 100)}` : `R ${Math.round(options.pan * 100)}`}</span>
+          PAN{' '}
+          <span className="float-right" style={{ color: '#C6C6CB' }}>
+            <InlineNumber
+              value={options.pan}
+              min={-1}
+              max={1}
+              format={formatPan}
+              editText={(pan) => String(Math.round(pan * 100))}
+              parse={parsePan}
+              onCommit={(pan) => options.onMix({ pan })}
+              onReset={() => options.onMix({ pan: 0 })}
+              disabled={disabled}
+              ariaLabel={`Pan de ${label} (valor)`}
+              className="w-10 text-[8px]"
+            />
+          </span>
           <input
             aria-label={`Pan de ${label}`}
             type="range"
@@ -1878,7 +1935,18 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
                 <label className="mt-1.5 block text-[8px]" style={{ color: '#9A9AA0' }}>
                   PATCH{' '}
                   <span className="float-right" style={{ color: '#C6C6CB' }}>
-                    {(mix.patchSendDb ?? 0) <= SEND_OFF_DB ? '−∞' : `${(mix.patchSendDb ?? 0).toFixed(1)} dB`}
+                    <InlineNumber
+                      value={mix.patchSendDb ?? 0}
+                      min={SEND_OFF_DB}
+                      max={6}
+                      format={formatLevel}
+                      parse={parseLevel}
+                      onCommit={(level) => onSetLayerPatchSend(layerId, level)}
+                      onReset={() => onSetLayerPatchSend(layerId, 0)}
+                      disabled={!editable || !loaded}
+                      ariaLabel={`Send de ${assignment.name} para o Master do Patch (valor)`}
+                      className="w-12 text-[8px]"
+                    />
                   </span>
                   <input
                     aria-label={`Send de ${assignment.name} para o Master do Patch`}
@@ -1926,9 +1994,23 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
                 <div className="min-h-0 flex-1 space-y-2 overflow-auto py-1">
                   {loaded?.parameters.slice(0, 4).map((parameter) => (
                     <label key={parameter.id} className="block text-[9px]" style={{ color: '#9A9AA0' }}>
-                      <span className="flex justify-between"><span className="truncate">{parameter.name}</span><span>{parameter.value.toFixed(2)}</span></span>
+                      <span className="flex justify-between">
+                        <span className="truncate">{parameter.name}</span>
+                        <InlineNumber
+                          value={parameter.value}
+                          min={parameter.minValue}
+                          max={parameter.maxValue}
+                          format={(value) => value.toFixed(2)}
+                          onCommit={(value) => onSetParameter(layerId, parameter.id, value)}
+                          onReset={() => onSetParameter(layerId, parameter.id, resetParameterValue(parameter))}
+                          ariaLabel={`${parameter.name} de ${assignment.name} (valor)`}
+                          className="w-12 text-[9px]"
+                          style={{ color: '#C6C6CB' }}
+                        />
+                      </span>
                       <input
                         type="range"
+                        aria-label={`${parameter.name} de ${assignment.name} (slider)`}
                         min={parameter.minValue}
                         max={parameter.maxValue}
                         step={(parameter.maxValue - parameter.minValue) / 100}
