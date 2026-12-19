@@ -86,6 +86,7 @@ void DX10AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     _inverseSampleRate = 1.0f / _sampleRate;
 
     resetState();
+    update(); // Preseter: aquece o cache de parâmetros fora do callback de áudio
 }
 
 void DX10AudioProcessor::releaseResources()
@@ -186,20 +187,20 @@ void DX10AudioProcessor::update()
       We also divide by the sample rate already to save doing this division later
       when calculating the phase increment for the carrier.
      */
-    float param11 = apvts.getRawParameterValue("Octave")->load();
+    float param11 = rawParam("Octave")->load();
     _tune = 8.175798915644f * _inverseSampleRate * std::pow(2.0f, std::floor(param11 * 6.9f) - 2.0f);
 
     // Fine-tuning: -100 cents to +100 cents, a value from -1.0 to +1.0.
-    float param12 = apvts.getRawParameterValue("FineTune")->load();
+    float param12 = rawParam("FineTune")->load();
     _fineTune = param12 + param12 - 1.0f;
 
     // The carrier:modulator ratio is a whole number between 0 and 40.
-    float coarse = apvts.getRawParameterValue("Coarse")->load();
+    float coarse = rawParam("Coarse")->load();
     coarse = std::floor(40.1f * coarse * coarse);
 
     // Fine-tuning the c:m ratio is a much smaller number, between 0 and 0.050,
     // or a fixed ratio picked from a list.
-    float fine = apvts.getRawParameterValue("Fine")->load();
+    float fine = rawParam("Fine")->load();
     if (fine < 0.5f) {
         fine = 0.2f * fine * fine;
     } else {
@@ -221,58 +222,58 @@ void DX10AudioProcessor::update()
     _ratio = 1.570796326795f * (coarse + fine);
 
     // Velocity sensitivity: a value between 0 and 1.
-    _velocitySensitivity = apvts.getRawParameterValue("Mod Vel")->load();
+    _velocitySensitivity = rawParam("Mod Vel")->load();
 
     // Vibrato amount: this is a skewed parameter that goes from 0.0 to 0.001.
-    float param10 = apvts.getRawParameterValue("Vibrato")->load();
+    float param10 = rawParam("Vibrato")->load();
     _vibrato = 0.001f * param10 * param10;
 
     // The carrier's envelope is simply a value that gets multiplied by a value
     // less than one, which means it exponentially decays over time. The attack
     // is made by exponentially going up rather than down.
 
-    float param0 = apvts.getRawParameterValue("Attack")->load();
+    float param0 = rawParam("Attack")->load();
     _attack = 1.0f - std::exp(-_inverseSampleRate * std::exp(8.0f - 8.0f * param0));
 
-    float param1 = apvts.getRawParameterValue("Decay")->load();
+    float param1 = rawParam("Decay")->load();
     if (param1 > 0.98f) {
         _decay = 1.0f;
     } else {
         _decay = std::exp(-_inverseSampleRate * std::exp(5.0f - 8.0f * param1));
     }
 
-    float param2 = apvts.getRawParameterValue("Release")->load();
+    float param2 = rawParam("Release")->load();
     _release = std::exp(-_inverseSampleRate * std::exp(5.0f - 5.0f * param2));
 
     // The modulator envelope does not have an attack but starts out at a given
     // initial level, then takes decay time to reach the sustain level. As with
     // the carrier envelope, this is done using a basic smoothing filter.
 
-    float param5 = apvts.getRawParameterValue("Mod Init")->load();
+    float param5 = rawParam("Mod Init")->load();
     _modInitialLevel = 0.0002f * param5 * param5;
 
-    float param6 = apvts.getRawParameterValue("Mod Dec")->load();
+    float param6 = rawParam("Mod Dec")->load();
     _modDecay = 1.0f - std::exp(-_inverseSampleRate * std::exp(6.0f - 7.0f * param6));
 
-    float param7 = apvts.getRawParameterValue("Mod Sus")->load();
+    float param7 = rawParam("Mod Sus")->load();
     _modSustain = 0.0002f * param7 * param7;
 
-    float param8 = apvts.getRawParameterValue("Mod Rel")->load();
+    float param8 = rawParam("Mod Rel")->load();
     _modRelease = 1.0f - std::exp(-_inverseSampleRate * std::exp(5.0f - 8.0f * param8));
 
     // The value of this parameter changes the shape of the carrier wave.
     // At 0%, it's a plain sine wave. At 100%, it's more like a sawtooth.
-    float param13 = apvts.getRawParameterValue("Waveform")->load();
+    float param13 = rawParam("Waveform")->load();
     _richness = 0.50f - 3.0f * param13 * param13;
 
     // Modulator mix is a skewed value between 0 and 0.25.
-    float param14 = apvts.getRawParameterValue("Mod Thru")->load();
+    float param14 = rawParam("Mod Thru")->load();
     _modMix = 0.25f * param14 * param14;
 
     // The LFO rate is between 0 and 25 Hz. This parameter is skewed. The factor
     // 628.3 in the formula below is 100 * 2 pi, because the LFO is only updated
     // every 100 samples.
-    float param15 = apvts.getRawParameterValue("LFO Rate")->load();
+    float param15 = rawParam("LFO Rate")->load();
     _lfoInc = 628.3f * _inverseSampleRate * 25.0f * param15 * param15;
 }
 
@@ -646,7 +647,7 @@ void DX10AudioProcessor::noteOn(int note, int velocity)
         // and volume CC. We also scale the level with the richness of the sound,
         // given by the Waveform parameter, to compensate for the amplitude boost
         // that the sawtooth shape gives.
-        float param13 = apvts.getRawParameterValue("Waveform")->load();
+        float param13 = rawParam("Waveform")->load();
         _voices[vl].env = (1.5f - param13) * _volume * (velocity + 10);
         _voices[vl].cdec = _decay;
 

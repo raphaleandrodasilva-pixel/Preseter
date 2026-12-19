@@ -128,6 +128,7 @@ void JX10AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     _inverseSampleRate = 1.0f / _sampleRate;
 
     resetState();
+    update(); // Preseter: aquece o cache de parâmetros fora do callback de áudio
 }
 
 void JX10AudioProcessor::releaseResources()
@@ -248,14 +249,14 @@ void JX10AudioProcessor::resetState()
 void JX10AudioProcessor::update()
 {
     // Oscillator mix. Keep this as a value between 0 and 1.
-    _oscMix = apvts.getRawParameterValue("OSC Mix")->load();
+    _oscMix = rawParam("OSC Mix")->load();
 
     // Detune up or down by max 24 semitones, in steps of 1 semitone.
-    float param1 = apvts.getRawParameterValue("OSC Tune")->load();
+    float param1 = rawParam("OSC Tune")->load();
     float semi = std::floor(48.0f * param1) - 24.0f;
 
     // Fine-tune by ±50 cents, in steps of 0.1 cent. This parameter is skewed.
-    float param2 = apvts.getRawParameterValue("OSC Fine")->load();
+    float param2 = rawParam("OSC Fine")->load();
     float cent = 15.876f * param2 - 7.938f;
     cent = 0.1f * std::floor(cent * cent * cent);
 
@@ -274,7 +275,7 @@ void JX10AudioProcessor::update()
     _detune = std::pow(1.059463094359f, -semi - 0.01f * cent);
 
     // Mono / poly / glide mode. This is an integer value from 0 to 7.
-    float param3 = apvts.getRawParameterValue("Mode")->load();
+    float param3 = rawParam("Mode")->load();
     _mode = int(7.9f * param3);
 
     // Use a lower update rate for the glide and filter envelope, 32 times
@@ -284,7 +285,7 @@ void JX10AudioProcessor::update()
     // Just like the envelope, glide is implemented using a one-pole filter that
     // is updated every 32 samples. Here we set the filter coefficient. A smaller
     // coefficient means the glide takes longer.
-    float param4 = apvts.getRawParameterValue("Gld Rate")->load();
+    float param4 = rawParam("Gld Rate")->load();
     if (param4 < 0.02f) {
         _glideRate = 1.0f;  // no glide
     } else {
@@ -294,7 +295,7 @@ void JX10AudioProcessor::update()
     // Glide bend goes from -36 semitones to +36 semitones. The value is cubed
     // to skew the curve so that you can more easily choose small steps around
     // the center (e.g. steps of 0.01 semitones).
-    float param5 = apvts.getRawParameterValue("Gld Bend")->load();
+    float param5 = rawParam("Gld Bend")->load();
     _glideBend = 6.604f * param5 - 3.302f;
     _glideBend *= _glideBend * _glideBend;
 
@@ -311,24 +312,24 @@ void JX10AudioProcessor::update()
       By default this is 100%, which effectively turns off filter key tracking
       (but not the other modulators if they modulate downwards).
      */
-    float param6 = apvts.getRawParameterValue("VCF Freq")->load();
+    float param6 = rawParam("VCF Freq")->load();
     _filterMultiplier = 8.0f * param6 - 1.5f;
 
     // Filter Q. Convert into a parabolic curve from 1 down to 0.
-    float param7 = apvts.getRawParameterValue("VCF Reso")->load();
+    float param7 = rawParam("VCF Reso")->load();
     _filterQ = (1.0f - param7) * (1.0f - param7);  // + 0.02f;
 
     // Filter envelope intensity. Linear curve from -6.0 to +6.0.
-    float param8 = apvts.getRawParameterValue("VCF Env")->load();
+    float param8 = rawParam("VCF Env")->load();
     _filterEnvDepth = 12.0f * param8 - 6.0f;
 
     // Filter LFO intensity. Parabolic curve from 0 to 2.5.
-    float param9 = apvts.getRawParameterValue("VCF LFO")->load();
+    float param9 = rawParam("VCF LFO")->load();
     _filterLFODepth = 2.5f * param9 * param9;
 
     // Filter velocity sensitivity, a value between -0.05 and +0.05.
     // If disabled, the velocity is completely ignored.
-    float param10 = apvts.getRawParameterValue("VCF Vel")->load();
+    float param10 = rawParam("VCF Vel")->load();
     if (param10 < 0.05f) {
         _velocitySensitivity = 0.0f;  // turn off velocity
         _ignoreVelocity = true;
@@ -359,37 +360,37 @@ void JX10AudioProcessor::update()
       we use a different sample rate in the exponential.
      */
 
-    float param11 = apvts.getRawParameterValue("VCF Att")->load();
+    float param11 = rawParam("VCF Att")->load();
     _filterAttack = 1.0f - std::exp(-inverseUpdateRate * exp(5.5f - 7.5f * param11));
 
-    float param12 = apvts.getRawParameterValue("VCF Dec")->load();
+    float param12 = rawParam("VCF Dec")->load();
     _filterDecay = 1.0f - std::exp(-inverseUpdateRate * exp(5.5f - 7.5f * param12));
 
     // The sustain level for the filter envelope is exponential(ish) because
     // frequencies are logarithmic.
-    float param13 = apvts.getRawParameterValue("VCF Sus")->load();
+    float param13 = rawParam("VCF Sus")->load();
     _filterSustain = param13 * param13;
 
-    float param14 = apvts.getRawParameterValue("VCF Rel")->load();
+    float param14 = rawParam("VCF Rel")->load();
     _filterRelease = 1.0f - std::exp(-inverseUpdateRate * std::exp(5.5f - 7.5f * param14));
 
-    float param15 = apvts.getRawParameterValue("ENV Att")->load();
+    float param15 = rawParam("ENV Att")->load();
     _envAttack = 1.0f - std::exp(-_inverseSampleRate * std::exp(5.5f - 7.5f * param15));
 
-    float param16 = apvts.getRawParameterValue("ENV Dec")->load();
+    float param16 = rawParam("ENV Dec")->load();
     _envDecay = 1.0f - std::exp(-_inverseSampleRate * std::exp(5.5f - 7.5f * param16));
 
-    float param17 = apvts.getRawParameterValue("ENV Sus")->load();
+    float param17 = rawParam("ENV Sus")->load();
     _envSustain = param17;
 
-    float param18 = apvts.getRawParameterValue("ENV Rel")->load();
+    float param18 = rawParam("ENV Rel")->load();
     _envRelease = 1.0f - std::exp(-_inverseSampleRate * std::exp(5.5f - 7.5f * param18));
     if (param18 < 0.01f) { _envRelease = 0.1f; }  // extra fast release
 
     // The LFO rate is an exponentional curve that maps the 0 - 1 parameter value
     // to 0.0183 Hz - 20.086 Hz. We use this to calculate the phase increment for
     // a sine wave running at 1/32th the sample rate.
-    float param19 = apvts.getRawParameterValue("LFO Rate")->load();
+    float param19 = rawParam("LFO Rate")->load();
     float lfoRate = std::exp(7.0f * param19 - 4.0f);
     _lfoInc = lfoRate * inverseUpdateRate * float(TWOPI);
 
@@ -399,14 +400,14 @@ void JX10AudioProcessor::update()
     // wave that modulates the oscillator period. In PWM mode, the oscillators are
     // set up to form a pulse wave with a verying duty cycle. Note that to get the
     // PWM effect, the oscMix must be larger than 0.
-    float param20 = apvts.getRawParameterValue("Vibrato")->load();
+    float param20 = rawParam("Vibrato")->load();
     _vibrato = 0.2f * (param20 - 0.5f) * (param20 - 0.5f);
     _pwmDepth = _vibrato;
     if (param20 < 0.5f) { _vibrato = 0.0f; }
 
     // How much noise to mix into the signal. This is a parabola from 0 to 1
     // (similar to skew = 2 in JUCE).
-    float param21 = apvts.getRawParameterValue("Noise")->load();
+    float param21 = rawParam("Noise")->load();
     _noiseMix = param21 * param21;
 
     // When using both oscillators, and/or noise or more filter resonance, the
@@ -431,8 +432,8 @@ void JX10AudioProcessor::update()
       `_tune` is actually -48.376. This offset is used to turn MIDI note numbers
       into the correct pitch. More about this in noteOn().
      */
-    float param22 = apvts.getRawParameterValue("Octave")->load();
-    float param23 = apvts.getRawParameterValue("Tuning")->load();
+    float param22 = rawParam("Octave")->load();
+    float param23 = rawParam("Tuning")->load();
     _tune = -23.376f - 2.0f * param23 - 12.0f * std::floor(param22 * 4.9f);
     _tune = _sampleRate * std::pow(1.059463094359f, _tune);
 }
@@ -1132,7 +1133,7 @@ void JX10AudioProcessor::noteOn(int note, int velocity)
 
         // In PWM mode, the second oscillator should be flipped around in order to
         // make a square wave from two saw waves.
-        float param20 = apvts.getRawParameterValue("Vibrato")->load();
+        float param20 = rawParam("Vibrato")->load();
         if (param20 < 0.5f) {
             float p = 0.0f;
             if (_voices[v].dp1 > 0.0f) {

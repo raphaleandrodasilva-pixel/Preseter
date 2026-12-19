@@ -176,7 +176,20 @@ Não conferido visualmente (o app não foi aberto).
 | Editor de instrumentos | Funcionalidade grande de interface; precisa de desenho com o Rafael. |
 | Gerenciador MIDI | O filtro de entrada MIDI está em andamento (não commitado) e é a base; não mexi para não misturar. |
 | Isolar cada plugin em processo próprio | Mudança de arquitetura grande; o processo separado do motor + recuperação + proteção de loop já cobrem o caso de palco. |
-| Código de terceiros (Zyn, Dexed, mda) na thread de áudio | Não revisado. |
+| Código de terceiros (Zyn, Dexed, mda) na thread de áudio | Revisado: ver 3d. |
+
+## 3d. Revisão do código de terceiros na thread de áudio (19/12)
+
+| Motor | Achado | Situação |
+|---|---|---|
+| ZynAddSubFX | Já auditado (`docs/ZYN-DIAGNOSTICO.md`): pool TLSF de 8 MB, 0 alocações medidas no áudio; o caminho de harmônicos adaptativos usa `adaptiveBuffer` pré-alocado. Só há `cerr` em caminhos de falha. | Ok, sem mudança. |
+| Dexed | Program Change MIDI chamava `setCurrentProgram` na thread de áudio (carrega o patch e mexe em parâmetros). | Corrigido: o `NativeProcessor` retira o PC do buffer e aplica o programa na thread de mensagens. |
+| Dexed | `CommandFifo` é sem trava; `keyboardState` tem trava sem disputa. | Ok. |
+| Dexed | Saída de sysex usa `push_back` num `std::vector` (aloca). | Menor: só acontece ao enviar sysex para fora; não mexi. |
+| mda JX10 / DX10 | Program Change MIDI chamava `setCurrentProgram` → `apvts.getParameter (String)` + `setValueNotifyingHost` no áudio. | Corrigido junto com o Dexed (mesmo desvio). O número do programa informado à interface também passou a ficar certo (antes ficava em 0). |
+| mda Piano / JX10 / DX10 | `update()` roda a cada bloco e lia 12 / 25 / 17 parâmetros com `apvts.getRawParameterValue ("Nome")`: cada leitura cria uma `juce::String` (aloca) e busca por nome. | Corrigido: `mda-common/RawParamCache.h` guarda o ponteiro de cada parâmetro; o cache é aquecido no `prepareToPlay`, e no áudio sobra uma comparação de ponteiros. |
+
+Validação: o motor compila; com o teste de Program Change (Dexed, JX e DX vão de 0 para 5, o Piano fica em 0), os testes de fumaça e o bench (40 trocas, 0 xruns), tudo passa.
 
 ## 4. Plano para os próximos passes (ordem do roteiro, P0 primeiro)
 

@@ -130,6 +130,7 @@ void MDAPianoAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     if (_sampleRate > 64000.0f) _delayMax = 0xFF; else _delayMax = 0x7F;
 
     resetState();
+    update(); // Preseter: aquece o cache de parâmetros fora do callback de áudio
 }
 
 void MDAPianoAudioProcessor::releaseResources()
@@ -193,45 +194,45 @@ void MDAPianoAudioProcessor::update()
     // curves, one from 0.0 to 0.5, and one from 0.5 to 1.0. Both have a slightly
     // different slope. The line goes from 0.25 (at 0%), to 1.0 (at 50%), to 2.0
     // (at 100%). The smaller the percentage, the quicker the note decays.
-    float param0 = apvts.getRawParameterValue("Envelope Decay")->load() / 100.0f;
+    float param0 = rawParam("Envelope Decay")->load() / 100.0f;
     _envDecay = 2.0f * param0;
     if (_envDecay < 1.0f) _envDecay += 0.25f - 0.5f * param0;
 
     // Envelope Release. The UI shows this as a percentage, so divide by 100.
-    float param1 = apvts.getRawParameterValue("Envelope Release")->load();
+    float param1 = rawParam("Envelope Release")->load();
     _envRelease = param1 / 100.0f;
 
     // Hardness Offset: The UI shows -50% to +50%. Here we turn this into an
     // integer between -6 and +6. This is the number of semitones that the MIDI
     // note number gets shifted by, which changes the waveform we select for it.
-    float param2 = apvts.getRawParameterValue("Hardness Offset")->load();
+    float param2 = rawParam("Hardness Offset")->load();
     param2 = (param2 + 50.0f) / 100.0f;  // first to 0 - 1
     _hardnessOffset = int(12.0f * param2 - 6.0f);
 
     // Velocity to Hardness: The UI shows 0% to 100%. Convert to 0.0 - 0.12.
     // Used in addition to the Hardness Offset for changing the keygroup.
-    float param3 = apvts.getRawParameterValue("Velocity to Hardness")->load();
+    float param3 = rawParam("Velocity to Hardness")->load();
     _hardnessVelocity = 0.12f * param3 / 100.0f;
 
     // Muffling Filter: The UI shows this as a percentage, so divide by 100.
-    float param4 = apvts.getRawParameterValue("Muffling Filter")->load();
+    float param4 = rawParam("Muffling Filter")->load();
     _mufflingFilter = param4 / 100.0f;
 
     // Velocity to Muffling: The UI shows 0% to 100%. Convert to 0.0 - 5.0 but
     // in a curved fashion, since we raise the parameter to the 2nd power.
-    float param5 = apvts.getRawParameterValue("Velocity to Muffling")->load() / 100.0f;
+    float param5 = rawParam("Velocity to Muffling")->load() / 100.0f;
     _mufflingVelocity = param5 * param5 * 5.0f;
 
     // Velocity Sensitivity: The UI shows 0% to 100%. Convert this into a value
     // between 0.25 and 3.0. There are actually two curves: 0% to 25% is a steep
     // line from 0.25 to 1.5; 25% to 100% is a slightly less steep line that goes
     // from 1.5 to 3.0.
-    float param6 = apvts.getRawParameterValue("Velocity Sensitivity")->load() / 100.0f;
+    float param6 = rawParam("Velocity Sensitivity")->load() / 100.0f;
     _velocitySensitivity = 1.0f + param6 + param6;
     if (param6 < 0.25f) _velocitySensitivity -= 0.75f - 3.0f * param6;
 
     // Stereo Width: The UI shows 0% to 200%.
-    float param7 = apvts.getRawParameterValue("Stereo Width")->load() / 200.0f;
+    float param7 = rawParam("Stereo Width")->load() / 200.0f;
     _comb = param7 * param7;  // 0 - 1 but skewed
 
     // This is used to keep the overall volume constant as the Stereo Width value
@@ -245,20 +246,20 @@ void MDAPianoAudioProcessor::update()
     if (_width > 0.03f) _width = 0.03f;
 
     // Polyphony is an integer number between 8 and 32.
-    _polyphony = int(apvts.getRawParameterValue("Polyphony")->load());
+    _polyphony = int(rawParam("Polyphony")->load());
 
     // Fine Tuning: The UI shows -50 to +50 cents. Convert this into -0.5 to
     // +0.5, which turns it from cents into semitones.
-    _fine = apvts.getRawParameterValue("Fine Tuning")->load() / 100.0f;
+    _fine = rawParam("Fine Tuning")->load() / 100.0f;
 
     // Random Detuning: The UI shows 0 to 50 cents. Convert this into 0 - 0.077.
     // This will be turned into (a fraction of) semitones later.
-    float param10 = apvts.getRawParameterValue("Random Detuning")->load();
+    float param10 = rawParam("Random Detuning")->load();
     _random = 0.077f * param10 * param10;
 
     // The UI shows -50 to +50 cents. Convert this into -0.000217 to +0.000217.
     // This will be turned into (a fraction of) semitones later.
-    float param11 = apvts.getRawParameterValue("Stretch Tuning")->load();
+    float param11 = rawParam("Stretch Tuning")->load();
     param11 = (param11 + 50.0f) / 100.0f;  // first to 0 - 1
     _stretch = 0.000434f * (param11 - 0.5f);
 }

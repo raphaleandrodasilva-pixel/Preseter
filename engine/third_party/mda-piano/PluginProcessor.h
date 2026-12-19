@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "RawParamCache.h"
 
 const int NPARAMS = 12;       // number of parameters
 const int NPROGS = 8;         // number of programs
@@ -111,6 +112,8 @@ public:
     int getNumActiveVoices() const noexcept { return _numActiveVoices; }
 
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "Parameters", createParameterLayout() };
+    /** Preseter: ponteiros dos parâmetros guardados (o update() roda a cada bloco). */
+    RawParamCache rawParam { apvts };
 
 private:
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

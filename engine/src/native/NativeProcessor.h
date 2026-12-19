@@ -187,6 +187,15 @@ private:
     };
     std::vector<Synth2Program> synth2Programs;
     std::atomic<int> synth2PendingProgram { -1 };
+    /**
+     * Program Change MIDI para um instrumento delegado (Dexed, mda): sai do bloco de
+     * áudio e é aplicado na thread de mensagens. No Dexed, trocar de programa pode
+     * carregar outro cartucho e reaplicar ~155 parâmetros notificando o host —
+     * trabalho que não pode rodar no callback de áudio.
+     */
+    std::atomic<int> delegatedPendingProgram { -1 };
+    /** MIDI do bloco sem os Program Change (capacidade reservada no construtor). */
+    juce::MidiBuffer delegatedMidi;
     std::array<int32_t, kSynth2ParamCount> synth2Values {};
     int32_t synth2Volume = -1;
     /** Força a releitura dos 100 parâmetros no próximo bloco (estado/patch novo). */

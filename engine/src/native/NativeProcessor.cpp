@@ -309,6 +309,7 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
       displayName (std::move (display)),
       apvts (*this, nullptr, "PARAMETERS", createLayout (kindToUse))
 {
+    delegatedMidi.ensureSize (4096);
     if (kind == NativeKind::organ)
         setBfree = std::make_unique<SetBfreeOrgan>();
     else if (kind == NativeKind::tines)
@@ -641,6 +642,37 @@ void NativeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     if (delegatedProcessor)
     {
         buffer.clear();
+
+        // Program Change vai para a thread de mensagens (ver delegatedPendingProgram).
+        // Só nos que o tratavam dentro do processBlock (Dexed, DX10, JX10); o Zyn e o
+        // mda Piano o ignoram e continuam assim. Lê o status direto dos bytes:
+        // montar um MidiMessage de sysex alocaria.
+        const bool deferProgramChange = kind == NativeKind::dexed
+                                     || kind == NativeKind::mdaDx10
+                                     || kind == NativeKind::mdaJx10;
+        bool hasProgramChange = false;
+        if (deferProgramChange)
+            for (const auto metadata : midi)
+                if (metadata.numBytes == 2 && (metadata.data[0] & 0xf0) == 0xc0)
+                {
+                    hasProgramChange = true;
+                    break;
+                }
+
+        if (hasProgramChange)
+        {
+            delegatedMidi.clear();
+            for (const auto metadata : midi)
+            {
+                if (metadata.numBytes == 2 && (metadata.data[0] & 0xf0) == 0xc0)
+                    delegatedPendingProgram.store (metadata.data[1] & 0x7f, std::memory_order_relaxed);
+                else
+                    delegatedMidi.addEvent (metadata.data, metadata.numBytes, metadata.samplePosition);
+            }
+            midi.swapWith (delegatedMidi);
+            triggerAsyncUpdate();
+        }
+
         delegatedProcessor->processBlock (buffer, midi);
         return;
     }
@@ -937,6 +969,14 @@ void NativeProcessor::processSynth2 (juce::AudioBuffer<float>& buffer, juce::Mid
 
 void NativeProcessor::handleAsyncUpdate()
 {
+    if (delegatedProcessor)
+    {
+        const int program = delegatedPendingProgram.exchange (-1, std::memory_order_relaxed);
+        if (program >= 0)
+            applyProgram (program); // o mesmo caminho do comando setProgram do app
+        return;
+    }
+
     if (kind == NativeKind::synth2)
     {
         const int program = synth2PendingProgram.exchange (-1, std::memory_order_relaxed);
