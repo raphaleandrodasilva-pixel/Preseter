@@ -553,6 +553,7 @@ void SamplerProcessor::resetVoices()
         voice.stolen = false;
         voice.envelope.stage = Envelope::Stage::idle;
         voice.filter.reset();
+        voice.filterRight.reset();
     }
     activeVoices.store (0);
     sustainPedal = false;
@@ -648,7 +649,9 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
         voice.cutoff = juce::jlimit (100.0f, 20000.0f, juce::jmin (region.cutoff, cutoffCap));
         voice.resonance = juce::jlimit (0.0f, 1.0f, region.resonance + resonanceAdd);
         voice.filter.reset();
+        voice.filterRight.reset();
         voice.filter.set (voice.cutoff, 0.707f + voice.resonance * 9.0f, currentSampleRate);
+        voice.filterRight = voice.filter;
 
         voice.envelope.start (region.attack + attackAdd,
                               region.decay + decayAdd,
@@ -713,6 +716,7 @@ void SamplerProcessor::killAll() noexcept
         voice.stolen = false;
         voice.envelope.stage = Envelope::Stage::idle;
         voice.filter.reset();
+        voice.filterRight.reset();
     }
     activeVoices.store (0);
     sustainPedal = false;
@@ -805,6 +809,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
         return;
     }
     const bool hermitian = hermiteInterpolation.load (std::memory_order_relaxed);
+    const bool stereo = stereoPlayback.load (std::memory_order_relaxed);
 
     const int numChannels = audio.getNumChannels();
     auto* left = audio.getWritePointer (0);
@@ -852,6 +857,31 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
         const double loopStart = (double) region.loopStart;
         const double loopEnd = (double) region.loopEnd;
 
+        // Estéreo real: cada canal do sample vai para o seu lado. O pan da região
+        // vira balanço. Em 0, cada lado sai com 0,707, o mesmo nível do mono antigo
+        // para conteúdo igual nos dois canais.
+        const bool stereoSample = sample->channels == 2 && stereo;
+        float sideLeft = voice.gainLeft, sideRight = voice.gainRight;
+        if (stereoSample)
+        {
+            const float pan = juce::jlimit (-1.0f, 1.0f, region.pan);
+            sideLeft  = 0.70710678f * (pan > 0.0f ? 1.0f - pan : 1.0f);
+            sideRight = 0.70710678f * (pan < 0.0f ? 1.0f + pan : 1.0f);
+        }
+        const auto* pcm = sample->pcm;
+        const bool monoSample = sample->channels == 1;
+        // Lê o canal `ch` (0 = L, 1 = R) do frame `index`; sample mono devolve o mesmo
+        // valor nos dois; estéreo com a opção desligada devolve a média (o antigo).
+        const auto read = [pcm, monoSample, stereoSample] (juce::int64 index, int ch) noexcept
+        {
+            if (monoSample)
+                return (float) pcm[index];
+            const auto base = index * 2;
+            if (stereoSample)
+                return (float) pcm[base + ch];
+            return ((float) pcm[base] + (float) pcm[base + 1]) * 0.5f;
+        };
+
         for (int i = 0; i < numSamples; ++i)
         {
             const float env = voice.envelope.next();
@@ -873,7 +903,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
             }
 
             const float fraction = (float) (position - (double) frame);
-            float value;
+            float valueLeft, valueRight;
             if (hermitian)
             {
                 // P10: 4 pontos em vez de 2. Nos extremos da região, os pontos
@@ -887,40 +917,39 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
                 const auto i2 = juce::jlimit (low, high, frame + 1);
                 const auto i3 = juce::jlimit (low, high, frame + 2);
 
-                const auto read = [&] (juce::int64 index)
-                {
-                    if (sample->channels == 1)
-                        return (float) sample->pcm[index];
-                    const auto base = index * 2;
-                    return ((float) sample->pcm[base] + (float) sample->pcm[base + 1]) * 0.5f;
-                };
-
-                value = catmullRom (read (i0), read (i1), read (i2), read (i3), fraction) / 32768.0f;
-            }
-            else if (sample->channels == 1)
-            {
-                const float a = sample->pcm[frame];
-                const float b = sample->pcm[frame + 1];
-                value = (a + (b - a) * fraction) / 32768.0f;
+                valueLeft = catmullRom (read (i0, 0), read (i1, 0), read (i2, 0), read (i3, 0), fraction) / 32768.0f;
+                valueRight = stereoSample
+                    ? catmullRom (read (i0, 1), read (i1, 1), read (i2, 1), read (i3, 1), fraction) / 32768.0f
+                    : valueLeft;
             }
             else
             {
-                const auto index = frame * 2;
-                const float a = (sample->pcm[index] + sample->pcm[index + 1]) * 0.5f;
-                const float b = (sample->pcm[index + 2] + sample->pcm[index + 3]) * 0.5f;
-                value = (a + (b - a) * fraction) / 32768.0f;
+                const float a = read (frame, 0);
+                const float b = read (frame + 1, 0);
+                valueLeft = (a + (b - a) * fraction) / 32768.0f;
+                if (stereoSample)
+                {
+                    const float c = read (frame, 1);
+                    const float d = read (frame + 1, 1);
+                    valueRight = (c + (d - c) * fraction) / 32768.0f;
+                }
+                else
+                {
+                    valueRight = valueLeft;
+                }
             }
 
-            value = voice.filter.process (value) * env * voice.gain
-                  * (expressionStart + expressionStep * (float) (i + 1));
+            const float amp = env * voice.gain * (expressionStart + expressionStep * (float) (i + 1));
+            valueLeft = voice.filter.process (valueLeft) * amp;
+            valueRight = stereoSample ? voice.filterRight.process (valueRight) * amp : valueLeft;
             if (right != left)
             {
-                left[i] += value * voice.gainLeft;
-                right[i] += value * voice.gainRight;
+                left[i] += valueLeft * sideLeft;
+                right[i] += valueRight * sideRight;
             }
             else
             {
-                left[i] += value * 0.707f;
+                left[i] += (valueLeft + valueRight) * 0.5f * 0.707f;
             }
 
             voice.position += voice.ratio * pitchFactor;

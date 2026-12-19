@@ -10,6 +10,7 @@
  *  6. Notas presas: rajada aleatória de note-on/off e pedal; soltando tudo, nenhuma voz fica.
  *  7. Troca de instrumento com nota soando: nenhuma voz fica, e a próxima nota toca.
  *  8. All-notes-off com o pedal pressionado solta tudo.
+ *  9. Estéreo real: sample com L = 0,5 e R = 0 sai só na esquerda; desligado, sai em mono.
  *
  *   cmake -S engine -B engine/build -DPRESETER_BUILD_SAMPLER_VOICES_TEST=ON
  *   cmake --build engine/build --target PreseterSamplerVoicesTest
@@ -94,6 +95,29 @@ bool writeFixture (const juce::File& dir)
     stream.release();
     writer->writeFromAudioSampleBuffer (pcm, 0, pcm.getNumSamples());
     writer.reset();
+
+    // Estéreo: L = 0,5 e R = 0 (para conferir que os canais não se misturam).
+    {
+        juce::AudioBuffer<float> lr (2, (int) kRate);
+        lr.clear();
+        for (int i = 0; i < lr.getNumSamples(); ++i)
+            lr.setSample (0, i, 0.5f);
+        auto lrFile = dir.getChildFile ("lr.wav");
+        lrFile.deleteFile();
+        std::unique_ptr<juce::OutputStream> lrStream (lrFile.createOutputStream().release());
+        if (lrStream == nullptr)
+            return false;
+        std::unique_ptr<juce::AudioFormatWriter> lrWriter (wav.createWriterFor (lrStream.get(), kRate, 2, 16, {}, 0));
+        if (lrWriter == nullptr)
+            return false;
+        lrStream.release();
+        lrWriter->writeFromAudioSampleBuffer (lr, 0, lr.getNumSamples());
+        lrWriter.reset();
+        if (! dir.getChildFile ("lr.sfz").replaceWithText (
+                "<region> sample=lr.wav lokey=0 hikey=127 pitch_keycenter=60 amp_veltrack=0 "
+                "ampeg_attack=0.001 loop_mode=loop_continuous loop_start=1000 loop_end=40000\n"))
+            return false;
+    }
 
     return dir.getChildFile ("dc.sfz").replaceWithText (
         "<region> sample=dc.wav lokey=0 hikey=127 pitch_keycenter=60 amp_veltrack=0 "
@@ -269,6 +293,32 @@ int main()
     rig.run (msg (juce::MidiMessage::allNotesOff (1)), 1);
     rig.run ({}, (int) (2.5 * kRate / kBlock));
     check (Access::countActive (rig.sampler) == 0, "all-notes-off com pedal: nenhuma voz presa");
+
+    // 9: estéreo real.
+    {
+        Rig stereo;
+        stereo.sampler.prepareToPlay (kRate, kBlock);
+        if (! stereo.sampler.loadFile (dir.getChildFile ("lr.sfz"), 0, 0, error))
+        {
+            check (false, "carregar lr.sfz");
+        }
+        else
+        {
+            stereo.run (on ({ 60 }), 8);
+            const float l = stereo.audio.getSample (0, kBlock - 1);
+            const float r = stereo.audio.getSample (1, kBlock - 1);
+            std::printf ("      estereo: L=%.4f R=%.4f\n", l, r);
+            check (l > 0.3f && std::abs (r) < 0.001f, "estereo: o canal L do sample sai so na esquerda");
+
+            stereo.reset();
+            stereo.sampler.setStereoPlayback (false);
+            stereo.run (on ({ 60 }), 8);
+            const float ml = stereo.audio.getSample (0, kBlock - 1);
+            const float mr = stereo.audio.getSample (1, kBlock - 1);
+            std::printf ("      mono (opcao desligada): L=%.4f R=%.4f\n", ml, mr);
+            check (std::abs (ml - mr) < 0.0001f && ml > 0.1f, "estereo desligado: L+R em mono (como antes)");
+        }
+    }
 
     dir.deleteRecursively();
     std::printf (failures == 0 ? "\nTodos os testes passaram.\n" : "\n%d falha(s).\n", failures);

@@ -73,6 +73,12 @@ public:
      */
     void setHermiteInterpolation (bool enabled) noexcept { hermiteInterpolation.store (enabled); }
     bool isHermiteInterpolation() const noexcept { return hermiteInterpolation.load(); }
+    /**
+     * Samples estéreo tocam em estéreo (L e R separados). Desligado = o
+     * comportamento antigo: L+R somados em mono. Padrão: ligado.
+     */
+    void setStereoPlayback (bool enabled) noexcept { stereoPlayback.store (enabled); }
+    bool isStereoPlayback() const noexcept { return stereoPlayback.load(); }
     /** Corta todas as vozes na hora (panic). */
     void panicNow() noexcept;
 
@@ -123,6 +129,8 @@ private:
         float resonance = 0.0f;
         Envelope envelope;
         Svf filter;
+        /** Estado do filtro do canal direito (samples estéreo). */
+        Svf filterRight;
         bool sustained = false;
         /** Voz roubada: está no fade curto e não conta para a polifonia. */
         bool stolen = false;
@@ -173,6 +181,7 @@ private:
     std::atomic<int> maxVoices { 64 };
     std::atomic<bool> loopsEnabled { true };
     std::atomic<bool> hermiteInterpolation { false };
+    std::atomic<bool> stereoPlayback { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SamplerProcessor)
 };

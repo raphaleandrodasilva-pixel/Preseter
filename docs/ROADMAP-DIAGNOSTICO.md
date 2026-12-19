@@ -1,7 +1,7 @@
 # Roteiro (writing-block.md) — diagnóstico e plano de execução
 
 > Primeiro passe sobre `docs/writing-block.md`, seguindo a seção 12: analisar antes, não
-> duplicar o que já existe, mudanças pequenas e testáveis. Primeiro passe: 18/12/2026; segundo: 19/12/2026.
+> duplicar o que já existe, mudanças pequenas e testáveis. Primeiro passe: 18/12/2026; segundo e terceiro: 19/12/2026.
 > **Teste de ouvido com placa: não feito neste passe.** Tudo abaixo foi verificado com
 > testes offline e compilação.
 
@@ -118,6 +118,65 @@ presa no fim; troca de instrumento com nota soando; all-notes-off com pedal. O j
   devolve só o programa (de propósito); agora lê o nome pela descrição do layer (`layers`).
 - Todos passam no Linux com `PRESETER_NULL_AUDIO=1`. Bateria e silêncio com
   `--type="Null (virtual)" --output="Null (virtual)" --input="" --rate=48000 --buffer=256`.
+
+## 3c. Terceiro passe (19/12)
+
+### Sampler em estéreo real (`SamplerProcessor`)
+
+Samples estéreo tocavam com L+R somados em mono (o piano saía idêntico nos dois lados).
+Agora cada canal vai para o seu lado (filtro com estado separado por canal); o pan da região
+vira balanço. Em 0, cada lado sai com 0,707 — o mesmo nível do mono antigo para conteúdo
+igual nos dois canais. `setStereoPlayback(false)` volta ao comportamento antigo (ainda sem
+comando/preferência: o `CommandRouter` e a tela de preferências têm trabalho em andamento).
+
+Medido no Concert Grand da coleção (nota gravada depois da troca):
+
+| Nota | Antes | Depois |
+|---|---|---|
+| 40 | L = R (correlação 1,000), pico 0,306 | correlação 0,30, pico 0,434 / 0,426 |
+| 60 | L = R, pico 0,444 | correlação 0,52, pico 0,419 / 0,632 |
+| 84 | L = R, pico 0,319 | correlação 0,17, pico 0,383 / 0,407 |
+
+**Efeito no volume:** a soma L+R cancelava parte do som; em estéreo o piano fica em média
+~2 dB mais forte (até +3,8 dB num lado). Pode ser preciso baixar o volume dos pianos nos
+patches. CPU (24 vozes, 5% do callback) e RAM iguais. Teste: caso 9 de `sampler-voices`.
+
+### Salvamento: gravação atômica, cópias de segurança e recuperação (`ConcertManager`)
+
+- **Gravação atômica** (`writeFileAtomic`): grava num temporário e renomeia; uma queda no
+  meio da gravação não corrompe o `.pst`. Vale também para sessão e recentes.
+- **Cópias de segurança:** antes de sobrescrever um concert (se mudou), a versão anterior vai
+  para `userData/backups/<nome>/`; ficam as 10 mais recentes.
+- **Recuperação:** com alterações não salvas, uma cópia vai para `userData/recovery/` 3 s
+  depois da última alteração. Ao abrir, se a sessão anterior caiu, o app pergunta se recupera
+  (o concert volta com o caminho original e marcado como alterado). Salvar, ou "Não salvar" ao
+  sair, apaga a cópia.
+- Testes: `ConcertManager.recovery.test.ts` (10 casos).
+
+### Loop de quedas do motor (`CrashLoopGuard`)
+
+O motor já roda em processo separado e o app o reinicia após uma queda, recarregando o último
+patch. Se o patch derruba o motor (plugin com defeito), isso virava loop. Agora, com 3 quedas
+em 1 minuto, o motor volta **sem** recarregar o patch e um aviso aparece. Escolher outro patch
+zera a contagem. Testes: `crash-loop.test.ts`.
+
+### Tela de performance: próximo patch
+
+O modo Perform já tinha patch atual, lista por sets, atalhos, ↑/↓, master mudo e gravação.
+Entrou o **"Próximo:"** no cabeçalho — o mesmo patch que ↓ seleciona (a regra saiu para
+`perform-nav.ts`, usada pelo teclado e pela tela; testes em `perform-nav.test.ts`).
+Não conferido visualmente (o app não foi aberto).
+
+### Itens avaliados e não implementados
+
+| Item | Motivo |
+|---|---|
+| Descarregar samples sem uso / limite de RAM | Os samples são mapeados do disco (mmap): páginas sem uso são devolvidas pelo sistema sob pressão de memória. O cache já limita por contagem (16 arquivos / 128 programas). Limite em bytes só depois de medir na máquina do show. |
+| 24 bits / float | SF2 é 16 bits; SFZ 24 bits exigiria largar o mapeamento direto e dobraria a RAM — decisão do Rafael. |
+| Editor de instrumentos | Funcionalidade grande de interface; precisa de desenho com o Rafael. |
+| Gerenciador MIDI | O filtro de entrada MIDI está em andamento (não commitado) e é a base; não mexi para não misturar. |
+| Isolar cada plugin em processo próprio | Mudança de arquitetura grande; o processo separado do motor + recuperação + proteção de loop já cobrem o caso de palco. |
+| Código de terceiros (Zyn, Dexed, mda) na thread de áudio | Não revisado. |
 
 ## 4. Plano para os próximos passes (ordem do roteiro, P0 primeiro)
 

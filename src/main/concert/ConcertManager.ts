@@ -30,6 +30,35 @@ import { buildTemplateConcert } from './templates';
 import { buildCollectionConcert, type CollectionPlugin } from '../collection/generateCollection';
 
 const MAX_RECENT = 10;
+/** Cópias de segurança guardadas por concert (as mais antigas saem). */
+export const MAX_CONCERT_BACKUPS = 10;
+/** Espera depois da última alteração antes de gravar a cópia de recuperação. */
+export const RECOVERY_DELAY_MS = 3000;
+
+/** Concert com alterações não salvas de uma sessão que não fechou normalmente. */
+export interface ConcertRecovery {
+  /** Arquivo original do concert (null = concert novo, nunca salvo). */
+  originalPath: string | null;
+  name: string;
+  savedAt: number;
+}
+
+/**
+ * Grava sem deixar o arquivo pela metade: escreve num temporário ao lado e
+ * renomeia. Uma queda (ou falta de luz) no meio da gravação mantém o arquivo
+ * anterior inteiro.
+ */
+export function writeFileAtomic(filePath: string, text: string): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const temporary = `${filePath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(temporary, text, 'utf8');
+    fs.renameSync(temporary, filePath);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
+}
 
 /** Remove campos voláteis (updatedAt) para comparar se algo realmente mudou. */
 function withoutTimestamps(value: unknown): unknown {
@@ -77,12 +106,18 @@ export class ConcertManager extends EventEmitter {
   private session: SessionState = { concertPath: null, lastPatchId: null };
   private readonly recentPath: string;
   private readonly sessionPath: string;
+  private readonly backupDir: string;
+  private readonly recoveryDir: string;
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     super();
     const userData = app.getPath('userData');
     this.recentPath = path.join(userData, 'recent-concerts.json');
     this.sessionPath = path.join(userData, 'session.json');
+    this.backupDir = path.join(userData, 'backups');
+    this.recoveryDir = path.join(userData, 'recovery');
+    this.adoptLeftoverRecovery();
     this.file = createEmptyConcertFile();
     this.savedSignature = signature(this.file);
     this.recent = this.readRecent();
@@ -235,8 +270,9 @@ export class ConcertManager extends EventEmitter {
       throw new Error('O concert ainda não tem um arquivo; escolha onde salvá-lo.');
     }
     if (this.insertNormalizer) this.normalizeInserts(this.insertNormalizer);
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, serializeConcertFile(this.file), 'utf8');
+    const text = serializeConcertFile(this.file);
+    this.backupBeforeOverwrite(filePath, text);
+    writeFileAtomic(filePath, text);
     this.filePath = filePath;
     this.savedSignature = signature(this.file);
     this.rememberRecent(filePath);
@@ -339,6 +375,163 @@ export class ConcertManager extends EventEmitter {
     });
   }
 
+  // === Cópias de segurança e recuperação ===
+
+  /** Pasta com as cópias de segurança de um concert (uma por concert). */
+  getBackupFolder(filePath: string): string {
+    const base = path.basename(filePath, path.extname(filePath)).replace(/[\\/:*?"<>|]/g, '') || 'concert';
+    return path.join(this.backupDir, base);
+  }
+
+  /**
+   * Antes de sobrescrever um concert, guarda a versão que está no disco (só se
+   * mudou). Falha aqui não impede o salvamento.
+   */
+  private backupBeforeOverwrite(filePath: string, nextText: string): void {
+    try {
+      if (!fs.existsSync(filePath)) return;
+      const current = fs.readFileSync(filePath, 'utf8');
+      if (current === nextText) return;
+      const folder = this.getBackupFolder(filePath);
+      fs.mkdirSync(folder, { recursive: true });
+      const ext = path.extname(filePath) || '.pst';
+      const base = path.basename(folder);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      writeFileAtomic(path.join(folder, `${base}-${stamp}${ext}`), current);
+      const backups = fs.readdirSync(folder)
+        .filter((name) => name.startsWith(`${base}-`) && name.endsWith(ext))
+        .sort();
+      for (const old of backups.slice(0, Math.max(0, backups.length - MAX_CONCERT_BACKUPS))) {
+        fs.rmSync(path.join(folder, old), { force: true });
+      }
+    } catch (error) {
+      console.warn('[Preseter] Não foi possível guardar a cópia de segurança de', filePath, error);
+    }
+  }
+
+  /** Cópia viva da sessão atual (apagada ao salvar ou sair normalmente). */
+  private recoveryConcertPath(): string {
+    return path.join(this.recoveryDir, 'concert.pst');
+  }
+
+  private recoveryInfoPath(): string {
+    return path.join(this.recoveryDir, 'concert.json');
+  }
+
+  /** Cópia deixada por uma sessão que não fechou normalmente (a que se oferece recuperar). */
+  private leftoverConcertPath(): string {
+    return path.join(this.recoveryDir, 'anterior.pst');
+  }
+
+  private leftoverInfoPath(): string {
+    return path.join(this.recoveryDir, 'anterior.json');
+  }
+
+  /**
+   * Ao iniciar, uma cópia viva que sobrou é de uma sessão que caiu: vira a
+   * "anterior", para o concert vazio do início (ou qualquer gravação desta
+   * sessão) não apagá-la antes de o usuário decidir.
+   */
+  private adoptLeftoverRecovery(): void {
+    try {
+      if (!fs.existsSync(this.recoveryConcertPath())) return;
+      fs.renameSync(this.recoveryConcertPath(), this.leftoverConcertPath());
+      if (fs.existsSync(this.recoveryInfoPath())) fs.renameSync(this.recoveryInfoPath(), this.leftoverInfoPath());
+      else fs.rmSync(this.leftoverInfoPath(), { force: true });
+    } catch (error) {
+      console.warn('[Preseter] Não foi possível separar a cópia de recuperação:', error);
+    }
+  }
+
+  /** Com alterações não salvas, agenda a cópia de recuperação; sem, apaga a anterior. */
+  private scheduleRecovery(): void {
+    if (!this.isDirty()) {
+      this.discardRecovery();
+      return;
+    }
+    if (this.recoveryTimer) return;
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null;
+      this.writeRecoveryNow();
+    }, RECOVERY_DELAY_MS);
+    this.recoveryTimer.unref?.();
+  }
+
+  /** Grava agora a cópia de recuperação (ou apaga, se não há o que recuperar). */
+  writeRecoveryNow(): void {
+    if (this.recoveryTimer) {
+      clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+    }
+    if (!this.isDirty()) {
+      this.discardRecovery();
+      return;
+    }
+    try {
+      writeFileAtomic(this.recoveryConcertPath(), serializeConcertFile(this.file));
+      const info: ConcertRecovery = {
+        originalPath: this.filePath,
+        name: this.file.concert.name,
+        savedAt: Date.now(),
+      };
+      writeFileAtomic(this.recoveryInfoPath(), `${JSON.stringify(info, null, 2)}\n`);
+    } catch (error) {
+      console.warn('[Preseter] Não foi possível gravar a cópia de recuperação:', error);
+    }
+  }
+
+  /** Cópia de recuperação deixada por uma sessão que não fechou normalmente. */
+  getRecovery(): ConcertRecovery | null {
+    if (!fs.existsSync(this.leftoverConcertPath())) return null;
+    const info = readJsonFile<Partial<ConcertRecovery>>(this.leftoverInfoPath(), {});
+    return {
+      originalPath: typeof info.originalPath === 'string' ? info.originalPath : null,
+      name: typeof info.name === 'string' ? info.name : 'Concert',
+      savedAt: typeof info.savedAt === 'number' ? info.savedAt : 0,
+    };
+  }
+
+  /**
+   * Abre a cópia de recuperação. O concert volta com o caminho original e
+   * marcado como alterado: só vira arquivo de novo quando o usuário salvar.
+   */
+  restoreRecovery(): ConcertState {
+    const recovery = this.getRecovery();
+    if (!recovery) throw new Error('Não há concert para recuperar.');
+    const file = parseConcertFile(fs.readFileSync(this.leftoverConcertPath(), 'utf8'));
+    let savedSignature = '';
+    if (recovery.originalPath && fs.existsSync(recovery.originalPath)) {
+      try {
+        savedSignature = signature(parseConcertFile(fs.readFileSync(recovery.originalPath, 'utf8')));
+      } catch {
+        savedSignature = '';
+      }
+    }
+    this.file = file;
+    this.filePath = recovery.originalPath;
+    this.savedSignature = savedSignature;
+    this.writeSession({ concertPath: recovery.originalPath });
+    this.dismissRecovery();
+    this.emitChanged();
+    return this.getState();
+  }
+
+  /** Recusa a recuperação: apaga a cópia da sessão anterior. */
+  dismissRecovery(): void {
+    fs.rmSync(this.leftoverConcertPath(), { force: true });
+    fs.rmSync(this.leftoverInfoPath(), { force: true });
+  }
+
+  /** Apaga a cópia viva desta sessão (salvou, descartou ou saiu sem salvar de propósito). */
+  discardRecovery(): void {
+    if (this.recoveryTimer) {
+      clearTimeout(this.recoveryTimer);
+      this.recoveryTimer = null;
+    }
+    fs.rmSync(this.recoveryConcertPath(), { force: true });
+    fs.rmSync(this.recoveryInfoPath(), { force: true });
+  }
+
   // === Recentes e sessão ===
 
   private readRecent(): RecentConcert[] {
@@ -373,8 +566,7 @@ export class ConcertManager extends EventEmitter {
 
   private writeJson(filePath: string, data: unknown): void {
     try {
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+      writeFileAtomic(filePath, `${JSON.stringify(data, null, 2)}\n`);
     } catch (error) {
       console.warn('[Preseter] Não foi possível gravar', filePath, error);
     }
@@ -382,5 +574,6 @@ export class ConcertManager extends EventEmitter {
 
   private emitChanged(): void {
     this.emit('changed', this.getState());
+    this.scheduleRecovery();
   }
 }

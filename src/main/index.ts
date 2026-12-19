@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'path';
 import { audioOptionsMatch, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
 import { VstManager } from './vst/VstManager';
+import { CrashLoopGuard } from './vst/crash-loop';
 import { resolveInsertPlugin } from './vst/insert-resolver';
 import { VstPresetLibrary } from './vst/VstPresetLibrary';
 import { PresetManager } from './preset/PresetManager';
@@ -210,6 +211,8 @@ class MainWindow {
   private audioOperationQueue: Promise<unknown> = Promise.resolve();
   private patchLoadInFlight: { id: string; promise: Promise<boolean> } | null = null;
   private recovering: Promise<void> | null = null;
+  /** Roteiro P3: patch que derruba o motor não é recarregado em loop. */
+  private readonly crashLoopGuard = new CrashLoopGuard();
   /** true quando o usuário já confirmou o fechamento com alterações pendentes. */
   private closing = false;
   /** Pedido de cancelamento da geração de .fxp em lote. */
@@ -2170,6 +2173,8 @@ class MainWindow {
       /* diagnóstico não pode impedir a troca */
     }
 
+    // Outro patch escolhido: as quedas do patch anterior não contam mais.
+    if (this.lastLoadedPresetId !== preset.id) this.crashLoopGuard.reset();
     this.lastLoadedPresetId = preset.id;
     this.concertManager.setLastPatchId(preset.id);
 
@@ -2691,11 +2696,53 @@ class MainWindow {
   // === Concert (Arquivo) ===
 
   /**
+   * Roteiro P2: se a última sessão caiu com alterações não salvas, pergunta se
+   * recupera (a cópia é gravada pelo ConcertManager alguns segundos depois de
+   * cada alteração). Recuperado, o concert volta marcado como alterado.
+   */
+  private offerConcertRecovery(): ConcertState | null {
+    const recovery = this.concertManager.getRecovery();
+    if (!recovery) return null;
+    const when = recovery.savedAt > 0 ? new Date(recovery.savedAt).toLocaleString() : '?';
+    const options: Electron.MessageBoxSyncOptions = {
+      type: 'warning',
+      title: this.t('Recuperar concert'),
+      message: this.t('O Preseter fechou sem salvar "{name}". Recuperar as alterações?', { name: recovery.name }),
+      detail: [this.t('Cópia de recuperação de {when}.', { when }), recovery.originalPath ?? '']
+        .filter(Boolean)
+        .join('\n'),
+      buttons: [this.t('Recuperar'), this.t('Descartar')],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    };
+    const response = this.window ? dialog.showMessageBoxSync(this.window, options) : dialog.showMessageBoxSync(options);
+    if (response !== 0) {
+      this.concertManager.dismissRecovery();
+      return null;
+    }
+    try {
+      return this.concertManager.restoreRecovery();
+    } catch (error) {
+      console.warn('[Preseter] Não foi possível recuperar o concert:', error);
+      this.concertManager.dismissRecovery();
+      return null;
+    }
+  }
+
+  /**
    * Prepara o concert inicial: migra os dados do modelo antigo na primeira
    * execução da Fase 2, ou começa vazio.
    * Não reabre o último concert para oferecer o seletor de templates.
    */
   private initConcert(legacy: LegacyConcertPayload): ConcertState {
+    // Concert com alterações não salvas de uma sessão que caiu: oferece recuperar.
+    const recovered = this.offerConcertRecovery();
+    if (recovered) {
+      void this.beginConcertPrepare();
+      return recovered;
+    }
+
     const legacyPresets = this.presetManager.loadPresets();
     const hasLegacyData = legacyPresets.length > 0 || (legacy?.sets?.length ?? 0) > 0;
     if (hasLegacyData) {
@@ -2784,6 +2831,8 @@ class MainWindow {
     });
 
     if (response === 2) return;
+    // "Não salvar" é decisão do usuário: a cópia de recuperação não volta a ser oferecida.
+    if (response === 1) this.concertManager.discardRecovery();
     if (response === 0) {
       try {
         const saved = await this.saveConcert(false);
@@ -3372,7 +3421,24 @@ class MainWindow {
           }
         }
 
-        const presetId = this.lastLoadedPresetId;
+        let presetId = this.lastLoadedPresetId;
+        // Quedas seguidas com o mesmo patch: provavelmente um plugin dele derruba o
+        // motor. Volta sem recarregar, em vez de cair de novo em loop.
+        if (presetId && !this.crashLoopGuard.recordCrash()) {
+          const name = this.concertManager.getPreset(presetId)?.name ?? presetId;
+          console.warn(`[Preseter] O motor caiu ${this.crashLoopGuard.recentCrashes} vezes em 1 minuto; o patch "${name}" não foi recarregado.`);
+          presetId = null;
+          if (this.window) {
+            void dialog.showMessageBox(this.window, {
+              type: 'warning',
+              title: this.t('Motor de áudio'),
+              message: this.t('O motor de áudio caiu várias vezes com o patch "{name}".', { name }),
+              detail: this.t('O patch não foi recarregado para não cair de novo. Confira os plugins dele ou escolha outro patch.'),
+              buttons: ['OK'],
+              noLink: true,
+            });
+          }
+        }
         if (presetId) {
           try {
             await this.loadPreset(presetId);

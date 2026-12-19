@@ -69,6 +69,7 @@ import { setParameterLearnHandler } from '../../services/parameter-learn';
 import { nativeInstrumentEntry } from '@shared/native-instruments';
 import { shortcutFromKeyboardEvent } from '@shared/shortcuts';
 import { useComputerKeyboardMidi } from '../../hooks/useComputerKeyboardMidi';
+import { neighbourPatch } from './perform-nav';
 
 /** Chave única da origem MIDI, para resolver overrides por nível. */
 function mappingSourceKey(source: MidiBinding): string {
@@ -3003,11 +3004,7 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
         if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); toggleMasterMute(); return; }
         const skip = e.ctrlKey || e.metaKey;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          const ordered = [...presets]
-            .sort((a, b) => a.programNumber - b.programNumber)
-            .filter((patch) => !skip || !patch.skipped);
-          const index = ordered.findIndex((patch) => patch.id === currentPreset?.id);
-          const next = e.key === 'ArrowDown' ? ordered[index + 1] : ordered[index - 1];
+          const next = neighbourPatch(presets, currentPreset?.id, e.key === 'ArrowDown' ? 1 : -1, skip);
           if (next) { e.preventDefault(); onSelectPreset(next); }
           return;
         }
@@ -3064,6 +3061,8 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
 
   if (mode === 'perform') {
     const elements = performElements;
+    // O mesmo patch que ↓ seleciona (roteiro P4: "próximo patch" na tela de performance).
+    const performNext = neighbourPatch(presets, currentPreset?.id, 1);
     const performListTerm = performListQuery.trim().toLowerCase();
     const performAllGroups = groupPatchesBySet(presets, sets);
     const performListRows = presets.filter((patch) => {
@@ -3091,6 +3090,20 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
             tempo={appStatus.tempo}
           />
           <span className="font-semibold" style={{ color: '#EDEDEF' }}>{concertName}</span>
+          {performNext && (
+            <span
+              className="max-w-[16rem] truncate rounded px-2 py-1"
+              style={{ background: '#2A2A2D', color: '#9A9AA0' }}
+              title="↓ toca este patch"
+              data-testid="perform-next-patch"
+            >
+              <span>Próximo:</span>{' '}
+              <span style={{ color: '#EDEDEF' }}>
+                {String(performNext.programNumber + 1).padStart(3, '0')} — {performNext.name}
+                {performNext.skipped ? ' (skip)' : ''}
+              </span>
+            </span>
+          )}
           <span style={{ color: '#9A9AA0' }}>Perform — Esc sai da tela cheia · ↑/↓ troca patch</span>
           {performQuery && (
             <span className="rounded px-2 py-1 text-[11px] font-bold" style={{ background: '#0A84FF', color: '#fff' }}>
