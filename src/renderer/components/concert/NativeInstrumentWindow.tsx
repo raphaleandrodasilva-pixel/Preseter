@@ -544,6 +544,15 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
 
   const setPhysical = (name: string, value: number, max: number) => setNamed(name, value / max);
 
+  // Overdrive do órgão: 0 desliga o drive no setBfree. Guarda o último valor
+  // ligado para o botão "Ligado" restaurar.
+  const overdriveValue = valueOf('Overdrive');
+  const overdriveOn = overdriveValue > 0.004;
+  const [overdriveLast, setOverdriveLast] = useState(0.1);
+  useEffect(() => {
+    if (overdriveOn && overdriveValue > 0.004) setOverdriveLast(overdriveValue);
+  }, [overdriveOn, overdriveValue]);
+
   const changeProgram = async (index: number) => {
     if (index < 0) return;
     try {
@@ -690,6 +699,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
           {drawbarMode ? (
             <div className="space-y-3">
             <div className="grid gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+              <div className="space-y-3">
               <section className="hw-inset p-3">
                 <div className="hw-label mb-3">Barras (drawbars)</div>
                 <div className="flex items-end justify-between gap-1">
@@ -724,6 +734,42 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                   })}
                 </div>
               </section>
+
+              {kind === 'organ' && (
+              <section className="hw-inset p-3">
+                <div className="hw-label mb-2">Som</div>
+                <div className="mb-2 flex flex-wrap items-center gap-1">
+                  <span className="mr-1 text-[10px]" style={{ color: '#9A9AA0' }}>Overdrive (drive)</span>
+                  <ChoiceButton active={!overdriveOn} onClick={() => void setNamed('Overdrive', 0)}>Desligado</ChoiceButton>
+                  <ChoiceButton
+                    active={overdriveOn}
+                    onClick={() => {
+                      if (!overdriveOn) void setNamed('Overdrive', overdriveLast > 0.004 ? overdriveLast : 0.1);
+                    }}
+                  >
+                    Ligado
+                  </ChoiceButton>
+                </div>
+                <div className="flex flex-wrap items-start justify-around gap-3">
+                  <ParamKnob
+                    defaultOf={defaultOf}
+                    label="Overdrive"
+                    paramName="Overdrive"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    decimals={2}
+                    valueOf={valueOf}
+                    setNamed={setNamed}
+                    display={(v) => (v <= 0.004 ? 'Desligado' : `${Math.round(v * 100)}%`)}
+                  />
+                  <ParamKnob defaultOf={defaultOf} label="Reverb" paramName="Reverb" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                  <ParamKnob defaultOf={defaultOf} label="Key click" paramName="Key click" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                  <ParamKnob defaultOf={defaultOf} label="Volume" paramName="Volume" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${(v * 24 - 12).toFixed(1)} dB`} />
+                </div>
+              </section>
+              )}
+              </div>
 
               <div className="space-y-3">
                 <section className="hw-inset p-3">
@@ -980,18 +1026,6 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
               defaultOf={defaultOf}
               activeVoices={activeVoices}
             />
-          )}
-
-          {kind === 'organ' && (
-          <section className="hw-inset mt-3 p-3">
-            <div className="hw-label mb-2">Som</div>
-            <div className="flex flex-wrap items-start justify-around gap-3">
-              <ParamKnob defaultOf={defaultOf} label="Overdrive" paramName="Overdrive" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
-              <ParamKnob defaultOf={defaultOf} label="Reverb" paramName="Reverb" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
-              <ParamKnob defaultOf={defaultOf} label="Key click" paramName="Key click" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
-              <ParamKnob defaultOf={defaultOf} label="Volume" paramName="Volume" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${(v * 24 - 12).toFixed(1)} dB`} />
-            </div>
-          </section>
           )}
 
           {error && <div className="mt-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}

@@ -36,6 +36,7 @@ import { PatchLoadDebounce } from './concert/patch-load-queue';
 import { findFactoryDrumPattern, toEngineDrumPattern } from '../shared/drum-patterns';
 import { PerformanceMode } from './performance/PerformanceMode';
 import { applyPipewireClock, readPipewireClock } from './system/pipewire';
+import { sanitizeMidiInputFilter } from '../shared/midi-filter';
 import {
   getPlatformPaths,
   bundledPluginFolder,
@@ -1570,6 +1571,9 @@ class MainWindow {
         void this.vstManager
           .setSamplerInterpolation(preferences.samplerInterpolation === 'hermite')
           .catch((error) => console.warn('[Preseter] Interpolação do sampler não aplicada:', error));
+      }
+      if (update && 'midiInputFilters' in update) {
+        void this.applyMidiFilters();
       }
       return preferences;
     });
@@ -3450,6 +3454,16 @@ class MainWindow {
     return this.enqueueAudioOperation(() => this.startAudioNow(options, reason, force));
   }
 
+  /** Envia ao motor os filtros de entrada MIDI salvos nas preferências. */
+  private async applyMidiFilters(): Promise<void> {
+    try {
+      const filters = this.readPreferences().midiInputFilters ?? [];
+      await this.vstManager.setMidiFilter(filters);
+    } catch (error) {
+      console.warn('[Preseter] Filtro MIDI de entrada não aplicado:', error);
+    }
+  }
+
   private ensureAudioForPlugins(): Promise<AudioDeviceSnapshot> {
     const { enabled: _enabled, ...options } = this.readAudioSettings();
     return this.startAudioLogged(options, 'plugin-audio');
@@ -3469,6 +3483,8 @@ class MainWindow {
       }
 
       const devices = await this.vstManager.startAudio(options);
+      // O motor pode ter acabado de (re)iniciar: reenvia os filtros de entrada.
+      void this.applyMidiFilters();
       const resolved = resolveAudioSettings(options, devices);
       this.audioLog('start-ok', {
         reason,
@@ -3990,6 +4006,7 @@ class MainWindow {
       recordingFormat: 'wav',
       recordingBitrate: 320,
       recordingFolder: '',
+      midiInputFilters: [],
       externalMidiEnabled: false,
       computerKeyboardMidi: false,
       performanceMode: false,
@@ -4030,6 +4047,11 @@ class MainWindow {
         recordingFolder: typeof saved.recordingFolder === 'string' && saved.recordingFolder.trim() !== ''
           ? saved.recordingFolder
           : '',
+        midiInputFilters: Array.isArray(saved.midiInputFilters)
+          ? saved.midiInputFilters
+              .map((item) => sanitizeMidiInputFilter(item))
+              .filter((item): item is NonNullable<typeof item> => item !== null)
+          : [],
         externalMidiEnabled: saved.externalMidiEnabled === true,
         computerKeyboardMidi: saved.computerKeyboardMidi === true,
         performanceMode: saved.performanceMode === true,

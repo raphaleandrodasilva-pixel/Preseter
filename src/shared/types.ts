@@ -1024,7 +1024,28 @@ export interface RecordingResult {  ok: boolean;
 }
 
 /** Preferências gerais do app (arquivo preferences.json no userData). */
+/**
+ * Filtro de entrada MIDI por controlador: mensagens marcadas são descartadas
+ * antes de chegarem aos instrumentos (motor) e ao MIDI learn/mapeamentos.
+ */
+export interface MidiInputFilter {
+  /** Nome da porta como aparece no app (ex.: "AKM320 MIDI 1"). */
+  device: string;
+  /** Id do Web MIDI (reserva, caso o nome mude). */
+  deviceId?: string;
+  /** CCs (0–127) ignorados deste dispositivo. */
+  cc: number[];
+  blockNotes?: boolean;
+  blockPitch?: boolean;
+  blockAftertouch?: boolean;
+  blockProgram?: boolean;
+  /** Clock/Start/Stop/Continue. */
+  blockRealtime?: boolean;
+}
+
 export interface AppPreferences {
+  /** Filtros de entrada por dispositivo MIDI (ex.: modwheel com defeito). */
+  midiInputFilters: MidiInputFilter[];
   /** Corta o patch anterior assim que troca; padrão false (deixa as caudas acabarem). */
   silencePreviousPatch: boolean;
   /** Pastas extras de plugins VST2/VST3/LV2 escolhidas pelo usuário. */

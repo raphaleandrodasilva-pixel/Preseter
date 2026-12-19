@@ -1,3 +1,6 @@
+import type { MidiInputFilter } from '@shared/types';
+import { findMidiFilter, isMidiBlocked, type MidiFilterKind } from '@shared/midi-filter';
+
 export interface MidiDeviceInfo {
   id: string;
   name: string;
@@ -34,6 +37,8 @@ export class WebMidiService {
   private readonly openedInputs = new Set<string>();
   private readonly bankMsb = new Array<number>(16).fill(0);
   private readonly bankLsb = new Array<number>(16).fill(0);
+  /** Filtros de entrada por dispositivo (vindos das preferências). */
+  private inputFilters: MidiInputFilter[] = [];
 
   constructor(
     private readonly onProgramChange: (program: number, channel: number, bank: number, deviceName: string) => void,
@@ -46,6 +51,28 @@ export class WebMidiService {
     return () => {
       this.rawListeners.delete(listener);
     };
+  }
+
+  /** Atualiza os filtros de entrada por dispositivo (modwheel com defeito etc.). */
+  setInputFilters(filters: MidiInputFilter[]): void {
+    this.inputFilters = Array.isArray(filters) ? filters : [];
+  }
+
+  /** true quando a mensagem deve ser descartada pelo filtro daquele dispositivo. */
+  private isFiltered(data: Uint8Array, deviceId?: string): boolean {
+    if (this.inputFilters.length === 0) return false;
+    const deviceName = deviceId ? this.inputs.get(deviceId)?.name : undefined;
+    const filter = findMidiFilter(this.inputFilters, { deviceName: deviceName ?? undefined, deviceId });
+    if (!filter) return false;
+    const status = data[0] & 0xf0;
+    let kind: MidiFilterKind | null = null;
+    if (status === 0xb0) kind = 'cc';
+    else if (status === 0x90 || status === 0x80) kind = 'note';
+    else if (status === 0xe0) kind = 'pitch';
+    else if (status === 0xd0 || status === 0xa0) kind = 'aftertouch';
+    else if (status === 0xc0) kind = 'pc';
+    if (!kind) return false;
+    return isMidiBlocked(filter, kind, data[1] ?? 0);
   }
 
   /** Avisa quando uma porta é conectada/desconectada ou trocada pelo sistema. */
@@ -304,6 +331,7 @@ export class WebMidiService {
 
   private handleMessage(data: Uint8Array, deviceId?: string): void {
     if (data.length < 2) return;
+    if (this.isFiltered(data, deviceId)) return;
 
     const channel = data[0] & 0x0f;
     const status = data[0] & 0xf0;

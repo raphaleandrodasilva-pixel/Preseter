@@ -653,6 +653,14 @@ void CommandRouter::handleLine (const juce::String& line)
         return;
     }
 
+    if (cmd == "setMidiFilter")
+    {
+        const auto error = engine.setMidiFilter (message);
+        if (error.isNotEmpty()) fail (id, error);
+        else                    ok (id, juce::var());
+        return;
+    }
+
     if (cmd == "setHostClock")
     {
         const auto error = engine.setHostClock (

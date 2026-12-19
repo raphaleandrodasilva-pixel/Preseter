@@ -345,6 +345,8 @@ export interface EngineCommands {
   audioInput: { args: {}; result: AudioInputState };
   /** Bloqueia no motor as mensagens marcadas como "Don't pass thru" (Fase 4.5). */
   setMidiThru: { args: { blocked: MidiThruBlock[] }; result: null };
+  /** Filtro de entrada por dispositivo (CCs/tipos ignorados antes dos layers). */
+  setMidiFilter: { args: { filters: unknown[] }; result: null };
   /** Relógio do host para os plugins (Fase 6.2). */
   setHostClock: { args: { bpm: number; numerator: number; denominator: number; playing: boolean }; result: null };
   /** Metrônomo do motor (Fase 6.2). */

@@ -13,6 +13,8 @@ import { useAppContext } from '../../context/AppContext';
 import { LANGUAGES, type Language } from '@shared/i18n';
 import { ModalShell } from '../ui/ModalShell';
 import { StoreSettings } from './StoreSettings';
+import { MidiInputFilterPanel } from './MidiInputFilterPanel';
+import type { MidiInputFilter } from '@shared/types';
 
 export type SettingsTab = 'midi' | 'vst' | 'audio' | 'general' | 'view' | 'store';
 
@@ -42,7 +44,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
     loadVstPlugin,
     audioDevices, audioSettings, refreshAudioSettings, startAudio, stopAudio,
     preferences, updatePreferences, layout, vstScanReport,
-    midiMonitor, clearMidiMonitor,
+    midiMonitor, clearMidiMonitor, subscribeMidiLearn,
   } = useAppContext();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [scanning, setScanning] = useState(false);
@@ -50,6 +52,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
   const [availableOpen, setAvailableOpen] = useState(false);
   /** Relatório de varredura (log) em janela própria. */
   const [pluginLogOpen, setPluginLogOpen] = useState(false);
+  /** Dispositivo de entrada com o painel de filtro aberto. */
+  const [filterDeviceId, setFilterDeviceId] = useState<string | null>(null);
   const [audioType, setAudioType] = useState('');
   const [audioInput, setAudioInput] = useState('');
   const [audioOutput, setAudioOutput] = useState('');
@@ -68,6 +72,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
   const platform = window.electronAPI.platform;
   const isWindows = platform === 'win32';
   const isLinux = platform === 'linux';
+  const midiInputFilters = preferences?.midiInputFilters ?? [];
+  const saveMidiFilter = (deviceName: string, next: MidiInputFilter | null) => {
+    const rest = midiInputFilters.filter((item) => item.device !== deviceName);
+    void updatePreferences({ midiInputFilters: next ? [...rest, next] : rest });
+  };
+  const countFilter = (filter: MidiInputFilter | undefined): number => {
+    if (!filter) return 0;
+    return (filter.cc?.length ?? 0)
+      + (filter.blockNotes ? 1 : 0)
+      + (filter.blockPitch ? 1 : 0)
+      + (filter.blockAftertouch ? 1 : 0)
+      + (filter.blockProgram ? 1 : 0)
+      + (filter.blockRealtime ? 1 : 0);
+  };
   const audioTypes = filterAudioTypes(audioDevices, platform);
 
   useEffect(() => setTab(initialTab), [initialTab]);
@@ -990,20 +1008,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                   {inputs.length === 0 && <p className="text-xs" style={{ color: '#9A9AA0' }}>Nenhuma entrada encontrada. Conecte o controlador; o app tenta de novo automaticamente.</p>}
                   {inputs.map((d) => {
                     const connected = openMidiInputs.has(d.id);
+                    const filter = midiInputFilters.find((item) => item.device === d.name);
+                    const filterCount = countFilter(filter);
+                    const filterOpen = filterDeviceId === d.id;
                     return (
-                      <div key={d.id} className="hw-inset flex items-center gap-2 px-3 py-2">
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: connected ? '#30D158' : '#636366' }} />
-                        <span className="min-w-0 flex-1 truncate text-xs" style={{ color: '#EDEDEF' }} title={d.name}>{d.name}</span>
-                        <button
-                          onClick={() => void openMidiPort(d.id, 'input')}
-                          disabled={connected}
-                          className="rounded-lg px-2.5 py-1 text-[11px] font-semibold hover:brightness-110 disabled:cursor-default"
-                          style={connected
-                            ? { background: 'rgba(48,209,88,0.14)', color: '#30D158', border: '1px solid rgba(48,209,88,0.45)' }
-                            : accentBtn}
-                        >
-                          {connected ? 'Aberta' : 'Conectar'}
-                        </button>
+                      <div key={d.id}>
+                        <div className="hw-inset flex items-center gap-2 px-3 py-2">
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: connected ? '#30D158' : '#636366' }} />
+                          <span className="min-w-0 flex-1 truncate text-xs" style={{ color: '#EDEDEF' }} title={d.name}>{d.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setFilterDeviceId(filterOpen ? null : d.id)}
+                            aria-expanded={filterOpen}
+                            title="Escolher mensagens deste controlador que devem ser ignoradas"
+                            className="hw-squarebtn px-2 py-1 text-[10px]"
+                            style={filterCount > 0
+                              ? { color: '#FFD79A', borderColor: 'rgba(255,159,10,0.6)' }
+                              : { color: '#9AD1FF' }}
+                          >
+                            {filterCount > 0 ? `Filtro · ${filterCount}` : 'Filtro…'}
+                          </button>
+                          <button
+                            onClick={() => void openMidiPort(d.id, 'input')}
+                            disabled={connected}
+                            className="rounded-lg px-2.5 py-1 text-[11px] font-semibold hover:brightness-110 disabled:cursor-default"
+                            style={connected
+                              ? { background: 'rgba(48,209,88,0.14)', color: '#30D158', border: '1px solid rgba(48,209,88,0.45)' }
+                              : accentBtn}
+                          >
+                            {connected ? 'Aberta' : 'Conectar'}
+                          </button>
+                        </div>
+                        {filterOpen && (
+                          <MidiInputFilterPanel
+                            deviceName={d.name}
+                            deviceId={d.id}
+                            filter={filter}
+                            onChange={(next) => saveMidiFilter(d.name, next)}
+                            onClose={() => setFilterDeviceId(null)}
+                            subscribeMidiLearn={subscribeMidiLearn}
+                          />
+                        )}
                       </div>
                     );
                   })}

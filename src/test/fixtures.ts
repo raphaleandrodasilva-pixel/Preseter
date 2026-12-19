@@ -199,6 +199,7 @@ export function createAudioSettingsSnapshot(
 
 export function createPreferences(overrides: Partial<AppPreferences> = {}): AppPreferences {
   return {
+    midiInputFilters: [],
     silencePreviousPatch: false,
     pluginFolders: [],
     hiddenPluginIds: [],

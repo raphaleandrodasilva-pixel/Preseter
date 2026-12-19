@@ -26,6 +26,7 @@ import type {
   LayerMixUpdate,
   MasterMixUpdate,
   MidiThruBlock,
+  MidiInputFilter,
   PlaybackState,
   VstParameter,
   VstPluginInfo,
@@ -508,6 +509,12 @@ export class VstManager extends EventEmitter {
   /** Bloqueia no motor as mensagens marcadas como "Don't pass thru" (Fase 4.5). */
   async setMidiThru(blocked: MidiThruBlock[]): Promise<boolean> {
     await this.engine.request('setMidiThru', { blocked });
+    return true;
+  }
+
+  /** Filtro de entrada por dispositivo: CCs e tipos de mensagem descartados no motor. */
+  async setMidiFilter(filters: MidiInputFilter[]): Promise<boolean> {
+    await this.engine.request('setMidiFilter', { filters });
     return true;
   }
 

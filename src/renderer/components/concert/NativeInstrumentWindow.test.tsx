@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineParameter } from '@shared/engine-protocol';
 import type { PresetPluginAssignment, VstPluginInfo } from '@shared/types';
@@ -116,7 +116,7 @@ function pluginFor(pluginId: string, programNames: string[]): VstPluginInfo {
   };
 }
 
-function renderWindow(kind: 'piano' | 'dx' | 'jx', pluginId: string, names: string[]) {
+function renderWindow(kind: 'piano' | 'dx' | 'jx' | 'organ', pluginId: string, names: string[]) {
   const onClose = vi.fn();
   const onSave = vi.fn();
   render(
@@ -336,5 +336,39 @@ describe('MIDI learn nos instrumentos nativos', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('CC 74');
     expect(onLearnMapping).not.toHaveBeenCalled();
+  });
+});
+
+describe('NativeInstrumentWindow — órgão (Overdrive)', () => {
+  const ORGAN_PARAMS = [
+    "Drawbar 16'", "Drawbar 5 1/3'", "Drawbar 8'", "Drawbar 4'", "Drawbar 2 2/3'",
+    "Drawbar 2'", "Drawbar 1 3/5'", "Drawbar 1 1/3'", "Drawbar 1'",
+    'Overdrive', 'Reverb', 'Key click', 'Volume',
+  ];
+
+  it('mostra a seção Som no topo e desliga o drive com o botão Desligado', async () => {
+    const organParams = paramsOf(ORGAN_PARAMS).map((param) =>
+      param.name === 'Overdrive' ? { ...param, value: 0.1, defaultValue: 0.1 } : param
+    );
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(organParams);
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
+      pluginFor('preseter.organ', ['Órgão']),
+    ]);
+    vi.mocked(window.electronAPI.vstSetParam).mockResolvedValue(true);
+
+    renderWindow('organ', 'preseter.organ', ORGAN_PARAMS);
+
+    expect(await screen.findByText('Preseter Organ')).toBeInTheDocument();
+    expect(screen.getByText('Som')).toBeInTheDocument();
+    const secaoSom = screen.getByText('Overdrive (drive)').closest('section') as HTMLElement;
+    expect(secaoSom).not.toBeNull();
+    // 10% (padrão) ligado: o botão Ligado está ativo.
+    expect(within(secaoSom).getByRole('button', { name: 'Ligado' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(secaoSom).getByRole('button', { name: 'Desligado' })).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(within(secaoSom).getByRole('button', { name: 'Desligado' }));
+    await waitFor(() => {
+      expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '9', 0);
+    });
   });
 });

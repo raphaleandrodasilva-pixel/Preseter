@@ -193,6 +193,7 @@ export const ChoiceButton: React.FC<{ active: boolean; onClick: () => void; chil
   <button
     type="button"
     onClick={onClick}
+    aria-pressed={active}
     className="rounded px-2 py-1 text-[10px] font-semibold"
     style={active
       ? { background: '#0A84FF', color: '#FFFFFF' }

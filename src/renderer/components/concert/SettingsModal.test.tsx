@@ -479,3 +479,72 @@ describe('SettingsModal — servidor JACK/PipeWire', () => {
     }
   });
 });
+
+describe('SettingsModal — filtro de entrada MIDI por controlador', () => {
+  it('abre a lista do dispositivo, bloqueia CC 1 e aceita outro CC', async () => {
+    const input = {
+      id: 'kbd',
+      name: 'AKM320 MIDI 1',
+      type: 'input',
+      state: 'connected',
+      open: vi.fn(async () => undefined),
+      close: vi.fn(),
+      send: vi.fn(),
+      onmidimessage: null,
+      onstatechange: null,
+    };
+    const access = {
+      inputs: new Map([['kbd', input]]),
+      outputs: new Map(),
+      sysexEnabled: false,
+      onstatechange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    };
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      configurable: true,
+      value: vi.fn(async () => access),
+    });
+    vi.mocked(window.electronAPI.preferencesSet).mockImplementation(async (update) => ({
+      ...createPreferences(),
+      ...update,
+    }));
+
+    render(
+      <AppProvider>
+        <SettingsModal initialTab="midi" onClose={vi.fn()} />
+      </AppProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText('AKM320 MIDI 1')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /Filtro/ }));
+
+    expect(screen.getByRole('region', { name: /Filtro de entrada de AKM320 MIDI 1/ })).toBeInTheDocument();
+
+    // Marca o modwheel (CC 1) na lista dos mais usados.
+    fireEvent.click(screen.getByRole('checkbox', { name: /CC 1\s*Modulação/ }));
+    await waitFor(() => {
+      expect(window.electronAPI.preferencesSet).toHaveBeenCalledWith({
+        midiInputFilters: [{ device: 'AKM320 MIDI 1', deviceId: 'kbd', cc: [1] }],
+      });
+    });
+
+    // Adiciona um CC que não está na lista.
+    fireEvent.change(screen.getByLabelText('Outro CC'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await waitFor(() => {
+      expect(window.electronAPI.preferencesSet).toHaveBeenLastCalledWith({
+        midiInputFilters: [{ device: 'AKM320 MIDI 1', deviceId: 'kbd', cc: [1, 20] }],
+      });
+    });
+
+    // Desmarca o CC 1 pelo chip "Bloqueados".
+    fireEvent.click(screen.getByRole('button', { name: /Desbloquear CC 1/ }));
+    await waitFor(() => {
+      expect(window.electronAPI.preferencesSet).toHaveBeenLastCalledWith({
+        midiInputFilters: [{ device: 'AKM320 MIDI 1', deviceId: 'kbd', cc: [20] }],
+      });
+    });
+  });
+});

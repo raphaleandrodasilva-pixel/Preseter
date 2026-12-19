@@ -233,6 +233,8 @@ public:
     juce::String setTranspose (int semitones);
     /** Bloqueia no motor as mensagens de hardware marcadas como "Don't pass thru" (Fase 4.5). */
     juce::String setMidiThru (const juce::var& options);
+    /** Filtro de entrada por dispositivo: CCs e tipos de mensagem ignorados antes dos layers. */
+    juce::String setMidiFilter (const juce::var& options);
     /** Relógio do host: tempo, compasso e play/stop para os plugins (Fase 6.2). */
     juce::String setHostClock (double bpm, int numerator, int denominator, bool playing);
     /** Posição do relógio mestre (ppq, compasso, tempo e play/stop), para a interface. */
@@ -518,6 +520,21 @@ private:
     juce::MidiBuffer callbackMidi;
     /** Canais de entrada que não têm um canal de saída correspondente. */
     juce::AudioBuffer<float> inputScratch;
+
+    /** Filtro de entrada por dispositivo (CCs/tipos ignorados antes dos layers). */
+    struct MidiInputFilterEntry
+    {
+        juce::StringArray devices;   // nomes/identificadores aceitos (minúsculos)
+        std::array<bool, 128> cc { };
+        bool notes = false;
+        bool pitch = false;
+        bool aftertouch = false;
+        bool program = false;
+        bool realtime = false;
+    };
+    juce::CriticalSection midiFilterLock;
+    std::vector<MidiInputFilterEntry> midiInputFilters;
+    bool isMidiInputBlocked (const juce::MidiInput* source, const juce::MidiMessage& message) const;
 
     Graph::Node::Ptr audioInNode, audioOutNode, midiInNode, midiThruNode, audioInputNode, metronomeNode, recorderNode, playbackNode, masterNode, limiterNode;
     /** Relógio mestre único: arp, metrônomo, sequenciador e plugins (D1). */

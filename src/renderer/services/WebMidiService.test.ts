@@ -279,3 +279,49 @@ describe('WebMidiService output', () => {
     await expect(midi.sendToPortName('Out', [0xf0, 0x43])).rejects.toThrow(/SysEx/);
   });
 });
+
+describe('WebMidiService filtro de entrada por dispositivo', () => {
+  it('descarta o CC marcado do dispositivo filtrado e mantém o resto', async () => {
+    const input = port('keyboard', 'Keys', 'input');
+    const other = port('other', 'Outro', 'input');
+    vi.mocked(navigator.requestMIDIAccess).mockResolvedValue(accessWith([input, other], []));
+    const { midi } = service();
+    await midi.listDevices();
+    await midi.openPort('keyboard', 'input');
+    await midi.openPort('other', 'input');
+    const events: RawMidiEvent[] = [];
+    midi.onRawMessage((event) => events.push(event));
+
+    midi.setInputFilters([
+      { device: 'Keys', cc: [1] },
+      { device: 'Outro', blockNotes: true },
+    ]);
+
+    // Modwheel (CC 1) do "Keys" some; nota e CC 7 passam.
+    input.onmidimessage?.({ data: new Uint8Array([0xb0, 1, 64]) });
+    input.onmidimessage?.({ data: new Uint8Array([0x90, 60, 100]) });
+    input.onmidimessage?.({ data: new Uint8Array([0xb0, 7, 100]) });
+    // No "Outro", notas somem mas o CC 1 passa.
+    other.onmidimessage?.({ data: new Uint8Array([0x90, 60, 100]) });
+    other.onmidimessage?.({ data: new Uint8Array([0xb0, 1, 64]) });
+
+    expect(events.map((event) => `${event.deviceId}:${event.kind}:${event.number}`)).toEqual([
+      'keyboard:note:60',
+      'keyboard:cc:7',
+      'other:cc:1',
+    ]);
+  });
+
+  it('sem filtros configurados tudo passa', async () => {
+    const input = port('keyboard', 'Keys', 'input');
+    vi.mocked(navigator.requestMIDIAccess).mockResolvedValue(accessWith([input], []));
+    const { midi } = service();
+    await midi.listDevices();
+    await midi.openPort('keyboard', 'input');
+    const events: RawMidiEvent[] = [];
+    midi.onRawMessage((event) => events.push(event));
+    midi.setInputFilters([]);
+    input.onmidimessage?.({ data: new Uint8Array([0xb0, 1, 64]) });
+    expect(events).toHaveLength(1);
+  });
+});

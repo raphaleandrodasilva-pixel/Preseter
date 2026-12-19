@@ -2159,8 +2159,13 @@ void Engine::audioDeviceStopped()
     inputScratch.setSize (0, 0);
 }
 
-void Engine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
+void Engine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message)
 {
+    // Filtro de entrada por dispositivo: um modwheel com defeito (CC 1) some
+    // aqui, antes de chegar aos instrumentos/plugins.
+    if (isMidiInputBlocked (source, message))
+        return;
+
     midiReceived.fetch_add (1, std::memory_order_relaxed);
     if (message.isNoteOn())
         midiNoteOnReceived.fetch_add (1, std::memory_order_relaxed);
@@ -4149,6 +4154,105 @@ juce::String Engine::setTranspose (int semitones)
     for (auto& layer : layers)
         if (auto* filter = dynamic_cast<NoteRangeFilter*> (layer.midiFilterNode->getProcessor()))
             filter->setTranspose (semitones);
+    return {};
+}
+
+bool Engine::isMidiInputBlocked (const juce::MidiInput* source, const juce::MidiMessage& message) const
+{
+    if (source == nullptr)
+        return false;
+
+    const juce::ScopedLock lock (midiFilterLock);
+    if (midiInputFilters.empty())
+        return false;
+
+    const auto name = source->getName().trim().toLowerCase();
+    const auto identifier = source->getIdentifier().trim().toLowerCase();
+    const auto matches = [] (const juce::String& device, const juce::String& value) -> bool
+    {
+        if (device.isEmpty() || value.isEmpty())
+            return false;
+        if (device == value)
+            return true;
+        // Tolerância para pequenas diferenças de nome entre o Web MIDI e o JUCE
+        // (ex.: "AKM320 MIDI 1" x "AKM320 MIDI 1 (20:0)").
+        return device.length() >= 4 && value.length() >= 4
+            && (value.contains (device) || device.contains (value));
+    };
+    const MidiInputFilterEntry* match = nullptr;
+    for (const auto& entry : midiInputFilters)
+    {
+        for (const auto& device : entry.devices)
+        {
+            if (matches (device, name) || matches (device, identifier))
+            {
+                match = &entry;
+                break;
+            }
+        }
+        if (match != nullptr)
+            break;
+    }
+    if (match == nullptr)
+        return false;
+
+    if (message.isController())
+        return match->cc[(size_t) juce::jlimit (0, 127, message.getControllerNumber())];
+    if (message.isNoteOnOrOff())
+        return match->notes;
+    if (message.isPitchWheel())
+        return match->pitch;
+    if (message.isAftertouch() || message.isChannelPressure())
+        return match->aftertouch;
+    if (message.isProgramChange())
+        return match->program;
+    if (message.isMidiClock() || message.isMidiStart() || message.isMidiStop() || message.isMidiContinue())
+        return match->realtime;
+    return false;
+}
+
+juce::String Engine::setMidiFilter (const juce::var& options)
+{
+    std::vector<MidiInputFilterEntry> next;
+    const auto& filters = options["filters"];
+    if (filters.isArray())
+    {
+        for (int index = 0; index < filters.size(); ++index)
+        {
+            const auto& item = filters[index];
+            MidiInputFilterEntry entry;
+            const auto addDevice = [&entry] (const juce::String& raw)
+            {
+                const auto value = raw.trim().toLowerCase();
+                if (value.isNotEmpty() && ! entry.devices.contains (value))
+                    entry.devices.add (value);
+            };
+            addDevice (item["device"].toString());
+            if (item.hasProperty ("deviceId"))
+                addDevice (item["deviceId"].toString());
+            if (entry.devices.isEmpty())
+                continue;
+
+            if (const auto* cc = item["cc"].getArray())
+                for (const auto& value : *cc)
+                {
+                    const int number = (int) value;
+                    if (number >= 0 && number <= 127)
+                        entry.cc[(size_t) number] = true;
+                }
+            entry.notes      = (bool) item["blockNotes"];
+            entry.pitch      = (bool) item["blockPitch"];
+            entry.aftertouch = (bool) item["blockAftertouch"];
+            entry.program    = (bool) item["blockProgram"];
+            entry.realtime   = (bool) item["blockRealtime"];
+            next.push_back (std::move (entry));
+        }
+    }
+
+    {
+        const juce::ScopedLock lock (midiFilterLock);
+        midiInputFilters = std::move (next);
+    }
     return {};
 }
 

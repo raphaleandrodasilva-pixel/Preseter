@@ -473,6 +473,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [audioDevices, setAudioDevices] = useState<AudioDeviceSnapshot | null>(null);
   const [audioSettings, setAudioSettings] = useState<SavedAudioSettings | null>(null);
   const [preferences, setPreferences] = useState<AppPreferences | null>(null);
+  // Filtros de entrada MIDI por dispositivo: valem também no Web MIDI
+  // (MIDI learn, mapeamentos e timbres externos) — o motor recebe via IPC.
+  useEffect(() => {
+    webMidi.current?.setInputFilters(preferences?.midiInputFilters ?? []);
+  }, [preferences?.midiInputFilters]);
   const [engineError, setEngineError] = useState<string | null>(null);
   const [midiDevices, setMidiDevices] = useState<MidiDeviceInfo[]>([]);
   const [openMidiInputs, setOpenMidiInputs] = useState<Set<string>>(() => new Set());
