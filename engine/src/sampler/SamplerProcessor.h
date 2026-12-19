@@ -77,6 +77,8 @@ public:
     void panicNow() noexcept;
 
 private:
+    /** Teste offline do roubo de voz (test/sampler-voices). */
+    friend struct SamplerVoiceTestAccess;
     class SamplerParameter;
 
     struct Envelope
@@ -91,6 +93,8 @@ private:
 
         void start (float attackTime, float decayTime, float sustainValue, float releaseTime, double sampleRate);
         void noteOff (float releaseTime, double sampleRate);
+        /** Release forçado e curto (roubo de voz): só encurta, nunca alonga um release. */
+        void fastRelease (float releaseTime, double sampleRate) noexcept;
         float next() noexcept;
         bool isActive() const noexcept { return stage != Stage::idle; }
     };
@@ -120,6 +124,8 @@ private:
         Envelope envelope;
         Svf filter;
         bool sustained = false;
+        /** Voz roubada: está no fade curto e não conta para a polifonia. */
+        bool stolen = false;
         juce::uint32 order = 0;
         /** SF2 `exclusiveClass` da região (0 = sem choke). */
         int exclusiveClass = 0;
@@ -132,6 +138,11 @@ private:
     void releaseAll (bool sustainedOnly);
     void syncParameters();
     int findFreeVoice();
+    /** Polifonia máxima configurável; o vetor de vozes tem `kStealTail` vozes a mais para os fades de roubo. */
+    static constexpr int kMaxPolyphony = 256;
+    static constexpr int kStealTail = 32;
+    /** Duração do fade de uma voz roubada (s). */
+    static constexpr float kStealFadeSeconds = 0.005f;
     void resetVoices();
     /** Troca o instrumento sob `instrumentLock` (a thread de áudio nunca o vê pela metade). */
     void installInstrument (std::shared_ptr<sampler::Instrument> loaded);

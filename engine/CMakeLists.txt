@@ -481,6 +481,45 @@ if(PRESETER_BUILD_DRUM_TIMING_TEST)
     endif()
 endif()
 
+# Teste offline do roubo de voz do sampler (roteiro P0, 2.2). Não precisa de arquivos externos.
+option(PRESETER_BUILD_SAMPLER_VOICES_TEST "Compila o teste do roubo de voz do sampler" OFF)
+if(PRESETER_BUILD_SAMPLER_VOICES_TEST)
+    juce_add_console_app(PreseterSamplerVoicesTest
+        PRODUCT_NAME "preseter-sampler-voices-test"
+        COMPANY_NAME "Preseter")
+    juce_generate_juce_header(PreseterSamplerVoicesTest)
+
+    target_sources(PreseterSamplerVoicesTest PRIVATE
+        test/sampler-voices/main.cpp
+        src/sampler/SamplerProcessor.cpp
+        src/sampler/SamplerInstrument.cpp)
+
+    target_include_directories(PreseterSamplerVoicesTest PRIVATE src)
+
+    target_compile_definitions(PreseterSamplerVoicesTest PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_MODAL_LOOPS_PERMITTED=0
+        _USE_MATH_DEFINES
+        NOMINMAX)
+
+    if(MSVC)
+        target_compile_options(PreseterSamplerVoicesTest PRIVATE /utf-8)
+    endif()
+
+    target_link_libraries(PreseterSamplerVoicesTest PRIVATE
+        juce::juce_audio_processors
+        juce::juce_audio_formats
+        juce::juce_audio_basics
+        juce::juce_events
+        juce::juce_core
+        juce::juce_data_structures)
+
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(PreseterSamplerVoicesTest PRIVATE pthread dl m)
+    endif()
+endif()
+
 # Teste de nulidade/áudio do Preseter Drums (D11). Precisa do kit SF2 instalado.
 option(PRESETER_BUILD_DRUMS_NULLITY "Compila o teste de nulidade do Preseter Drums (D11)" OFF)
 if(PRESETER_BUILD_DRUMS_NULLITY)

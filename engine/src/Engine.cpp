@@ -25,6 +25,15 @@ namespace preseter
 {
 namespace
 {
+/** MidiBuffer com capacidade reservada fora da thread de áudio. Os filtros de MIDI
+    do grafo o reaproveitam a cada bloco (clear + swapWith) em vez de criar um
+    MidiBuffer local, que alocava no heap a cada bloco com MIDI (roteiro P0, 2.1). */
+struct ScratchMidi
+{
+    ScratchMidi() { buffer.ensureSize (4096); }
+    juce::MidiBuffer buffer;
+};
+
 class NoteRangeFilter final : public juce::AudioProcessor
 {
 public:
@@ -46,7 +55,9 @@ public:
             midi.clear();
             return;
         }
-        juce::MidiBuffer accepted;
+        auto& accepted = scratch.buffer;
+        accepted.clear();
+        const bool releasing = releaseOnly.load();
         const int transpose = transposeSemitones.load();
         const int velocityLow = velocityMinimum.load();
         const int velocityHigh = velocityMaximum.load();
@@ -54,6 +65,11 @@ public:
         {
             const auto message = metadata.getMessage();
             bool pass = true;
+            // Layer do patch anterior (cauda): só recebe o que solta as notas que ele
+            // já tinha. Note-off segue o caminho normal abaixo (só passa se a nota
+            // estiver ativa neste layer).
+            if (releasing && ! message.isNoteOff() && ! isReleaseMessage (message))
+                continue;
             if (message.isNoteOn())
             {
                 const int inputNote = message.getNoteNumber();
@@ -142,7 +158,34 @@ public:
         midiEnabled.store (enabled);
     }
 
+    /**
+     * Layer do patch anterior que ainda soa (cauda, "lingering"): deixa passar só o
+     * que solta notas — note-off das notas ativas neste layer, pedal (sustain,
+     * sostenuto, soft) solto e all-notes/sound-off. Sem isto uma tecla ou o pedal
+     * pressionados na troca de patch deixavam a nota presa no patch anterior.
+     */
+    void setReleaseOnly (bool enabled)
+    {
+        releaseOnly.store (enabled);
+    }
+
 private:
+    static bool isReleaseMessage (const juce::MidiMessage& message) noexcept
+    {
+        if (message.isAllNotesOff() || message.isAllSoundOff() || message.isResetAllControllers())
+            return true;
+        if (message.isController())
+        {
+            const int controller = message.getControllerNumber();
+            return (controller == 64 || controller == 66 || controller == 67)
+                && message.getControllerValue() < 64;
+        }
+        return false;
+    }
+
+    /** MIDI do bloco, reaproveitado (capacidade reservada): um MidiBuffer local alocava no heap a cada bloco com MIDI. */
+    ScratchMidi scratch;
+    std::atomic<bool> releaseOnly { false };
     std::atomic<int> minimum { 0 };
     std::atomic<int> maximum { 127 };
     std::atomic<int> velocityMinimum { 1 };
@@ -203,7 +246,8 @@ public:
             return;
         }
 
-        juce::MidiBuffer output;
+        auto& output = scratch.buffer;
+        output.clear();
 
         if (transportChanged)
         {
@@ -298,6 +342,8 @@ public:
     bool getHold() const { return hold.load(); }
 
 private:
+    /** MIDI do bloco, reaproveitado (capacidade reservada): um MidiBuffer local alocava no heap a cada bloco com MIDI. */
+    ScratchMidi scratch;
     void reset()
     {
         resetPerformance();
@@ -1259,7 +1305,8 @@ public:
     void processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override
     {
         juce::ignoreUnused (audio);
-        juce::MidiBuffer accepted;
+        auto& accepted = scratch.buffer;
+        accepted.clear();
         for (const auto metadata : midi)
         {
             const auto message = metadata.getMessage();
@@ -1299,6 +1346,8 @@ public:
     }
 
 private:
+    /** MIDI do bloco, reaproveitado (capacidade reservada): um MidiBuffer local alocava no heap a cada bloco com MIDI. */
+    ScratchMidi scratch;
     static int typeOf (const juce::MidiMessage& message)
     {
         if (message.isController()) return 0;
@@ -1994,6 +2043,8 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     const int numOut = device->getActiveOutputChannels().countNumberOfSetBits();
 
     midiCollector.reset (sampleRate);
+    callbackMidi.clear();
+    callbackMidi.ensureSize (8192);
 
     graph.releaseResources();
 
@@ -2080,7 +2131,9 @@ void Engine::audioDeviceIOCallbackWithContext (
     }
 
     juce::AudioBuffer<float> buffer (channelPointers.data(), totalChannels, numSamples);
-    juce::MidiBuffer midi;
+    // Sem alocação: `clear()` mantém a capacidade reservada no início do dispositivo.
+    auto& midi = callbackMidi;
+    midi.clear();
     midiCollector.removeNextBlockOfMessages (midi, numSamples);
 
     for (const auto metadata : midi)
@@ -5358,7 +5411,10 @@ void Engine::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void Engine::rebuildConnections()
 {
-    ScopedGraphLock lock (*this, GraphOp::rebuild);
+    // As conexões são editadas com a trava; o `graph.rebuild()` roda depois, fora
+    // dela (ver o fim desta função).
+    std::optional<ScopedGraphLock> lock;
+    lock.emplace (*this, GraphOp::rebuild);
 
     // D1: todo MIDI FX (arpejador) segue o mesmo relógio mestre.
     for (auto& layer : layers)
@@ -5579,9 +5635,16 @@ void Engine::rebuildConnections()
             for (int ch = 0; ch < juce::jmin (processor->getMainBusNumInputChannels(), graphIn); ++ch)
                 graph.addConnection ({ { audioInNode->nodeID, ch }, { layer.pluginNode->nodeID, ch } }, Graph::UpdateKind::none);
 
-        // Só o patch atual (e os strips do concert/set) recebem MIDI; o anterior
-        // (lingering) fica só com o áudio das caudas.
-        if (current)
+        // O patch atual (e os strips do concert/set) recebem todo o MIDI. O anterior
+        // (lingering, tocando as caudas) recebe só o que solta as notas que já tinha
+        // (note-off, pedal solto): sem isso, tecla ou pedal pressionados na troca
+        // deixavam a nota presa no patch anterior, que nunca silenciava.
+        const bool lingering = layer.role == Layer::Role::lingering && ! layer.pinned;
+        if (layer.midiFilterNode != nullptr)
+            if (auto* filter = dynamic_cast<NoteRangeFilter*> (layer.midiFilterNode->getProcessor()))
+                filter->setReleaseOnly (lingering);
+
+        if (current || lingering)
         {
             graph.addConnection ({ { midiThruNode->nodeID, Graph::midiChannelIndex },
                                    { layer.midiFilterNode->nodeID, Graph::midiChannelIndex } },
@@ -5598,6 +5661,18 @@ void Engine::rebuildConnections()
     // Uma reconstrução só, no fim. Antes, cada add/remove reconstruía a ordem
     // de processamento do grafo com o callback de áudio esperando a trava,
     // o que podia causar estalos em cada troca de patch ou de dispositivo.
+    //
+    // Roteiro P0 (2.1): o `graph.rebuild()` roda FORA da `audioGraphLock`. Ele chama
+    // o `prepareToPlay` dos nós novos (no caso dos plugins de terceiros, que não dá
+    // para memoizar, era o que ainda segurava o áudio até ~150 ms) e monta a nova
+    // ordem de processamento. O JUCE 8 já foi feito para isso: o callback só usa a
+    // sequência de render pronta, trocada por um SpinLock com try-lock
+    // (`RenderSequenceExchange`), e essa sequência guarda `Node::Ptr` dos nós, então
+    // um nó removido continua vivo enquanto a sequência antiga toca. Enquanto a
+    // nova não fica pronta, o áudio segue com a antiga. As edições do grafo (este
+    // método, addGraphNode, removeGraphNode) rodam todas na thread de mensagens,
+    // então não há duas reconstruções ao mesmo tempo.
+    lock.reset();
     {
         ScopedOpTimer timer (*this, GraphOp::graphRebuild);
         graph.rebuild();

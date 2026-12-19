@@ -165,6 +165,15 @@ jobs:
 
       - run: npm ci
       - run: npm run build:engine:linux
+
+      # Roubo de voz e notas presas do sampler (roteiro P0). Gera o próprio SFZ;
+      # não precisa de bibliotecas nem de placa de áudio.
+      - name: Teste do sampler (vozes e notas presas)
+        run: |
+          cmake -S engine -B engine/build -DPRESETER_BUILD_SAMPLER_VOICES_TEST=ON
+          cmake --build engine/build --config Release --target PreseterSamplerVoicesTest -j4
+          engine/build/PreseterSamplerVoicesTest_artefacts/Release/PreseterSamplerVoicesTest
+
       - run: npm run build
 
       - name: Empacotar AppImage e deb

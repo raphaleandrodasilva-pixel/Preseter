@@ -2,7 +2,8 @@ const { spawn } = require('child_process');
 const path = require('path');
 const readline = require('readline');
 
-const exe = path.join(__dirname, '..', 'engine', 'build', 'PreseterEngine_artefacts', 'Release', 'PreseterEngine.exe');
+const exe = process.env.PRESETER_ENGINE || path.join(__dirname, '..', 'engine', 'build', 'PreseterEngine_artefacts', 'Release',
+  process.platform === 'win32' ? 'PreseterEngine.exe' : 'PreseterEngine');
 const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
 const pending = new Map();
 let nextId = 1;

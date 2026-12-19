@@ -513,6 +513,9 @@ private:
     std::atomic<double> currentSampleRate { 0.0 };
     std::atomic<int> currentBlockSize { 0 };
     juce::MidiMessageCollector midiCollector;
+    /** MIDI do bloco atual, reaproveitado no callback (capacidade reservada no
+        audioDeviceAboutToStart): um MidiBuffer local alocava no heap a cada bloco com MIDI. */
+    juce::MidiBuffer callbackMidi;
     /** Canais de entrada que não têm um canal de saída correspondente. */
     juce::AudioBuffer<float> inputScratch;
 

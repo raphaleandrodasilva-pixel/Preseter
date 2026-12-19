@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 
-const exe = path.join(__dirname, '..', 'engine', 'build', 'PreseterEngine_artefacts', 'Release', 'PreseterEngine.exe');
+const exe = process.env.PRESETER_ENGINE || path.join(__dirname, '..', 'engine', 'build', 'PreseterEngine_artefacts', 'Release',
+  process.platform === 'win32' ? 'PreseterEngine.exe' : 'PreseterEngine');
 const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
 const pending = new Map();
 let nextId = 1;
@@ -106,10 +107,15 @@ const byName = (params, name) => params.find((p) => p.name === name);
 
   // Programas internos: o seletor de programas usa o banco de fábrica.
   const program = await request('setProgram', { layerId, index: 1 });
-  console.log('setProgram 1:', program.program, '|', program.patchName);
   if (program.program !== 1) throw new Error('setProgram não aplicou o programa 1');
-  if (program.patchName !== 'PAD PWM Chorus') {
-    throw new Error(`nome do programa 1 inesperado: ${program.patchName}`);
+  // O setProgram nativo devolve só o programa atual (os nomes ficam no cache da
+  // interface); o nome do patch vem da descrição do layer.
+  const layersNow = await request('layers');
+  const described = (Array.isArray(layersNow) ? layersNow : layersNow?.layers ?? [])
+    .find((item) => item.layerId === layerId);
+  console.log('setProgram 1:', program.program, '|', described?.patchName);
+  if (described?.patchName !== 'PAD PWM Chorus') {
+    throw new Error(`nome do programa 1 inesperado: ${described?.patchName}`);
   }
   params = await request('params', { layerId });
   const programFilter = byName(params, 'filter freq');

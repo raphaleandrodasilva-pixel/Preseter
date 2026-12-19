@@ -177,6 +177,16 @@ void SamplerProcessor::Envelope::noteOff (float releaseTime, double sampleRate)
     stage = Stage::release;
 }
 
+void SamplerProcessor::Envelope::fastRelease (float releaseTime, double sampleRate) noexcept
+{
+    if (stage == Stage::idle)
+        return;
+    const float sr = (float) juce::jmax (1.0, sampleRate);
+    const float coef = std::exp (-6.0f / juce::jmax (16.0f, releaseTime * sr));
+    releaseCoef = stage == Stage::release ? juce::jmin (releaseCoef, coef) : coef;
+    stage = Stage::release;
+}
+
 float SamplerProcessor::Envelope::next() noexcept
 {
     switch (stage)
@@ -269,7 +279,7 @@ SamplerProcessor::SamplerProcessor()
     add (ParamIndex::polyphony, "Vozes", 8.0f, 256.0f, 64.0f, "", true);
     add (ParamIndex::outputGain, "Ganho", kMinDb, kMaxDb, 0.0f, "dB");
 
-    voices.resize (256);
+    voices.resize ((size_t) (kMaxPolyphony + kStealTail));
     for (auto* parameter : getParameters())
         parameter->setValue (parameter->getDefaultValue());
     syncParameters();
@@ -372,7 +382,11 @@ bool SamplerProcessor::loadFile (const juce::File& file, int bank, int program, 
 
 void SamplerProcessor::setPolyphonyLimit (int count) noexcept
 {
-    maxVoices.store (juce::jlimit (1, (int) voices.size(), count));
+    // O parâmetro "Vozes" é a fonte da verdade: `syncParameters()` o relê a cada
+    // bloco, então gravar só em `maxVoices` durava um bloco.
+    const int limit = juce::jlimit (1, kMaxPolyphony, count);
+    values[ParamIndex::polyphony].store ((float) limit);
+    maxVoices.store (limit);
 }
 
 juce::String SamplerProcessor::describe() const
@@ -445,40 +459,90 @@ juce::var SamplerProcessor::describeRegions() const
 
 void SamplerProcessor::syncParameters()
 {
-    maxVoices.store (juce::jlimit (1, 256, juce::roundToInt (values[ParamIndex::polyphony].load())));
+    maxVoices.store (juce::jlimit (1, kMaxPolyphony, juce::roundToInt (values[ParamIndex::polyphony].load())));
 }
 
 int SamplerProcessor::findFreeVoice()
 {
-    const int limit = juce::jlimit (1, (int) voices.size(), maxVoices.load());
-    for (int i = 0; i < limit; ++i)
-        if (! voices[(size_t) i].active)
-            return i;
-
-    int oldest = 0;
-    juce::uint32 oldestOrder = 0xffffffffu;
-    bool foundReleased = false;
-    for (int i = 0; i < limit; ++i)
+    // Roubo de voz (P0, roteiro 2.2): a voz roubada não é cortada seca (clique);
+    // entra num fade de 5 ms numa das vozes de sobra (`kStealTail`) e deixa de
+    // contar para a polifonia. A nota nova vai para uma voz livre.
+    const int limit = juce::jlimit (1, kMaxPolyphony, maxVoices.load());
+    int playing = 0;
+    int firstFree = -1;
+    for (int i = 0; i < (int) voices.size(); ++i)
     {
         const auto& voice = voices[(size_t) i];
-        const bool released = voice.envelope.stage == Envelope::Stage::release;
-        if (released && (! foundReleased || voice.order < oldestOrder))
+        if (! voice.active)
         {
-            oldestOrder = voice.order;
-            oldest = i;
-            foundReleased = true;
+            if (firstFree < 0)
+                firstFree = i;
+        }
+        else if (! voice.stolen)
+        {
+            ++playing;
         }
     }
-    if (! foundReleased)
-        for (int i = 0; i < limit; ++i)
-            if (voices[(size_t) i].order < oldestOrder)
-            {
-                oldestOrder = voices[(size_t) i].order;
-                oldest = i;
-            }
 
-    voices[(size_t) oldest].active = false;
-    return oldest;
+    if (playing < limit && firstFree >= 0)
+        return firstFree;
+
+    // Quem perde a voz, nesta ordem: já em release (tecla e pedal soltos),
+    // depois a que só o pedal segura, por último a tecla segurada. Empate: a mais antiga.
+    const auto rank = [] (const Voice& voice)
+    {
+        if (voice.envelope.stage == Envelope::Stage::release)
+            return 0;
+        return voice.sustained ? 1 : 2;
+    };
+
+    int victim = -1;
+    if (playing >= limit)
+    {
+        for (int i = 0; i < (int) voices.size(); ++i)
+        {
+            const auto& voice = voices[(size_t) i];
+            if (! voice.active || voice.stolen)
+                continue;
+            if (victim < 0)
+            {
+                victim = i;
+                continue;
+            }
+            const auto& best = voices[(size_t) victim];
+            const int r = rank (voice), rb = rank (best);
+            if (r < rb || (r == rb && voice.order < best.order))
+                victim = i;
+        }
+    }
+
+    if (victim >= 0)
+    {
+        auto& voice = voices[(size_t) victim];
+        voice.stolen = true;
+        voice.sustained = false;
+        voice.envelope.fastRelease (kStealFadeSeconds, currentSampleRate);
+    }
+
+    if (firstFree >= 0)
+        return firstFree;
+
+    // Sem voz de sobra (rajada maior que `kStealTail`): corta seca a voz em fade
+    // mais antiga; se não houver, a vítima escolhida acima.
+    int hardCut = -1;
+    for (int i = 0; i < (int) voices.size(); ++i)
+    {
+        const auto& voice = voices[(size_t) i];
+        if (voice.active && voice.stolen
+            && (hardCut < 0 || voice.order < voices[(size_t) hardCut].order))
+            hardCut = i;
+    }
+    if (hardCut < 0)
+        hardCut = victim >= 0 ? victim : 0;
+
+    voices[(size_t) hardCut].active = false;
+    voices[(size_t) hardCut].stolen = false;
+    return hardCut;
 }
 
 void SamplerProcessor::resetVoices()
@@ -486,6 +550,7 @@ void SamplerProcessor::resetVoices()
     for (auto& voice : voices)
     {
         voice.active = false;
+        voice.stolen = false;
         voice.envelope.stage = Envelope::Stage::idle;
         voice.filter.reset();
     }
@@ -558,6 +623,7 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
         voice.regionIndex = r;
         voice.position = (double) region.start;
         voice.sustained = false;
+        voice.stolen = false;
         voice.order = ++voiceOrder;
         voice.exclusiveClass = region.exclusiveClass;
 
@@ -598,7 +664,8 @@ void SamplerProcessor::releaseNote (int note, int channel)
         return;
     for (auto& voice : voices)
     {
-        if (! voice.active || voice.note != note)
+        // Voz roubada já está no fade curto; um note-off não pode alongá-lo.
+        if (! voice.active || voice.stolen || voice.note != note)
             continue;
         if (channel > 0 && voice.channel != channel)
             continue;
@@ -624,7 +691,7 @@ void SamplerProcessor::releaseAll (bool sustainedOnly)
     const auto& regions = instrument->getRegions();
     for (auto& voice : voices)
     {
-        if (! voice.active)
+        if (! voice.active || voice.stolen)
             continue;
         if (sustainedOnly && ! voice.sustained)
             continue;
@@ -643,6 +710,7 @@ void SamplerProcessor::killAll() noexcept
     {
         voice.active = false;
         voice.sustained = false;
+        voice.stolen = false;
         voice.envelope.stage = Envelope::Stage::idle;
         voice.filter.reset();
     }
