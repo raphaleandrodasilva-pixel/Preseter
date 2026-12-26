@@ -417,6 +417,15 @@ export function createElectronApiMock(): ElectronApiMock {
       settings: createAudioSettingsSnapshot().settings,
     })),
     audioOpenLog: vi.fn(async () => true),
+    engineDiagnostics: vi.fn(async () => ({
+      running: false,
+      audio: null,
+      process: {},
+      layers: [],
+      totalVoices: 0,
+      samplerCache: { files: 0, entries: 0, maxFiles: 16, maxEntries: 128, hits: 0, misses: 0, evictions: 0 },
+      midi: { received: 0, delivered: 0 },
+    })),
     systemAudioGet: vi.fn(async () => ({
       supported: false,
       rate: null,

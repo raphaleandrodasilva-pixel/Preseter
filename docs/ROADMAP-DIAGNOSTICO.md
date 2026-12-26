@@ -191,6 +191,26 @@ Não conferido visualmente (o app não foi aberto).
 
 Validação: o motor compila; com o teste de Program Change (Dexed, JX e DX vão de 0 para 5, o Piano fica em 0), os testes de fumaça e o bench (40 trocas, 0 xruns), tudo passa.
 
+## 3e. Painel de diagnóstico (26/12)
+
+Roteiro 2.3 e P4.3. Antes, a interface mostrava só "Falhas aprox." e a CPU do sistema.
+
+- **Motor:** novo comando `diagnostics` (`Engine::describeDiagnostics`) que junta numa leitura:
+  - áudio: carga média (`AudioDeviceManager::getCpuUsage`), pico de carga desde a leitura anterior, buffer, duração do bloco, latência de saída e de entrada, falhas e maior intervalo entre callbacks;
+  - memória (RSS) e tempo de CPU do processo;
+  - vozes por camada, com o papel de cada uma (atual, anterior/caudas, chegando, preparado, fixo);
+  - cache do sampler e contadores de MIDI.
+
+  O pico é medido no próprio callback (`AudioTimingMeter::endCallback`: duas leituras de relógio e um CAS, sem trava nem alocação).
+- **App:** Configurações > Áudio > Diagnóstico (`DiagnosticsPanel.tsx`) lê uma vez por segundo enquanto está aberto. O alerta fica em `diagnostics.ts`, com testes:
+  - vermelho: falha nova ou pico ≥ 90%;
+  - amarelo: carga média ≥ 70% ou camada no limite de vozes.
+- **Validação:**
+  - typecheck ok, 868 testes;
+  - comando conferido no motor (dispositivo nulo);
+  - bench de 40 trocas sem falhas, igual ao anterior.
+- **Não conferido:** a aparência do painel, porque o app não foi aberto.
+
 ## 4. Plano para os próximos passes (ordem do roteiro, P0 primeiro)
 
 1. ~~P0 — trava do grafo~~ (feito, falta ouvir com a placa). ~~Varredura de alocação nos
@@ -199,11 +219,12 @@ Validação: o motor compila; com o teste de Program Change (Dexed, JX e DX vão
 2. **P0 — teste com a placa:** troca de patch com piano no pedal e com pad segurado; ouvir se
    a nota do patch anterior solta ao tirar o pé/a mão e se não há estalo.
 3. ~~`engine-synth2-smoke` e scripts com caminho `.exe` fixo~~ (feito).
-4. **P1 — resolução (F):** PCM em float ou 24 bits e estéreo real no sampler; medir RAM antes
+4. **P1 — resolução (F):** ~~estéreo real no sampler~~ (3c); PCM em float ou 24 bits: medir RAM antes
    (Salamander e MuseScore) porque dobra a memória.
 5. **P1 — memória (3.2):** descarregar instrumentos sem uso e limite de RAM do cache.
-6. **P2–P4:** persistência/backup, gerenciador MIDI (aproveitando o filtro em andamento),
-   tela de performance — cada um com diagnóstico próprio antes de codar.
+6. **P2–P4:** ~~persistência/backup~~ (3c), ~~próximo patch na tela de performance~~ (3c),
+   ~~painel de diagnóstico~~ (3e); gerenciador MIDI e editor de instrumentos esperam desenho
+   com o Rafael.
 
 ## 5. Limitações deste passe
 

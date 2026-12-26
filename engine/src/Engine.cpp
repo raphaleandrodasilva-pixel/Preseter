@@ -1940,10 +1940,23 @@ void Engine::AudioTimingMeter::stop()
     lastCallbackMs = 0.0;
 }
 
-void Engine::AudioTimingMeter::tick()
+void Engine::AudioTimingMeter::endCallback (double startMs) noexcept
+{
+    if (expectedMs <= 0.0 || startMs <= 0.0)
+        return;
+
+    const auto load = (juce::Time::getMillisecondCounterHiRes() - startMs) / expectedMs;
+    auto current = peakLoad.load (std::memory_order_relaxed);
+    while (load > current
+           && ! peakLoad.compare_exchange_weak (current, load, std::memory_order_relaxed))
+    {
+    }
+}
+
+double Engine::AudioTimingMeter::tick()
 {
     if (expectedMs <= 0.0)
-        return;
+        return 0.0;
 
     const auto now = juce::Time::getMillisecondCounterHiRes();
     if (lastCallbackMs > 0.0)
@@ -1960,6 +1973,7 @@ void Engine::AudioTimingMeter::tick()
         }
     }
     lastCallbackMs = now;
+    return now;
 }
 
 void Engine::resetSwapStats()
@@ -1979,6 +1993,7 @@ void Engine::resetSwapStats()
     midiWhileLocked.store (0, std::memory_order_relaxed);
     timingMeter.xruns.store (0, std::memory_order_relaxed);
     timingMeter.maxGapMs.store (0.0, std::memory_order_relaxed);
+    timingMeter.peakLoad.store (0.0, std::memory_order_relaxed);
 }
 
 juce::var Engine::describeSwapStats() const
@@ -2070,7 +2085,12 @@ void Engine::audioDeviceIOCallbackWithContext (
     const juce::AudioIODeviceCallbackContext&)
 {
     juce::ScopedNoDenormals noDenormals;
-    timingMeter.tick();
+    struct LoadScope
+    {
+        AudioTimingMeter& meter;
+        double startMs;
+        ~LoadScope() { meter.endCallback (startMs); }
+    } loadScope { timingMeter, timingMeter.tick() };
 
     if (numSamples <= 0 || numOutputChannels <= 0)
         return;
@@ -2507,6 +2527,96 @@ juce::var Engine::processStats() const
         .set ("pid", pid)
         .set ("rssBytes", rssBytes)
         .set ("cpuSeconds", cpuSeconds);
+}
+
+juce::var Engine::describeDiagnostics()
+{
+    juce::var audio;
+    if (auto* device = deviceManager.getCurrentAudioDevice())
+    {
+        const auto rate = device->getCurrentSampleRate();
+        const auto bufferSize = device->getCurrentBufferSizeSamples();
+        const auto toMs = [rate] (int samples) { return rate > 0 ? samples * 1000.0 / rate : 0.0; };
+        audio = Obj()
+                    .set ("type", device->getTypeName())
+                    .set ("device", device->getName())
+                    .set ("sampleRate", rate)
+                    .set ("bufferSize", bufferSize)
+                    .set ("blockMs", toMs (bufferSize))
+                    .set ("outputLatencyMs", toMs (device->getOutputLatencyInSamples()))
+                    .set ("inputLatencyMs", toMs (device->getInputLatencyInSamples()))
+                    // Média suavizada do JUCE (tempo do callback / duração do bloco).
+                    .set ("load", deviceManager.getCpuUsage())
+                    .set ("peakLoad", timingMeter.peakLoad.exchange (0.0, std::memory_order_relaxed))
+                    .set ("xruns", timingMeter.xruns.load (std::memory_order_relaxed))
+                    .set ("maxGapMs", timingMeter.maxGapMs.load (std::memory_order_relaxed));
+    }
+
+    juce::Array<juce::var> layerList;
+    int totalVoices = 0;
+    for (const auto& layer : layers)
+    {
+        juce::String name, kind;
+        int voices = 0, maxVoices = 0;
+        if (layer.sampler != nullptr)
+        {
+            kind = "sampler";
+            name = layer.sampler->getName();
+            voices = layer.sampler->getActiveVoices();
+            maxVoices = layer.sampler->getMaxVoices();
+        }
+        else if (layer.native != nullptr)
+        {
+            kind = "native";
+            name = layer.native->getName();
+            voices = layer.native->getActiveVoices();
+        }
+        else
+        {
+            kind = "plugin";
+            if (layer.pluginNode != nullptr && layer.pluginNode->getProcessor() != nullptr)
+                name = layer.pluginNode->getProcessor()->getName();
+        }
+        totalVoices += voices;
+
+        const char* role = "active";
+        switch (layer.role)
+        {
+            case Layer::Role::active:    role = "active"; break;
+            case Layer::Role::staged:    role = "staged"; break;
+            case Layer::Role::adopted:   role = "adopted"; break;
+            case Layer::Role::lingering: role = "lingering"; break;
+        }
+
+        layerList.add (Obj()
+                           .set ("id", layer.id)
+                           .set ("pluginId", layer.pluginId)
+                           .set ("name", name)
+                           .set ("kind", kind)
+                           .set ("role", juce::String (role))
+                           .set ("pinned", layer.pinned)
+                           .set ("voices", voices)
+                           .set ("maxVoices", maxVoices));
+    }
+
+    const auto cache = sampler::InstrumentCache::get().stats();
+    return Obj()
+        .set ("running", isAudioRunning())
+        .set ("audio", audio)
+        .set ("process", processStats())
+        .set ("layers", juce::var (layerList))
+        .set ("totalVoices", totalVoices)
+        .set ("samplerCache", Obj()
+                                  .set ("files", cache.files)
+                                  .set ("entries", cache.entries)
+                                  .set ("maxFiles", cache.maxFiles)
+                                  .set ("maxEntries", cache.maxEntries)
+                                  .set ("hits", (juce::int64) cache.hits)
+                                  .set ("misses", (juce::int64) cache.misses)
+                                  .set ("evictions", (juce::int64) cache.evictions))
+        .set ("midi", Obj()
+                          .set ("received", (juce::int64) midiReceived.load (std::memory_order_relaxed))
+                          .set ("delivered", (juce::int64) midiDelivered.load (std::memory_order_relaxed)));
 }
 
 juce::var Engine::describeDevices (bool rescan)

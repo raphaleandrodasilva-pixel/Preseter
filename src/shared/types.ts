@@ -1275,3 +1275,45 @@ export interface ElectronEventMap {
   'ui-element-update': (element: UiElement) => void;
   'ui-element-remove': (id: string) => void;
 }
+
+/** Leitura do painel de diagnóstico (comando `diagnostics` do motor). */
+export interface EngineDiagnostics {
+  running: boolean;
+  audio?: {
+    type: string;
+    device: string;
+    sampleRate: number;
+    bufferSize: number;
+    blockMs: number;
+    outputLatencyMs: number;
+    inputLatencyMs: number;
+    /** Média suavizada: tempo do callback / duração do bloco (1 = bloco inteiro). */
+    load: number;
+    /** Maior carga desde a leitura anterior. */
+    peakLoad: number;
+    xruns: number;
+    maxGapMs: number;
+  } | null;
+  process: { pid?: number; rssBytes?: number; cpuSeconds?: number };
+  layers: Array<{
+    id: string;
+    pluginId: string;
+    name: string;
+    kind: 'sampler' | 'native' | 'plugin';
+    role: 'active' | 'staged' | 'adopted' | 'lingering';
+    pinned: boolean;
+    voices: number;
+    maxVoices: number;
+  }>;
+  totalVoices: number;
+  samplerCache: {
+    files: number;
+    entries: number;
+    maxFiles: number;
+    maxEntries: number;
+    hits: number;
+    misses: number;
+    evictions: number;
+  };
+  midi: { received: number; delivered: number };
+}

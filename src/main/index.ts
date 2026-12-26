@@ -1540,6 +1540,7 @@ class MainWindow {
 
     ipcMain.handle('audio-restart', () => this.restartAudioLogged());
     ipcMain.handle('audio-open-log', () => this.openAudioLog());
+    ipcMain.handle('engine-diagnostics', () => this.vstManager.diagnostics());
 
     // Relógio do servidor JACK/PipeWire (taxa e buffer são do servidor, não do app).
     ipcMain.handle('system-audio-get', () => readPipewireClock());

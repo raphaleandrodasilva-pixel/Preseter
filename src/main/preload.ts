@@ -181,6 +181,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   audioStop: () => ipcRenderer.invoke('audio-stop'),
   audioRestart: () => ipcRenderer.invoke('audio-restart'),
   audioOpenLog: () => ipcRenderer.invoke('audio-open-log'),
+  engineDiagnostics: () => ipcRenderer.invoke('engine-diagnostics'),
   systemAudioGet: () => ipcRenderer.invoke('system-audio-get'),
   systemAudioSet: (patch: unknown) => ipcRenderer.invoke('system-audio-set', patch),
   openPluginDialog: () => ipcRenderer.invoke('open-plugin-dialog'),

@@ -20,6 +20,7 @@ import type {
   BusMixUpdate,
   EngineArpState,
   EngineBusState,
+  EngineDiagnostics,
   EngineDrumPattern,
   EngineDrumsState,
   EngineMixState,
@@ -399,6 +400,11 @@ export class VstManager extends EventEmitter {
   /** RSS e CPU do processo do engine (aquecimento do concert). */
   async processStats(): Promise<{ rssBytes?: number; cpuSeconds?: number }> {
     return this.engine.request('processStats', {});
+  }
+
+  /** Painel de diagnóstico (Configurações > Áudio). */
+  async diagnostics(): Promise<EngineDiagnostics> {
+    return this.engine.request('diagnostics', {});
   }
 
   /** Mantém o layer montado (mudo) quando a cauda do patch acaba: voltar fica instantâneo. */

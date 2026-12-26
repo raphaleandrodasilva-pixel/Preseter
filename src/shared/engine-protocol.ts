@@ -12,6 +12,7 @@ import type {
   BusMixUpdate,
   EngineArpState,
   EngineBusState,
+  EngineDiagnostics,
   EngineDrumPattern,
   EngineDrumsState,
   EngineMixState,
@@ -219,6 +220,8 @@ export interface EngineCommands {
     args: {};
     result: { rssBytes?: number; cpuSeconds?: number; [key: string]: unknown };
   };
+  /** Painel de diagnóstico: áudio, memória, vozes e cache numa leitura (zera o pico de carga). */
+  diagnostics: { args: {}; result: EngineDiagnostics };
   /** Marca um layer como "patch aquecido": continua montado (staged) após as caudas. */
   keepLayerMounted: { args: { layerId: string; on?: boolean }; result: { ok: boolean } };
   /** P10: interpolação dos samplers nativos (linear = padrão). */

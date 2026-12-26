@@ -94,6 +94,12 @@ void CommandRouter::handleLine (const juce::String& line)
         return;
     }
 
+    if (cmd == "diagnostics")
+    {
+        ok (id, engine.describeDiagnostics());
+        return;
+    }
+
     if (cmd == "graphRebuild")
     {
         engine.rebuildGraphNow();

@@ -142,6 +142,9 @@ public:
 
     /** Diagnóstico da bancada: RSS e CPU do processo do engine. */
     juce::var processStats() const;
+    /** Painel de diagnóstico: áudio (carga, latência, buffer, falhas), memória,
+        vozes por camada e cache do sampler numa leitura só. Zera o pico de carga. */
+    juce::var describeDiagnostics();
 
     /** Diagnóstico P7: reconstrói o grafo agora (medir nós carregados). */
     void rebuildGraphNow();
@@ -434,12 +437,17 @@ private:
     {
         void start (juce::AudioIODevice* device);
         void stop();
-        void tick();
+        /** Chamado no início do callback; devolve o instante (ms) para `endCallback`. */
+        double tick();
+        /** Fim do callback: guarda a maior carga (tempo do callback / duração do bloco). */
+        void endCallback (double startMs) noexcept;
 
         std::atomic<int> xruns { 0 };
         /** Maior intervalo entre callbacks: mostra se a falha foi um bloco
             perdido ou um engasgo de vários blocos. */
         std::atomic<double> maxGapMs { 0.0 };
+        /** Maior carga desde a última leitura do diagnóstico (1.0 = o bloco inteiro). */
+        std::atomic<double> peakLoad { 0.0 };
         double expectedMs = 0.0;
         double lastCallbackMs = 0.0;
     };

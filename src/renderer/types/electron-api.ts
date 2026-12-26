@@ -4,6 +4,7 @@ import type {
   AudioInputSettings,
   AudioInputState,
   AudioPerformanceStatus,
+  EngineDiagnostics,
   AudioSettingsSnapshot,
   AudioStartOptions,
   AppPlatform,
@@ -232,6 +233,8 @@ export interface ElectronAPI {
   audioStop: () => Promise<{ devices: AudioDeviceSnapshot; settings: SavedAudioSettings }>;
   audioRestart: () => Promise<{ devices: AudioDeviceSnapshot; settings: SavedAudioSettings }>;
   audioOpenLog: () => Promise<boolean>;
+  /** Painel de diagnóstico: carga de áudio, memória, vozes e cache do motor. */
+  engineDiagnostics: () => Promise<EngineDiagnostics>;
   /** Relógio do servidor JACK/PipeWire (Linux). */
   systemAudioGet: () => Promise<SystemAudioClock>;
   systemAudioSet: (patch: { quantum?: number; rate?: number }) => Promise<SystemAudioClock>;

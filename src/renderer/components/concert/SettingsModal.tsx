@@ -14,6 +14,7 @@ import { LANGUAGES, type Language } from '@shared/i18n';
 import { ModalShell } from '../ui/ModalShell';
 import { StoreSettings } from './StoreSettings';
 import { MidiInputFilterPanel } from './MidiInputFilterPanel';
+import { DiagnosticsPanel } from './DiagnosticsPanel';
 import type { MidiInputFilter } from '@shared/types';
 
 export type SettingsTab = 'midi' | 'vst' | 'audio' | 'general' | 'view' | 'store';
@@ -947,6 +948,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                   )}
                 </section>
               )}
+              <DiagnosticsPanel />
             </div>
           )}
 
