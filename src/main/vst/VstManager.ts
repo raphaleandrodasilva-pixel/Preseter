@@ -48,6 +48,13 @@ export class VstManager extends EventEmitter {
   private readonly engine: EngineProcess;
   private scannedPlugins: VstPluginInfo[] = [];
   private loadedPlugins = new Map<string, VstPluginInfo>();
+  /**
+   * Layers que o motor mantém montados quando saem do palco (patches aquecidos):
+   * viram `staged` em vez de serem descarregados, então continuam na lista de
+   * carregados. Sem isto, voltar a um patch aquecido deixava o layer fora da
+   * lista e a interface sem editor (e "Trocar VST" falhava).
+   */
+  private mountedLayers = new Set<string>();
   /** Fila para serializar cargas concorrentes de plugins. */
   private loadQueue: Promise<unknown> = Promise.resolve();
   /** Pasta dos .sy1 de fábrica usados pelos programas internos do Synth2. */
@@ -77,6 +84,7 @@ export class VstManager extends EventEmitter {
     this.engine.on('crashed', (error: Error) => {
       // O motor reinicia vazio: o que estava carregado deixou de existir.
       this.loadedPlugins.clear();
+      this.mountedLayers.clear();
       this.emit('engine-crashed', error);
     });
     this.engine.on('scan-progress', (plugin: string) => this.emit('scan-progress', plugin));
@@ -233,8 +241,9 @@ export class VstManager extends EventEmitter {
     const active = new Set(result.active);
     const staged = new Set(result.staged ?? []);
     for (const layerId of [...this.loadedPlugins.keys()]) {
-      // Patch aquecido continua carregado (staged), só não toca.
-      if (active.has(layerId) || staged.has(layerId)) continue;
+      // Patch aquecido continua carregado (staged), só não toca. O que sai do
+      // palco mas fica montado (lingering → staged) também continua.
+      if (active.has(layerId) || staged.has(layerId) || this.mountedLayers.has(layerId)) continue;
       this.loadedPlugins.delete(layerId);
       this.emit('plugin-unloaded', layerId);
     }
@@ -334,6 +343,7 @@ export class VstManager extends EventEmitter {
     if (!layerId) return false;
     const result = await this.engine.request('unload', { layerId });
     if (!result.unloaded) return false;
+    this.mountedLayers.delete(layerId);
     this.loadedPlugins.delete(layerId);
     this.emit('plugin-unloaded', layerId);
     return true;
@@ -344,6 +354,7 @@ export class VstManager extends EventEmitter {
     const result = await this.engine.request('unload', { layerId: '' });
     const layers = [...this.loadedPlugins.keys()];
     this.loadedPlugins.clear();
+    this.mountedLayers.clear();
     for (const layerId of layers) this.emit('plugin-unloaded', layerId);
     return result.unloaded === true;
   }
@@ -410,6 +421,8 @@ export class VstManager extends EventEmitter {
   /** Mantém o layer montado (mudo) quando a cauda do patch acaba: voltar fica instantâneo. */
   async keepLayerMounted(layerId: string, on: boolean): Promise<boolean> {
     const result = await this.engine.request('keepLayerMounted', { layerId, on });
+    if (result?.ok === true && on) this.mountedLayers.add(layerId);
+    else this.mountedLayers.delete(layerId);
     return result?.ok === true;
   }
 

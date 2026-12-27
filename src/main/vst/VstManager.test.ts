@@ -585,6 +585,37 @@ describe('VstManager loading', () => {
     expect(manager.getLoadedPlugins().map((plugin) => plugin.layerId)).toEqual(['layer-1']);
     expect(unloaded).toHaveBeenCalledWith('layer-2');
   });
+
+  it('keeps warm (mounted) layers listed when they leave the stage', async () => {
+    // Patch aquecido: sai do palco como lingering, mas o motor o mantém montado.
+    // Voltar a ele não recarrega nada, então ele precisa continuar na lista.
+    let commit = { active: ['warm-b'], lingering: ['warm-a'] };
+    const { engine } = makeEngine((command, args) => {
+      if (command === 'load') return enginePlugin({ id: String(args.layerId), layerId: String(args.layerId) });
+      if (command === 'keepLayerMounted') return { ok: true };
+      if (command === 'unload') return { unloaded: true };
+      if (command === 'commitPatchSwap') return commit;
+      return undefined;
+    });
+    const manager = new VstManager(engine);
+    await manager.loadPlugin('C:/plugins/a.vst3', 'warm-a');
+    await manager.loadPlugin('C:/plugins/b.vst3', 'warm-b');
+    await manager.keepLayerMounted('warm-a', true);
+    await manager.keepLayerMounted('warm-b', true);
+
+    await manager.commitPatchSwap(false);
+    expect(manager.getLoadedPlugins().map((plugin) => plugin.layerId).sort()).toEqual(['warm-a', 'warm-b']);
+
+    // Volta ao patch A (aquecido): continua listado e editável.
+    commit = { active: ['warm-a'], lingering: ['warm-b'] };
+    await manager.commitPatchSwap(false);
+    expect(manager.getLoadedPlugins().map((plugin) => plugin.layerId).sort()).toEqual(['warm-a', 'warm-b']);
+
+    // Desmontado (patch editado ou concert fechado): sai na próxima troca.
+    await manager.keepLayerMounted('warm-b', false);
+    await manager.commitPatchSwap(false);
+    expect(manager.getLoadedPlugins().map((plugin) => plugin.layerId)).toEqual(['warm-a']);
+  });
 });
 
 describe('VstManager plugin operations', () => {
