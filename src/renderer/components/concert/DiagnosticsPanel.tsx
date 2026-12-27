@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { EngineDiagnostics } from '@shared/types';
-import { LOAD_DANGER, LOAD_WARN, roleLabel, summarizeDiagnostics, type DiagnosticsSummary } from './diagnostics';
+import { LIMITER_WARN_DB, LOAD_DANGER, LOAD_WARN, roleLabel, summarizeDiagnostics, type DiagnosticsSummary } from './diagnostics';
 
 const POLL_MS = 1000;
 
@@ -85,6 +85,10 @@ export const DiagnosticsPanel: React.FC = () => {
                 <span>{audio.sampleRate} Hz</span>
                 <span style={label}>Latência saída / entrada</span>
                 <span>{audio.outputLatencyMs.toFixed(1)} / {audio.inputLatencyMs.toFixed(1)} ms</span>
+                <span style={label}>Limitador de saída</span>
+                <span style={{ color: (audio.limiterReductionDb ?? 0) >= LIMITER_WARN_DB ? levelColor.warn : undefined }}>
+                  {(audio.limiterReductionDb ?? 0) > 0.05 ? `−${(audio.limiterReductionDb ?? 0).toFixed(1)} dB` : 'sem atuar'}
+                </span>
                 <span style={label}>Falhas aprox.</span>
                 <span style={{ color: summary.newXruns > 0 ? levelColor.danger : undefined }}>
                   {audio.xruns} · maior intervalo {audio.maxGapMs.toFixed(1)} ms

@@ -66,6 +66,13 @@ describe('summarizeDiagnostics', () => {
     expect(summary.reasons).toEqual(['Piano: vozes no limite (64)']);
   });
 
+  it('avisa quando o limitador de saída segura mais de 3 dB', () => {
+    expect(summarizeDiagnostics(snapshot({}, { limiterReductionDb: 1 }), null, 1000).level).toBe('ok');
+    const loud = summarizeDiagnostics(snapshot({}, { limiterReductionDb: 6.4 }), null, 1000);
+    expect(loud.level).toBe('warn');
+    expect(loud.reasons).toEqual(['limitador segurando 6 dB: baixe o volume']);
+  });
+
   it('sem áudio ligado não mostra carga', () => {
     const summary = summarizeDiagnostics(snapshot({ running: false }), null, 1000);
     expect(summary.loadPct).toBeNull();

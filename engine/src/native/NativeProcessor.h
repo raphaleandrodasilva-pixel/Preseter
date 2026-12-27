@@ -58,6 +58,12 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    /**
+     * Ajuste fixo de nível por instrumento (dB), aplicado depois do DSP. Nivela
+     * os nativos em torno de -20 dBFS RMS (acorde de 5 notas, velocity 100,
+     * mediana dos programas de fábrica) para sobrar folga até o limitador.
+     */
+    static float levelTrimDb (NativeKind kind) noexcept;
     void processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     /** Processador delegado (MDA): fonte dos parâmetros reais, se houver. */
@@ -137,6 +143,11 @@ public:
     juce::String getSynth2PatchName() const;
 
 private:
+    /** O processamento de cada instrumento (processBlock aplica o ajuste de nível depois). */
+    void renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
+    /** Ganho linear de `levelTrimDb (kind)`, calculado uma vez no construtor. */
+    float levelTrimGain = 1.0f;
+
     struct Voice
     {
         bool active = false;

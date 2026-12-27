@@ -310,6 +310,7 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
       apvts (*this, nullptr, "PARAMETERS", createLayout (kindToUse))
 {
     delegatedMidi.ensureSize (4096);
+    levelTrimGain = juce::Decibels::decibelsToGain (levelTrimDb (kind));
     if (kind == NativeKind::organ)
         setBfree = std::make_unique<SetBfreeOrgan>();
     else if (kind == NativeKind::tines)
@@ -548,7 +549,33 @@ void NativeProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, ju
     midi.clear();
 }
 
+float NativeProcessor::levelTrimDb (NativeKind kind) noexcept
+{
+    // Medido em 26/12 (docs/ROADMAP-DIAGNOSTICO.md, seção 3f). Diferenças
+    // menores que 2 dB (Piano, Tines, Dexed) ficaram em 0. O DX10 ganhou menos
+    // que o RMS pedia (+8) porque o ataque dele tem picos altos. Cada valor foi
+    // conferido em duas medições seguidas (uma medição isolada do JX10 saiu
+    // 10 dB fora e não se repetiu).
+    switch (kind)
+    {
+        case NativeKind::organ:   return 3.0f;
+        case NativeKind::reeds:   return 4.0f;
+        case NativeKind::mdaDx10: return 4.0f;
+        case NativeKind::mdaJx10: return -4.0f;
+        case NativeKind::zyn:     return -3.0f;
+        case NativeKind::synth2:  return -3.0f;
+        default:                  return 0.0f;
+    }
+}
+
 void NativeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    renderBlock (buffer, midi);
+    if (levelTrimGain != 1.0f)
+        buffer.applyGain (levelTrimGain);
+}
+
+void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
 

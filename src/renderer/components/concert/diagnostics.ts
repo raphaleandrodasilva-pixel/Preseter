@@ -3,6 +3,8 @@ import type { EngineDiagnostics } from '@shared/types';
 /** Carga média acima disto fica amarela; o pico acima de `LOAD_DANGER` conta como sobrecarga. */
 export const LOAD_WARN = 0.7;
 export const LOAD_DANGER = 0.9;
+/** Redução do limitador de saída (dB) a partir da qual o som está alto demais. */
+export const LIMITER_WARN_DB = 3;
 
 export type DiagnosticsLevel = 'ok' | 'warn' | 'danger';
 
@@ -62,6 +64,11 @@ export function summarizeDiagnostics(
   } else if (audio && audio.load >= LOAD_WARN) {
     if (level === 'ok') level = 'warn';
     reasons.push(`carga média ${loadPct}%`);
+  }
+  const limiterDb = audio?.limiterReductionDb ?? 0;
+  if (limiterDb >= LIMITER_WARN_DB) {
+    if (level === 'ok') level = 'warn';
+    reasons.push(`limitador segurando ${Math.round(limiterDb)} dB: baixe o volume`);
   }
   for (const layer of current.layers) {
     if (layer.maxVoices > 0 && layer.voices >= layer.maxVoices) {

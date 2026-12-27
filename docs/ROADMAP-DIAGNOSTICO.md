@@ -211,6 +211,45 @@ Roteiro 2.3 e P4.3. Antes, a interface mostrava só "Falhas aprox." e a CPU do s
   - bench de 40 trocas sem falhas, igual ao anterior.
 - **Não conferido:** a aparência do painel, porque o app não foi aberto.
 
+## 3f. Distorção na saída e nível dos instrumentos (26/12)
+
+**Distorção.** O "limitador de segurança" do Master era um clipador por
+amostra: `tanh` acima de 0,9. Todo pico virava distorção, em qualquer
+instrumento, nativo ou de terceiros.
+
+Agora é um limitador de pico com os canais ligados: teto de −1 dBFS, ataque
+instantâneo (nunca passa do teto) e volta em 120 ms.
+
+Teste com acorde de 10 notas, velocity 127, no Piano "School":
+
+| | Antes | Depois |
+|---|---:|---:|
+| Amostras com o topo achatado | 2.614 | 86 |
+| Amostras acima de 0,9 | 3.431 | 0 |
+
+O painel de diagnóstico mostra quanto o limitador está segurando e avisa a
+partir de 3 dB.
+
+**Nível dos nativos.** `NativeProcessor::levelTrimDb`, um ajuste fixo por
+instrumento depois do DSP. Medido com `scripts/measure-levels.js`: acorde de 5
+notas, velocity 100, mediana dos programas de fábrica.
+
+| Instrumento | Antes | Ajuste | Depois |
+|---|---:|---:|---:|
+| Organ | −23 | +3 dB | −19,8 |
+| Wurly | −24,5 | +4 dB | −20,6 |
+| DX10 | −28 | +4 dB | −24,2 (picos de ataque altos) |
+| JX10 | −14,5 | −4 dB | −18,5 |
+| Zyn | −17,5 | −3 dB | −20,5 |
+| Synth2 | −17,4 | −3 dB | −20,4 |
+| Piano / Tines / Dexed | −18 a −20 | 0 | −18,7 a −20,2 |
+
+Referência de plugin comercial: Charlatan3 deu −17 dBFS no mesmo acorde. O Numa
+Player abre sem som e não expõe programas ao host, então não foi medido.
+
+Uma medição isolada do JX10 deu −25 e não se repetiu (três rodadas seguintes
+deram −14,5). Cada ajuste foi conferido em mais de uma rodada.
+
 ## 4. Plano para os próximos passes (ordem do roteiro, P0 primeiro)
 
 1. ~~P0 — trava do grafo~~ (feito, falta ouvir com a placa). ~~Varredura de alocação nos

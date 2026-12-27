@@ -1293,6 +1293,8 @@ export interface EngineDiagnostics {
     peakLoad: number;
     xruns: number;
     maxGapMs: number;
+    /** Maior redução do limitador de saída desde a leitura anterior (dB). */
+    limiterReductionDb?: number;
   } | null;
   process: { pid?: number; rssBytes?: number; cpuSeconds?: number };
   layers: Array<{

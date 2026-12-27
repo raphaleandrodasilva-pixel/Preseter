@@ -707,34 +707,68 @@ public:
     }
 
     const juce::String getName() const override { return "Preseter Safety Limiter"; }
-    void prepareToPlay (double, int) override {}
+    void prepareToPlay (double rate, int) override
+    {
+        const double sampleRate = rate > 0.0 ? rate : 48000.0;
+        releaseAlpha = (float) (1.0 - std::exp (-1.0 / (kReleaseSeconds * sampleRate)));
+        gain = 1.0f;
+    }
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layout) const override
     {
         return layout.getMainInputChannelSet() == juce::AudioChannelSet::stereo()
             && layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
     }
+
+    /**
+     * Limitador de pico com os canais ligados: quando a amostra passa do teto,
+     * o ganho cai na hora (sem ultrapassar) e volta em ~120 ms. Antes isto era
+     * um clipador por amostra (tanh acima de 0.9): todo pico virava distorção.
+     */
     void processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override
     {
         juce::ignoreUnused (midi);
-        static constexpr float threshold = 0.90f;
-        static constexpr float headroom = 0.05f;
+        const int channels = juce::jmin (2, audio.getNumChannels());
+        const int samples = audio.getNumSamples();
+        if (channels <= 0 || samples <= 0)
+            return;
 
-        for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+        auto* left = audio.getWritePointer (0);
+        auto* right = channels > 1 ? audio.getWritePointer (1) : nullptr;
+        float lowest = 1.0f;
+
+        for (int i = 0; i < samples; ++i)
         {
-            auto* samples = audio.getWritePointer (ch);
-            for (int i = 0; i < audio.getNumSamples(); ++i)
-            {
-                const float value = samples[i];
-                const float magnitude = std::abs (value);
-                if (magnitude > threshold)
-                {
-                    const float compressed = threshold + headroom * std::tanh ((magnitude - threshold) / headroom);
-                    samples[i] = (value < 0.0f ? -1.0f : 1.0f) * compressed;
-                }
-            }
+            const float level = right != nullptr ? juce::jmax (std::abs (left[i]), std::abs (right[i]))
+                                                 : std::abs (left[i]);
+            const float target = level > kThreshold ? kThreshold / level : 1.0f;
+            if (target < gain)
+                gain = target;                          // ataque instantâneo: nunca passa do teto
+            else
+                gain += (target - gain) * releaseAlpha; // volta suave
+
+            left[i] *= gain;
+            if (right != nullptr)
+                right[i] *= gain;
+            lowest = juce::jmin (lowest, gain);
+        }
+
+        // Maior redução desde a última leitura (painel de diagnóstico).
+        auto current = maxReduction.load (std::memory_order_relaxed);
+        const float reduction = 1.0f - lowest;
+        while (reduction > current
+               && ! maxReduction.compare_exchange_weak (current, reduction, std::memory_order_relaxed))
+        {
         }
     }
+
+    /** Maior redução de ganho (dB, positivo) desde a leitura anterior; zera o contador. */
+    float takeMaxReductionDb() noexcept
+    {
+        const float reduction = maxReduction.exchange (0.0f, std::memory_order_relaxed);
+        return reduction > 0.0f ? -juce::Decibels::gainToDecibels (1.0f - reduction, -60.0f) : 0.0f;
+    }
+
     bool hasEditor() const override { return false; }
     juce::AudioProcessorEditor* createEditor() override { return nullptr; }
     bool acceptsMidi() const override { return false; }
@@ -747,6 +781,13 @@ public:
     void changeProgramName (int, const juce::String&) override {}
     void getStateInformation (juce::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
+
+private:
+    static constexpr float kThreshold = 0.891f; // -1 dBFS
+    static constexpr double kReleaseSeconds = 0.12;
+    float releaseAlpha = 0.0002f;
+    float gain = 1.0f;
+    std::atomic<float> maxReduction { 0.0f };
 };
 
 /** Clique do metrônomo (Fase 6.2). */
@@ -2549,7 +2590,10 @@ juce::var Engine::describeDiagnostics()
                     .set ("load", deviceManager.getCpuUsage())
                     .set ("peakLoad", timingMeter.peakLoad.exchange (0.0, std::memory_order_relaxed))
                     .set ("xruns", timingMeter.xruns.load (std::memory_order_relaxed))
-                    .set ("maxGapMs", timingMeter.maxGapMs.load (std::memory_order_relaxed));
+                    .set ("maxGapMs", timingMeter.maxGapMs.load (std::memory_order_relaxed))
+                    .set ("limiterReductionDb", limiterNode != nullptr
+                        ? (double) dynamic_cast<SafetyLimiterProcessor&> (*limiterNode->getProcessor()).takeMaxReductionDb()
+                        : 0.0);
     }
 
     juce::Array<juce::var> layerList;
