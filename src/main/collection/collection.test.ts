@@ -264,8 +264,8 @@ describe('efeitos nativos na coleção', () => {
       expect(grand?.layout.elements.find((element) => element.type === 'keyboard'))
         .toMatchObject({ keyboardLow: 36, keyboardHigh: 96 });
 
-      // P6: os 40 patches com ids únicos, sem sobreposição e com parâmetros reais.
-      expect(file.patches).toHaveLength(40);
+      // P6: os 48 patches com ids únicos, sem sobreposição e com parâmetros reais.
+      expect(file.patches).toHaveLength(48);
       for (const patch of file.patches) {
         const elements = patch.layout.elements;
         const ids = elements.map((element) => element.id);
@@ -459,23 +459,23 @@ describe('efeitos nativos na coleção', () => {
 });
 
 describe('buildCollectionConcert', () => {
-  it('creates the 8 sets and 40 patches in order', () => {
+  it('creates the 8 sets and 48 patches in order', () => {
     const sounds = makeSoundsFolder();
     try {
       const { file, skipped, missing } = buildCollectionConcert(plugins, { tempo: 100, soundsFolder: sounds });
       expect(file.sets.map((set) => set.name)).toEqual([
-        'Pianos & Keys',
-        'Organs',
-        'Strings',
-        'Brass',
-        'Woodwinds',
-        'Guitars & Bass',
-        'Drums & Percussion',
-        'Synthesizers',
+        'Pianos e Teclas',
+        'Órgãos',
+        'Cordas',
+        'Metais',
+        'Madeiras',
+        'Guitarras e Baixos',
+        'Bateria e Percussão',
+        'Sintetizadores',
       ]);
-      expect(file.patches).toHaveLength(40);
+      expect(file.patches).toHaveLength(48);
       expect(file.patches.map((patch) => patch.programNumber)).toEqual(
-        Array.from({ length: 40 }, (_, index) => index)
+        Array.from({ length: 48 }, (_, index) => index)
       );
       expect(skipped).toEqual([]);
       expect(missing).toEqual([]);
@@ -502,7 +502,7 @@ describe('buildCollectionConcert', () => {
     const sounds = makeSoundsFolder();
     try {
       const semMeta = buildCollectionConcert(plugins, { soundsFolder: sounds });
-      expect(semMeta.file.patches).toHaveLength(40);
+      expect(semMeta.file.patches).toHaveLength(48);
       expect(semMeta.file.sets.map((set) => set.name)).not.toContain('Meta Open Sound');
 
       const meta = path.join(sounds, 'MetaPiano', 'meta-piano');
@@ -510,7 +510,7 @@ describe('buildCollectionConcert', () => {
       fs.writeFileSync(path.join(meta, 'meta-piano.sfz'), '// fake');
 
       const comMeta = buildCollectionConcert(plugins, { soundsFolder: sounds });
-      expect(comMeta.file.patches).toHaveLength(41);
+      expect(comMeta.file.patches).toHaveLength(49);
       expect(comMeta.file.sets.map((set) => set.name)).toContain('Meta Open Sound');
       expect(
         comMeta.file.patches.find((patch) => patch.name === 'Meta Piano')?.plugins?.[0]
@@ -525,14 +525,14 @@ describe('buildCollectionConcert', () => {
     }
   });
 
-  it('gera os 40 patches sem depender de plugins externos de instrumento', () => {
+  it('gera os 48 patches sem depender de plugins externos de instrumento', () => {
     const sounds = makeSoundsFolder();
     try {
       const { file, skipped } = buildCollectionConcert(
         plugins.filter((plugin) => plugin.isInstrument !== true),
         { tempo: 100, soundsFolder: sounds }
       );
-      expect(file.patches).toHaveLength(40);
+      expect(file.patches).toHaveLength(48);
       expect(skipped).toEqual([]);
       expect(
         file.patches.find((patch) => patch.name === 'Vintage Analog Lead')?.plugins?.[0]
@@ -610,17 +610,17 @@ describe('buildCollectionConcert', () => {
       [{ id: 'sforzando', name: 'Sforzando', isInstrument: true }],
       { tempo: 100 }
     );
-    expect(file.patches.length).toBeLessThan(40);
+    expect(file.patches.length).toBeLessThan(48);
     expect(skipped.length).toBeGreaterThan(0);
     expect(missing.length).toBeGreaterThan(0);
   });
 
-  it('analisa a prontidão dos 40 timbres', () => {
+  it('analisa a prontidão dos 48 timbres', () => {
     const sounds = makeSoundsFolder();
     try {
       const ready = analyzeCollectionConcert(plugins, { tempo: 100, soundsFolder: sounds });
-      expect(ready.total).toBe(40);
-      expect(ready.ready).toBe(40);
+      expect(ready.total).toBe(48);
+      expect(ready.ready).toBe(48);
       expect(ready.blocked).toBe(0);
       expect(ready.readyToGenerate).toBe(true);
 

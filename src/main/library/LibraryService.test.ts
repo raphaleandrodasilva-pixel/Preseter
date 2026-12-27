@@ -92,8 +92,11 @@ describe('bibliotecas do Preseter', () => {
     expect(new Set(patches.map((patch) => patch.name)).size).toBe(64);
     // Os 40 timbres originais continuam com o mesmo nome.
     const names = new Set(patches.map((patch) => patch.name));
+    // Os 8 synths que entraram no Full Set na 1.5 (Synth2/Zyn) não fazem parte dela.
+    const addedLater = new Set(['Warm Poly Pad', 'Soft Juno Pad', 'Juno Chords', 'Trance Arp', 'Acid Bass',
+      'Synth Choir', 'Synth Brass', 'Sweep Pad']);
     for (const [, original] of COLLECTION_SETS) {
-      for (const [name] of original) expect(names.has(name), name).toBe(true);
+      for (const [name] of original) if (!addedLater.has(name)) expect(names.has(name), name).toBe(true);
     }
   });
 

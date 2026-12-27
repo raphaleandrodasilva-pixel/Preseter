@@ -757,10 +757,20 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
 
         <div className="overflow-x-auto" role="grid" aria-label="Grade de passos">
           <div className="min-w-max">
+            <div className="flex items-center gap-1 pb-1 text-[8px] uppercase tracking-wide" style={{ color: '#8E8E93' }} aria-hidden="true">
+              <div className="flex w-[396px] shrink-0 items-center gap-1">
+                <span className="w-[108px] shrink-0">Peça</span>
+                <span className="w-[60px] shrink-0 text-center">Volume</span>
+                <span className="w-[48px] shrink-0 text-center">Afin.</span>
+                <span className="w-[44px] shrink-0 text-center">Pan</span>
+                <span className="w-[36px] shrink-0 text-center">M / S</span>
+                <span className="min-w-0 flex-1 text-center">Som</span>
+              </div>
+            </div>
             {pattern.tracks.map((track) => (
               <div key={track.pad} className="flex items-stretch gap-1" role="row">
                 <div
-                  className="flex w-[250px] shrink-0 items-center gap-1 py-[2px]"
+                  className="flex w-[396px] shrink-0 items-center gap-1 py-[2px]"
                   style={{ borderTop: '1px solid #2C2C2E' }}
                 >
                   <button
@@ -775,7 +785,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                         preview(track.pad);
                       }
                     }}
-                    className="min-w-0 flex-1 truncate text-left text-[10px]"
+                    className="w-[108px] shrink-0 truncate text-left text-[10px]"
                     style={{ color: track.mute ? '#6E6E73' : '#EDEDEF' }}
                   >
                     {PAD_NAMES[track.pad]}
@@ -788,7 +798,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     step={1}
                     value={track.level}
                     onChange={(event) => setPadLevel(track.pad, Number(event.target.value))}
-                    className="w-[54px]"
+                    className="w-[60px] shrink-0"
                   />
                   <input
                     aria-label={`Afinação ${PAD_NAMES[track.pad]}`}
@@ -799,7 +809,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     step={10}
                     value={track.tune}
                     onChange={(event) => setPadTune(track.pad, Number(event.target.value))}
-                    className="hw-inset h-[18px] w-[46px] px-1 text-[9px] text-white"
+                    className="hw-inset h-[18px] w-[48px] shrink-0 px-1 text-[9px] text-white"
                   />
                   <input
                     aria-label={`Pan ${PAD_NAMES[track.pad]}`}
@@ -810,14 +820,14 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     step={5}
                     value={Math.round(track.pan * 100)}
                     onChange={(event) => setPadPan(track.pad, Number(event.target.value) / 100)}
-                    className="w-[40px]"
+                    className="w-[44px] shrink-0"
                   />
                   <button
                     type="button"
                     aria-label={`Mudo ${PAD_NAMES[track.pad]}`}
                     aria-pressed={track.mute}
                     onClick={() => toggleMute(track.pad)}
-                    className="h-4 w-4 rounded text-[8px]"
+                    className="h-4 w-4 shrink-0 rounded text-[8px]"
                     style={{
                       background: track.mute ? '#FF453A' : '#2C2C2E',
                       color: track.mute ? '#FFFFFF' : '#9A9AA0',
@@ -831,7 +841,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     aria-label={`Solo ${PAD_NAMES[track.pad]}`}
                     aria-pressed={soloPad === track.pad}
                     onClick={() => toggleSolo(track.pad)}
-                    className="h-4 w-4 rounded text-[8px]"
+                    className="h-4 w-4 shrink-0 rounded text-[8px]"
                     style={{
                       background: soloPad === track.pad ? '#FFD60A' : '#2C2C2E',
                       color: soloPad === track.pad ? '#1C1C1E' : '#9A9AA0',
@@ -845,16 +855,16 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     aria-label={`Sample de ${PAD_NAMES[track.pad]}`}
                     title={padSourceFor(track.pad)
                       ? `Sample: ${fileName(padSourceFor(track.pad)!.path)} · nota ${padSourceFor(track.pad)!.note}`
-                      : 'Escolher SF2/SFZ só para este pad'}
+                      : 'Escolher um sample (WAV, FLAC…) ou SF2/SFZ só para este pad'}
                     onClick={() => openPadEditor(track.pad)}
-                    className="h-4 w-5 rounded text-[9px]"
+                    className="h-4 min-w-0 flex-1 truncate rounded px-1 text-[9px]"
                     style={{
                       background: padSourceFor(track.pad) ? '#0A84FF' : '#2C2C2E',
                       color: padSourceFor(track.pad) ? '#FFFFFF' : '#9A9AA0',
                       border: '1px solid #3A3A3C',
                     }}
                   >
-                    …
+                    {padSourceFor(track.pad) ? fileName(padSourceFor(track.pad)!.path) : 'Kit ▾'}
                   </button>
                 </div>
 
@@ -937,8 +947,8 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
 
         <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
           Clique liga/desliga. Arraste na vertical para a velocity, clique direito (ou duplo) para
-          acento. Setas movem, espaço/Enter alterna. O botão … de cada linha escolhe um SF2/SFZ só
-          para aquele pad; sem sample próprio, ele toca o kit do layer.
+          acento. Setas movem, espaço/Enter alterna. O kit carregado acima vale para todas as peças. O botão Som de cada linha
+          troca só aquela peça por um sample (WAV, FLAC, AIFF, OGG) ou SF2/SFZ; sem sample próprio, ele toca o kit do layer.
         </p>
       </section>
 
@@ -961,7 +971,8 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
             </div>
 
             <p className="text-[10px]" style={{ color: '#9A9AA0' }}>
-              Escolha um arquivo SF2/SFZ e a nota que ele deve tocar neste pad. Sem arquivo
+              Escolha um sample (WAV, FLAC, AIFF, OGG) ou um SF2/SFZ. Um sample solto toca na
+              altura original; num SF2/SFZ, a nota escolhe qual som do kit toca neste pad. Sem arquivo
               próprio, o pad usa o kit do layer.
             </p>
 
@@ -979,7 +990,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                 onClick={() => void pickPadFile()}
                 disabled={sampleBusy}
               >
-                Escolher SF2/SFZ…
+                Escolher arquivo…
               </button>
             </div>
 

@@ -64,16 +64,16 @@ describe('buildPatchLayout', () => {
     const keyboard = layout.elements.find((element) => element.type === 'keyboard');
     expect(keyboard).toMatchObject({ keyboardLow: 36, keyboardHigh: 96 });
 
-    // Sampler confirmado na P0: 4 Filtro, 3 Release, 6 Velocity, 10 Ganho.
+    // Sampler confirmado na P0: 4 Filtro, 3 Release, 6 Velocity. Sem knob de
+    // "Volume": o fader do strip já faz isso.
     const samplerControls = layout.elements.filter(
       (element) => element.paramOwner === 'piano:layer:0' && element.paramSlot === undefined
     );
-    expect(samplerControls.map((element) => element.parameterId)).toEqual(['4', '3', '6', '10']);
+    expect(samplerControls.map((element) => element.parameterId)).toEqual(['4', '3', '6']);
     expect(samplerControls.map((element) => element.label)).toEqual([
       'Brilho',
       'Release',
       'Dinâmica',
-      'Volume',
     ]);
   });
 
@@ -236,7 +236,8 @@ describe('buildPresetLayout', () => {
     const tines = layout.elements.filter(
       (element) => element.paramOwner === 'rhodes:layer:0' && element.paramSlot === undefined
     );
-    expect(tines.map((element) => element.parameterId)).toEqual(['1', '2', '3', '4', '6', '7']);
+    expect(tines.map((element) => element.parameterId)).toEqual(['2', '3', '4', '5', '6', '7']);
+    expect(tines.map((element) => element.label)).not.toContain('Volume');
     expect(layout.elements.find((element) => element.type === 'keyboard'))
       .toMatchObject({ keyboardLow: 36, keyboardHigh: 96 });
     expect(layout.tempo).toBe(92);

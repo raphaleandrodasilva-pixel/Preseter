@@ -68,64 +68,69 @@ interface NativeControl {
 
 /** Parâmetros nativos confirmados no motor (P0, docs/LAYOUT-INSTRUMENTO.md). */
 const NATIVE_CONTROLS: Partial<Record<Family, NativeControl[]>> = {
+  // O volume do timbre já é o fader do strip: nenhum instrumento repete "Volume"
+  // num knob. Nomes em português, curtos para caber embaixo do knob.
   tines: [
-    { index: 1, label: 'Volume' },
     { index: 2, label: 'Decay' },
     { index: 3, label: 'Release' },
-    { index: 4, label: 'Hardness' },
+    { index: 4, label: 'Dureza' },
+    { index: 5, label: 'Brilho' },
     { index: 6, label: 'Tremolo' },
-    { index: 7, label: 'Tremolo Rate' },
+    { index: 7, label: 'Vel. Tremolo' },
   ],
   reeds: [
-    { index: 0, label: 'Volume' },
     { index: 1, label: 'Tremolo' },
-    { index: 2, label: 'Speaker' },
-    { index: 4, label: 'Hammer' },
-    { index: 5, label: 'Damper' },
+    { index: 2, label: 'Alto-falante' },
+    { index: 4, label: 'Martelo' },
+    { index: 5, label: 'Abafador' },
+    { index: 7, label: 'Ruído' },
   ],
   piano: [
     { index: 0, label: 'Decay' },
     { index: 1, label: 'Release' },
     { index: 2, label: 'Brilho' },
     { index: 3, label: 'Dinâmica' },
-    { index: 4, label: 'Muffling' },
+    { index: 4, label: 'Abafar' },
     { index: 6, label: 'Velocity' },
   ],
   dx: [
-    { index: 0, label: 'Attack' },
+    { index: 0, label: 'Ataque' },
     { index: 1, label: 'Decay' },
     { index: 2, label: 'Release' },
-    { index: 3, label: 'Coarse' },
+    { index: 3, label: 'Afinação' },
     { index: 10, label: 'Vibrato' },
-    { index: 15, label: 'LFO Rate' },
+    { index: 15, label: 'Vel. LFO' },
   ],
+  // Sem "Algoritmo": troca o som inteiro, perigoso no meio da música.
   dexed: [
-    { index: 0, label: 'Output' },
-    { index: 1, label: 'Cutoff' },
-    { index: 2, label: 'Resonance' },
-    { index: 3, label: 'Algoritmo' },
+    { index: 1, label: 'Filtro' },
+    { index: 2, label: 'Ressonância' },
+    { index: 4, label: 'Feedback' },
+    { index: 7, label: 'Vibrato' },
+    { index: 8, label: 'Tremolo' },
+    { index: 5, label: 'Vel. LFO' },
   ],
   zyn: [
-    { index: 0, label: 'Volume' },
-    { index: 1, label: 'Pan' },
-    { index: 2, label: 'Vozes' },
-    { index: 3, label: 'Key Shift' },
+    { index: 20, label: 'Filtro' },
+    { index: 21, label: 'Ressonância' },
+    { index: 8, label: 'Dinâmica' },
+    { index: 17, label: 'Mod Wheel' },
   ],
   jx: [
-    { index: 0, label: 'OSC Mix' },
-    { index: 6, label: 'Cutoff' },
-    { index: 7, label: 'Resonance' },
-    { index: 11, label: 'Attack' },
+    { index: 0, label: 'Mix Osc.' },
+    { index: 6, label: 'Filtro' },
+    { index: 7, label: 'Ressonância' },
+    { index: 11, label: 'Ataque' },
     { index: 14, label: 'Release' },
     { index: 20, label: 'Vibrato' },
   ],
   synth2: [
     { index: 2, label: 'Detune' },
-    { index: 19, label: 'Cutoff' },
-    { index: 20, label: 'Resonance' },
-    { index: 25, label: 'Attack' },
+    { index: 19, label: 'Filtro' },
+    { index: 20, label: 'Ressonância' },
+    { index: 25, label: 'Ataque' },
     { index: 28, label: 'Release' },
-    { index: 30, label: 'Velocity' },
+    { index: 30, label: 'Dinâmica' },
   ],
 };
 
@@ -133,7 +138,7 @@ const NATIVE_CONTROLS: Partial<Record<Family, NativeControl[]>> = {
 const ARP_CONTROLS: NativeControl[] = [
   { index: 31, label: 'Arp Modo' },
   { index: 32, label: 'Arp Oitavas' },
-  { index: 33, label: 'Arp Taxa' },
+  { index: 33, label: 'Arp Veloc.' },
   { index: 34, label: 'Arp Gate' },
 ];
 
@@ -146,7 +151,6 @@ const SAMPLER_CONTROLS: Partial<Record<Family, NativeControl[]>> = {
     { index: 4, label: 'Brilho' },
     { index: 3, label: 'Release' },
     { index: 6, label: 'Dinâmica' },
-    { index: 10, label: 'Volume' },
   ],
   sampler: [
     { index: 0, label: 'Ataque' },
@@ -173,27 +177,26 @@ const SAMPLER_CONTROLS: Partial<Record<Family, NativeControl[]>> = {
   drums: [
     { index: 3, label: 'Release' },
     { index: 4, label: 'Brilho' },
-    { index: 10, label: 'Volume' },
   ],
 };
 
 /** Controles de efeito por shortName do catálogo (até 2 por insert). */
 const EFFECT_CONTROLS: Record<string, Array<{ name: string; label: string }>> = {
-  Chorus: [{ name: 'Mod Depth', label: 'Depth' }, { name: 'Mod Rate', label: 'Rate' }],
-  Phaser: [{ name: 'Mod Depth', label: 'Depth' }, { name: 'Mod Rate', label: 'Rate' }],
-  Pulsator: [{ name: 'Modulation', label: 'Depth' }, { name: 'Pulse Width', label: 'Width' }],
-  Compressor: [{ name: 'Threshold', label: 'Threshold' }, { name: 'Ratio', label: 'Ratio' }],
-  Harmonics: [{ name: 'Drive', label: 'Drive' }, { name: 'Blend', label: 'Blend' }],
-  Transients: [{ name: 'Attack Boost', label: 'Attack' }, { name: 'Release Boost', label: 'Release' }],
-  Stereo: [{ name: 'Amount', label: 'Width' }, { name: 'Spread', label: 'Spread' }],
-  EQ: [{ name: 'B1 Gain', label: 'Low' }, { name: 'B1 Freq', label: 'Low Freq' }],
-  Reverb: [{ name: 'Decay', label: 'Decay' }, { name: 'Wet', label: 'Wet' }],
-  Delay: [{ name: 'Feedback', label: 'Feedback' }, { name: 'Wet', label: 'Wet' }],
-  Overdrive: [{ name: 'Drive', label: 'Drive' }, { name: 'Tone', label: 'Tone' }],
-  Amp: [{ name: 'Distortion', label: 'Gain' }, { name: 'Presence', label: 'Presence' }],
-  Preamp: [{ name: 'Volume', label: 'Volume' }, { name: 'Treble', label: 'Treble' }],
-  Cab: [{ name: 'Bass', label: 'Bass' }, { name: 'Treble', label: 'Treble' }],
-  Tremolo: [{ name: 'Depth', label: 'Depth' }, { name: 'Freq', label: 'Rate' }],
+  Chorus: [{ name: 'Mod Depth', label: 'Prof.' }, { name: 'Mod Rate', label: 'Vel.' }],
+  Phaser: [{ name: 'Mod Depth', label: 'Prof.' }, { name: 'Mod Rate', label: 'Vel.' }],
+  Pulsator: [{ name: 'Modulation', label: 'Prof.' }, { name: 'Pulse Width', label: 'Largura' }],
+  Compressor: [{ name: 'Threshold', label: 'Limiar' }, { name: 'Ratio', label: 'Razão' }],
+  Harmonics: [{ name: 'Drive', label: 'Drive' }, { name: 'Blend', label: 'Mistura' }],
+  Transients: [{ name: 'Attack Boost', label: 'Ataque' }, { name: 'Release Boost', label: 'Release' }],
+  Stereo: [{ name: 'Amount', label: 'Largura' }, { name: 'Spread', label: 'Abertura' }],
+  EQ: [{ name: 'B1 Gain', label: 'Graves' }, { name: 'B1 Freq', label: 'Freq. Graves' }],
+  Reverb: [{ name: 'Decay', label: 'Decay' }, { name: 'Wet', label: 'Mix' }],
+  Delay: [{ name: 'Feedback', label: 'Repetições' }, { name: 'Wet', label: 'Mix' }],
+  Overdrive: [{ name: 'Drive', label: 'Drive' }, { name: 'Tone', label: 'Tom' }],
+  Amp: [{ name: 'Distortion', label: 'Ganho' }, { name: 'Presence', label: 'Presença' }],
+  Preamp: [{ name: 'Volume', label: 'Volume' }, { name: 'Treble', label: 'Agudos' }],
+  Cab: [{ name: 'Bass', label: 'Graves' }, { name: 'Treble', label: 'Agudos' }],
+  Tremolo: [{ name: 'Depth', label: 'Prof.' }, { name: 'Freq', label: 'Vel.' }],
 };
 
 function detectFamily (setName: string, patchName: string, layers: CollectionLayerSpec[]): Family {
@@ -348,6 +351,8 @@ export function buildPatchLayout (input: PatchLayoutInput): LayoutConfig {
       { index: 9, label: 'Percussão' },
       { index: 13, label: 'Vibrato/Chorus', max: 6 },
       { index: 16, label: 'Leslie', max: 3 },
+      { index: 15, label: 'Drive' },
+      { index: 17, label: 'Reverb' },
     ];
     for (const [index, entry] of organExtras.entries()) {
       extras.push(control(

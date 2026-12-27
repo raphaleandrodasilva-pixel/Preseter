@@ -11,7 +11,7 @@ describe('dependências dos templates', () => {
   });
 
   it('templates nativos não exigem nada da Loja', () => {
-    for (const id of ['vazio', 'teclado', 'worship', 'guitarra', 'midi-externo', 'show-10']) {
+    for (const id of ['vazio', 'teclado', 'guitarra', 'midi-externo', 'show-10']) {
       expect(templateRequirements(id).storeIds).toEqual([]);
     }
   });

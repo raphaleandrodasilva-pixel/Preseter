@@ -1295,11 +1295,11 @@ class MainWindow {
 
     ipcMain.handle('drums-pick-file', async () => {
       const result = await dialog.showOpenDialog({
-        title: this.t('Escolher SF2/SFZ (kit ou sample de pad)'),
+        title: this.t('Escolher sample (WAV, FLAC…) ou kit SF2/SFZ'),
         defaultPath: this.soundsFolder(),
         properties: ['openFile'],
         filters: [
-          { name: 'SoundFont / SFZ', extensions: ['sf2', 'sfz'] },
+          { name: 'Sample ou kit (WAV, FLAC, AIFF, OGG, SF2, SFZ)', extensions: ['wav', 'flac', 'aif', 'aiff', 'ogg', 'mp3', 'sf2', 'sfz'] },
           { name: 'Todos os arquivos', extensions: ['*'] },
         ],
       });

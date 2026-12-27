@@ -28,6 +28,7 @@ import {
 } from './ConcertFile';
 import { buildTemplateConcert } from './templates';
 import { buildCollectionConcert, type CollectionPlugin } from '../collection/generateCollection';
+import { TECLADO_SETS, TECLADO_SETS_FALLBACK } from '../../shared/collection-presets';
 
 const MAX_RECENT = 10;
 /** Cópias de segurança guardadas por concert (as mais antigas saem). */
@@ -238,9 +239,19 @@ export class ConcertManager extends EventEmitter {
       // externos de instrumento). Vale mesmo sem plugins escaneados.
       this.file = buildCollectionConcert(options.plugins ?? [], {
         tempo: 100,
-        name: 'Full Set - 40 Patches',
+        name: 'Full Set - 48 Patches',
         soundsFolder: options.soundsFolder,
       }).file;
+    } else if (templateId === 'teclado') {
+      // Teclado: Piano Salamander, Rhodes, Órgão, Lead e Pad. Sem o Salamander
+      // instalado, o piano nativo entra no lugar (nenhum patch fica de fora).
+      const build = (sets: typeof TECLADO_SETS) => buildCollectionConcert(options.plugins ?? [], {
+        name: 'Meu Concert de Teclado',
+        soundsFolder: options.soundsFolder,
+        sets,
+      });
+      const withSalamander = build(TECLADO_SETS);
+      this.file = withSalamander.skipped.length === 0 ? withSalamander.file : build(TECLADO_SETS_FALLBACK).file;
     } else {
       this.file = buildTemplateConcert(templateId, { plugins: options.plugins });
     }

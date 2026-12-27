@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { meterColor } from './meter';
 import type {
   ArpSettings,
   BusMixUpdate,
@@ -650,7 +651,7 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
       <>
         <div className="mt-2 flex items-center justify-center gap-2">
           <div className="relative h-28 w-2 overflow-hidden rounded-sm bg-black/70" role="meter" aria-label={`${label} peak`} aria-valuemin={-60} aria-valuemax={0} aria-valuenow={Math.max(-60, options.peakDb)}>
-            <div className="absolute bottom-0 w-full" style={{ height: `${percent}%`, background: percent > 90 ? '#FF554D' : '#30D158' }} />
+            <div className="absolute bottom-0 w-full" style={{ height: `${percent}%`, background: meterColor(options.peakDb) }} />
           </div>
           <div className="flex h-28 flex-col items-center justify-between">
             <InlineNumber
@@ -862,7 +863,7 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
             aria-valuemax={0}
             aria-valuenow={Math.max(-60, mix.peakDb)}
           >
-            <div className="absolute bottom-0 w-full" style={{ height: `${percent}%`, background: percent > 90 ? '#FF554D' : '#30D158' }} />
+            <div className="absolute bottom-0 w-full" style={{ height: `${percent}%`, background: meterColor(mix.peakDb) }} />
           </div>
           <div className="flex h-24 flex-col items-center justify-between">
             <span className="text-[8px]" style={{ color: '#C6C6CB' }}>{mix.volumeDb.toFixed(1)} dB</span>

@@ -47,6 +47,12 @@ do aplicativo (DesktopEditor/EditorCore) também não é usada.
 
 - `Shared/Resources/Synth2 Factory/*.sy1` (58 patches) foi copiado para
   `presets/synth2/` e entra no instalador como `synth2-presets/`.
+- `Shared/Resources/Synth2 Starter Banks/Madame Eljay/*.sy1` (128 patches,
+  commit `4400c26`, "Factory content: add Madame Eljay Bank in the Starter
+  Bank") foi copiado como `presets/synth2/eljay-NNN.sy1`. O prefixo faz o banco
+  vir depois dos 58 de fábrica, então os índices de programa antigos não mudam.
+  O repositório distribui esse banco junto do conteúdo de fábrica, sob a mesma
+  licença MIT; não há arquivo de licença próprio dentro da pasta do banco.
 - São presets originais do projeto Synth2 (MIT, mesmos autores), não bancos
   do Synth1. A biblioteca do Preseter os mostra como coleção **Fábrica**,
   somente leitura.

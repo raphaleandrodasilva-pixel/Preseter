@@ -304,7 +304,8 @@ export function buildCollectionConcert(
           assignments.push({
             pluginId: 'preseter.sampler',
             layerId,
-            name: layers.length > 1 && layer.label ? `Sampler — ${layer.label}` : 'Preseter Sampler',
+            // O strip mostra o que o sampler toca ("Sampler — Piano de cauda"), não só "Preseter Sampler".
+            name: layer.label ? `Sampler — ${layer.label}` : 'Preseter Sampler',
             path: 'preseter.sampler',
             role: 'instrument',
             sourceKind: 'sampler',

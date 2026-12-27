@@ -8,7 +8,7 @@ import { categorizePreset } from './vst-presets';
 export type NativeProgramInstrument = 'organ' | 'tines' | 'reeds' | 'piano' | 'dx' | 'jx' | 'dexed';
 
 /** Ordem do `NativeProcessor::getProgramName`. */
-const ORGAN = ['Jazz', 'Gospel', 'Rock', 'Combo'];
+const ORGAN = ['Jazz', 'Gospel', 'Rock', 'Combo', 'Rock limpo', 'Balada', 'Blues', 'Igreja'];
 const TINES = ['Suitcase', 'Stage', 'Mellow', 'Bark'];
 const REEDS = ['Clássico', 'Suitcase', 'Stage', 'Bark'];
 

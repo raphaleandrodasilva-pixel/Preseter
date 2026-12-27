@@ -5,14 +5,13 @@ import { buildTemplateConcert, CONCERT_TEMPLATES, listTemplates } from './templa
 describe('concert templates', () => {
   it('lists template summaries without implementation fields', () => {
     const templates = listTemplates();
-    expect(templates).toHaveLength(7);
+    expect(templates).toHaveLength(6);
     expect(templates.map((template) => template.id)).toEqual([
       'vazio',
+      'fullset',
       'teclado',
-      'worship',
       'show-10',
       'guitarra',
-      'fullset',
       'midi-externo',
     ]);
     expect(templates[0]).toMatchObject({
@@ -21,7 +20,7 @@ describe('concert templates', () => {
       description: expect.any(String),
     });
     expect(templates[0]).not.toHaveProperty('sets');
-    expect(CONCERT_TEMPLATES).toHaveLength(7);
+    expect(CONCERT_TEMPLATES).toHaveLength(6);
   });
 
   it('builds the 10-song show template with one set per song', () => {
@@ -75,20 +74,15 @@ describe('concert templates', () => {
     ]);
   });
 
-  it('builds the keyboard template with one set and three patches in order', () => {
+  it('builds the keyboard template with one set and five patches in order', () => {
     const file = buildTemplateConcert('teclado');
     expect(file.concert.name).toBe('Meu Concert de Teclado');
     expect(file.sets).toHaveLength(1);
     expect(file.sets[0]).toMatchObject({ name: 'Teclado', order: 0, expanded: true });
-    expect(file.patches).toHaveLength(3);
-    expect(file.patches.map((patch) => patch.name)).toEqual([
-      'Piano',
-      'Piano El\u00e9trico',
-      'Pads',
-    ]);
-    expect(file.patches.map((patch) => patch.programNumber)).toEqual([0, 1, 2]);
-    expect(file.patches.map((patch) => patch.icon)).toEqual(['piano', 'epiano', 'pad']);
-    expect(file.patches.map((patch) => patch.setOrder)).toEqual([0, 1, 2]);
+    expect(file.patches).toHaveLength(5);
+    expect(file.patches.map((patch) => patch.name)).toEqual(['Piano', 'Rhodes', '\u00d3rg\u00e3o', 'Lead', 'Pad']);
+    expect(file.patches.map((patch) => patch.programNumber)).toEqual([0, 1, 2, 3, 4]);
+    expect(file.patches.map((patch) => patch.setOrder)).toEqual([0, 1, 2, 3, 4]);
     expect(file.patches.every((patch) => patch.setId === file.sets[0].id)).toBe(true);
     expect(file.layout.elements.length).toBeGreaterThan(0);
     expect(file.layout.elements.some((element) => element.type === 'keyboard')).toBe(true);
@@ -100,14 +94,16 @@ describe('concert templates', () => {
     expect(file.patches.map((patch) => patch.plugins?.[0]?.pluginId)).toEqual([
       'preseter.piano',
       'preseter.tines',
+      'preseter.organ',
       'preseter.jx',
+      'preseter.synth2',
     ]);
     expect(file.patches[0].layout.elements.find((element) => element.type === 'keyboard'))
       .toMatchObject({ keyboardLow: 36, keyboardHigh: 96 });
 
     const electric = file.patches[1];
     expect(electric.layout.elements.some(
-      (element) => element.paramOwner === 'piano-eletrico:layer:0'
+      (element) => element.paramOwner === 'rhodes:layer:0'
     )).toBe(true);
 
     const guitar = buildTemplateConcert('guitarra').patches[0];
@@ -120,21 +116,6 @@ describe('concert templates', () => {
     expect(stomps.every((element) => element.stompOwner === 'patch')).toBe(true);
     expect(guitar.layout.elements.some((element) => element.type === 'keyboard')).toBe(false);
     expect(guitar.audioInput).toMatchObject({ enabled: true, destination: 'patch', mode: 'mono' });
-  });
-
-  it('builds the worship template at 72 BPM', () => {
-    const file = buildTemplateConcert('worship');
-    expect(file.concert.name).toBe('Meu Concert Worship');
-    expect(file.concert.tempo).toBe(72);
-    expect(file.patches.map((patch) => patch.name)).toEqual([
-      'Pad Suave',
-      'Pad Brilhante',
-      'Piano Worship',
-      'Ambiente',
-    ]);
-    expect(file.patches.every((patch) => patch.layout.tempo === 72)).toBe(true);
-    expect(file.patches[0].notes).toBe('Pad de fundo');
-    expect(file.patches.map((patch) => patch.icon)).toEqual(['pad', 'pad-bright', 'piano', 'generic']);
   });
 
   it('builds the guitar template with Guitarix and the Preseter effects', () => {

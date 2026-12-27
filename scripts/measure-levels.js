@@ -13,6 +13,9 @@
  *   preseter.jx, ...) ou caminhos de plugin (.vst3/.lv2). Padrão: todos os
  *   nativos. Plugins de terceiros tocam só o programa que abrem por padrão.
  *
+ *   --only=8,10,29 mede só esses programas (um instrumento por vez).
+ *   sampler:<arquivo> mede o sampler nativo com um SF2/SFZ (programa 0).
+ *
  *   PRESETER_ENGINE escolhe o executável do motor (padrão: build Release).
  */
 const { spawn } = require('child_process');
@@ -113,21 +116,28 @@ const median = (values) => {
   await request('audioStart', { type: 'Null (virtual)', output: 'Null (virtual)', input: '', sampleRate: 48000, bufferSize: 512 });
   const summary = [];
   for (const plugin of plugins) {
-    const external = plugin.includes('/') || plugin.includes('\\');
+    // sampler:<arquivo SF2/SFZ> mede o sampler nativo com um arquivo de sons.
+    const samplerFile = plugin.startsWith('sampler:') ? plugin.slice('sampler:'.length) : null;
+    const external = !samplerFile && (plugin.includes('/') || plugin.includes('\\'));
     const layerId = `levels-${summary.length}`;
     const extra = plugin === 'preseter.synth2' ? { factoryPatches: path.join(resources, 'synth2-presets') }
       : plugin === 'preseter.zyn' ? { zynBankDir: path.join(resources, 'zyn', 'banks'), zynUserDir: path.join(out, 'zyn-user') }
         : {};
     let info;
     try {
-      info = await request('load', external ? { path: plugin, layerId } : { plugin, layerId, ...extra });
+      info = await request('load', samplerFile
+        ? { plugin: 'preseter.sampler', layerId, samplePath: samplerFile, bank: 0, programIndex: 0, loop: false, velocity: 1, polyphony: 64 }
+        : external ? { path: plugin, layerId } : { plugin, layerId, ...extra });
+      if (samplerFile) info = { ...info, name: `Sampler ${path.basename(samplerFile).slice(0, 10)}`, programCount: 1, programNames: [] };
     } catch (error) {
       console.log(`${plugin}: falhou ao carregar (${error.message})`);
       continue;
     }
     const names = info.programNames || [];
     const count = Math.max(1, info.programCount || names.length || 1);
-    const picks = external ? [0]
+    const only = option('only', '');
+    const picks = only ? only.split(',').map(Number)
+      : external ? [0]
       : count <= maxPrograms ? [...Array(count).keys()]
         : [...Array(maxPrograms).keys()].map((index) => Math.round(index * (count - 1) / (maxPrograms - 1)));
     const levels = [];

@@ -2,7 +2,7 @@
  * Dependências dos templates de concert.
  *
  * `storeIds` são itens da Loja (plugins/samples). Templates nativos (Teclado,
- * Worship, Guitarra…) não precisam de nada. O Full Set usa os instrumentos
+ * Guitarra…) não precisam de nada. O Full Set usa os instrumentos
  * livres documentados no patch; a análise só avisa o que falta instalar.
  */
 export interface TemplateRequirements {

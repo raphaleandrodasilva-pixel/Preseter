@@ -1,7 +1,7 @@
 import type { ArpSettings, DrumSettings } from './types';
 import { MAX_AUX_BUSES, SEND_OFF_DB } from './types';
 
-/** Estrutura dos 40 patches da Factory 40. */
+/** Estrutura dos 48 patches do Full Set. */
 
 /** Bibliotecas que o sampler nativo lê. */
 export type SampleLibrary =
@@ -252,7 +252,7 @@ const arp = (mode: ArpSettings['mode'] = 'up'): ArpSettings => ({
  * Pianos acústicos usam SEMPRE o sampler (nunca `preseter.piano`).
  */
 export const COLLECTION_SETS: CollectionSet[] = [
-  ['Pianos & Keys', [
+  ['Pianos e Teclas', [
     ['Concert Grand', [
       S(-2, 0, 127, 'Piano de cauda', {
         library: 'salamander', loop: false, velocity: 1, polyphony: 64,
@@ -307,7 +307,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       }),
     ], PATCH_FX({ inserts: [FX('calfNXT Phaser', 'fast')] })],
   ]],
-  ['Organs', [
+  ['Órgãos', [
     ['Hammond Jazz', [
       N('organ', -3, 0, 127, 'Hammond jazz', 0),
     ], PATCH_FX({ r: { preset: 'room', db: -20 } })],
@@ -327,7 +327,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       r: { preset: 'room', db: -20 },
     })],
   ]],
-  ['Strings', [
+  ['Cordas', [
     ['Solo Violin', [
       S(-2, 0, 127, 'Violino solo', {
         library: 'sonatina', bank: 0, program: 12, loop: true, release: 0.45,
@@ -374,7 +374,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       r: { preset: 'hall', db: -10 },
     })],
   ]],
-  ['Brass', [
+  ['Metais', [
     ['Solo Trumpet', [
       S(-2, 0, 127, 'Trompete', {
         library: 'sonatina', bank: 0, program: 27, loop: true, release: 0.35,
@@ -408,7 +408,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       r: { preset: 'hall', db: -14 },
     })],
   ]],
-  ['Woodwinds', [
+  ['Madeiras', [
     ['Concert Flute', [
       S(-2, 0, 127, 'Flauta', {
         library: 'sonatina', bank: 0, program: 14, loop: true, release: 0.35,
@@ -428,7 +428,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       }),
     ], PATCH_FX({ r: { preset: 'chamber', db: -14 } })],
   ]],
-  ['Guitars & Bass', [
+  ['Guitarras e Baixos', [
     ['Acoustic Guitar Nylon', [
       S(-3, 0, 127, 'Violão de nylon', {
         library: 'musescore', bank: 0, program: 24, loop: false, release: 0.5,
@@ -459,7 +459,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       d: { preset: 'slap', db: -20 },
     })],
     ['Precision Bass', [
-      S(-3, 0, 127, 'Baixo precision', {
+      S(-3, 0, 127, 'Baixo Precision', {
         library: 'musescore', bank: 0, program: 34, loop: false, release: 0.25,
         velocity: 1, polyphony: 12,
       }),
@@ -472,7 +472,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       inserts: [FX('calfNXT Compressor', 'bass')],
     })],
   ]],
-  ['Drums & Percussion', [
+  ['Bateria e Percussão', [
     ['Acoustic Rock Kit', [
       S(-2, 0, 127, 'Kit acústico', {
         library: 'musescore', bank: 128, program: 0, loop: false, release: 0.05,
@@ -502,7 +502,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       }),
     ], PATCH_FX({ r: { preset: 'hall', db: -12 } })],
   ]],
-  ['Synthesizers', [
+  ['Sintetizadores', [
     ['Analog Poly Synth', [
       N('jx', -2, 0, 127, 'Analógico polifônico', 3),
     ], PATCH_FX({
@@ -542,7 +542,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       d: { preset: 'dotted', db: -14 },
     })],
     ['Deep Synth Bass', [
-      N('jx', -2, 0, 127, 'Deep Synth Bass', 20),
+      N('jx', -2, 0, 127, 'Baixo synth grave', 20),
     ], PATCH_FX({
       inserts: [FX('calfNXT Harmonics', 'bass')],
     })],
@@ -553,8 +553,86 @@ export const COLLECTION_SETS: CollectionSet[] = [
       r: { preset: 'arena', db: -8 },
       d: { preset: 'echo', db: -12 },
     })],
+    // Synth2 e Zyn (volumes medidos para ficar perto de -20 dBFS como os demais).
+    ['Warm Poly Pad', [
+      N('synth2', -5, 0, 127, 'Pad quente', 10),
+    ], PATCH_FX({
+      r: { preset: 'hall', db: -12 },
+    })],
+    ['Soft Juno Pad', [
+      N('synth2', -3, 0, 127, 'Pad Juno suave', 8),
+    ], PATCH_FX({
+      inserts: [FX('calfNXT Chorus', 'ensemble')],
+      r: { preset: 'hall', db: -12 },
+    })],
+    ['Juno Chords', [
+      N('synth2', 2, 0, 127, 'Acordes Juno', 29),
+    ], PATCH_FX({
+      r: { preset: 'plate', db: -16 },
+      d: { preset: 'dotted', db: -18 },
+    })],
+    ['Trance Arp', [
+      N('synth2', 1, 0, 127, 'Arpejo trance', 51),
+    ], PATCH_FX({
+      r: { preset: 'plate', db: -16 },
+      d: { preset: 'pingpong', db: -16 },
+    })],
+    ['Acid Bass', [
+      N('synth2', 6, 0, 127, 'Baixo ácido 303', 23),
+    ], PATCH_FX({})],
+    ['Synth Choir', [
+      N('zyn', 0, 0, 127, 'Coral sintético', 55),
+    ], PATCH_FX({
+      r: { preset: 'hall', db: -10 },
+    })],
+    ['Synth Brass', [
+      N('zyn', -6, 0, 127, 'Metais sintéticos', 43),
+    ], PATCH_FX({
+      r: { preset: 'plate', db: -14 },
+    })],
+    ['Sweep Pad', [
+      N('zyn', 1, 0, 127, 'Pad em varredura', 134),
+    ], PATCH_FX({
+      inserts: [FX('calfNXT Stereo', 'wide')],
+      r: { preset: 'hall', db: -10 },
+      d: { preset: 'echo', db: -18 },
+    })],
   ]],
 ];
+
+/**
+ * Modelo "Teclado": o básico para tocar ao vivo. O piano é o Salamander
+ * (sampler); sem a biblioteca instalada, `TECLADO_SETS_FALLBACK` usa o piano
+ * nativo no lugar.
+ */
+const tecladoSets = (piano: CollectionLayerSpec): CollectionSet[] => [
+  ['Teclado', [
+    ['Piano', [piano], PATCH_FX({ r: { preset: 'hall', db: -14 } })],
+    ['Rhodes', [
+      N('tines', -3, 0, 127, 'Rhodes', 0),
+    ], PATCH_FX({
+      inserts: [FX('calfNXT Chorus', 'subtle')],
+      r: { preset: 'plate', db: -16 },
+    })],
+    ['Órgão', [
+      N('organ', -3, 0, 127, 'Órgão jazz', 0),
+    ], PATCH_FX({ r: { preset: 'room', db: -20 } })],
+    ['Lead', [
+      N('jx', -2, 0, 127, 'Lead analógico', 8),
+    ], PATCH_FX({
+      r: { preset: 'plate', db: -16 },
+      d: { preset: 'dotted', db: -14 },
+    })],
+    ['Pad', [
+      N('synth2', -5, 0, 127, 'Pad quente', 10),
+    ], PATCH_FX({ r: { preset: 'hall', db: -12 } })],
+  ]],
+];
+
+export const TECLADO_SETS: CollectionSet[] = tecladoSets(
+  S(-2, 0, 127, 'Piano de cauda', { library: 'salamander', loop: false, velocity: 1, polyphony: 64 })
+);
+export const TECLADO_SETS_FALLBACK: CollectionSet[] = tecladoSets(N('piano', 0, 0, 127, 'Piano', 0));
 
 /**
  * Expansões fora dos 40/64: bibliotecas opcionais da Loja (Meta Open Sound,

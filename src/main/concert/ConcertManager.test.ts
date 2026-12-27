@@ -76,12 +76,29 @@ describe('ConcertManager lifecycle', () => {
     const keyboard = concert.newConcert('teclado');
     expect(keyboard.name).toBe('Meu Concert de Teclado');
     expect(keyboard.sets).toHaveLength(1);
-    expect(keyboard.patches).toHaveLength(3);
+    expect(keyboard.patches).toHaveLength(5);
     expect(keyboard.patches[0]).toMatchObject({ name: 'Piano', setId: keyboard.sets[0].id });
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
-  it('cria o Full Set já com instrumentos nos 40 patches', () => {
+  it('o Teclado usa o piano Salamander quando a biblioteca está instalada', () => {
+    const concert = manager();
+    const semSalamander = concert.newConcert('teclado', { soundsFolder: tempRoot });
+    expect(semSalamander.patches.map((patch) => patch.name)).toEqual(['Piano', 'Rhodes', 'Órgão', 'Lead', 'Pad']);
+    expect(semSalamander.patches[0].plugins?.[0]).toMatchObject({ pluginId: 'preseter.piano' });
+
+    fs.mkdirSync(path.join(tempRoot, 'Salamander', 'SalamanderGrandPiano-master'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tempRoot, 'Salamander', 'SalamanderGrandPiano-master', 'Salamander Grand Piano V3.sfz'),
+      '// fake'
+    );
+    const comSalamander = concert.newConcert('teclado', { soundsFolder: tempRoot });
+    expect(comSalamander.patches[0].plugins?.[0]).toMatchObject({ pluginId: 'preseter.sampler', sourceKind: 'sampler' });
+    expect(comSalamander.patches.map((patch) => patch.plugins?.[0]?.pluginId).slice(1))
+      .toEqual(['preseter.tines', 'preseter.organ', 'preseter.jx', 'preseter.synth2']);
+  });
+
+  it('cria o Full Set já com instrumentos nos 48 patches', () => {
     fs.mkdirSync(path.join(tempRoot, 'MuseScore_General'), { recursive: true });
     fs.writeFileSync(path.join(tempRoot, 'MuseScore_General', 'MuseScore_General.sf2'), 'fake');
     fs.mkdirSync(path.join(tempRoot, 'Sonatina'), { recursive: true });
@@ -107,7 +124,7 @@ describe('ConcertManager lifecycle', () => {
       ],
       soundsFolder: tempRoot,
     });
-    expect(state.patches).toHaveLength(40);
+    expect(state.patches).toHaveLength(48);
     expect(state.patches[0].plugins?.[0]).toMatchObject({
       pluginId: 'preseter.sampler',
       sourceKind: 'sampler',

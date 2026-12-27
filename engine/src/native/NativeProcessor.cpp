@@ -1185,7 +1185,7 @@ int NativeProcessor::getNumPrograms()
     if (kind == NativeKind::synth2)
         return synth2Programs.empty() ? 1 : (int) synth2Programs.size();
     if (kind == NativeKind::drums) return 1; // D2: "Kit vazio"; os kits entram na D3/D8.
-    if (kind == NativeKind::organ) return 4;
+    if (kind == NativeKind::organ) return 8;
     if (kind == NativeKind::tines) return 4;
     return 4;
 }
@@ -1272,52 +1272,38 @@ void NativeProcessor::applyProgram (int index)
 
     if (kind == NativeKind::organ)
     {
-        if (currentProgram == 0) // Jazz
+        // Todos os campos são definidos para um preset não herdar nada do anterior.
+        // Só o Rock tem overdrive; o "Rock limpo" é o mesmo registro sem drive.
+        struct OrganProgram
         {
-            setDrawbars ({ 8, 8, 8, 0, 0, 0, 0, 0, 0 });
-            setParameterValue ("organ_percussion", 0.0f);
-            setParameterValue ("organ_vibrato", 1.0f);
-            setParameterValue ("organ_chorus", 0.2f);
-            setParameterValue ("organ_overdrive", 0.08f);
-            setParameterValue ("organ_leslie", 1.0f);
-            setParameterValue ("organ_reverb", 0.2f);
-            setParameterValue ("organ_volume", 0.82f);
-        }
-        else if (currentProgram == 1) // Gospel
-        {
-            setDrawbars ({ 8, 8, 8, 8, 8, 8, 8, 8, 8 });
-            setParameterValue ("organ_percussion", 0.5f);
-            setParameterValue ("organ_perc_volume", 0.65f);
-            setParameterValue ("organ_perc_decay", 0.55f);
-            setParameterValue ("organ_perc_harmonic", 0.3f);
-            setParameterValue ("organ_vibrato", 2.0f);
-            setParameterValue ("organ_chorus", 0.4f);
-            setParameterValue ("organ_overdrive", 0.15f);
-            setParameterValue ("organ_leslie", 1.0f);
-            setParameterValue ("organ_reverb", 0.28f);
-            setParameterValue ("organ_volume", 0.82f);
-        }
-        else if (currentProgram == 2) // Rock
-        {
-            setDrawbars ({ 8, 8, 8, 8, 0, 0, 0, 0, 0 });
-            setParameterValue ("organ_percussion", 0.4f);
-            setParameterValue ("organ_overdrive", 0.5f);
-            setParameterValue ("organ_vibrato", 1.0f);
-            setParameterValue ("organ_leslie", 2.0f);
-            setParameterValue ("organ_reverb", 0.18f);
-            setParameterValue ("organ_volume", 0.82f);
-        }
-        else // Combo
-        {
-            setDrawbars ({ 8, 8, 0, 0, 0, 0, 0, 0, 0 });
-            setParameterValue ("organ_percussion", 0.0f);
-            setParameterValue ("organ_vibrato", 0.0f);
-            setParameterValue ("organ_chorus", 0.0f);
-            setParameterValue ("organ_overdrive", 0.2f);
-            setParameterValue ("organ_leslie", 0.0f);
-            setParameterValue ("organ_reverb", 0.12f);
-            setParameterValue ("organ_volume", 0.82f);
-        }
+            std::array<float, 9> drawbars;
+            float percussion, percVolume, percDecay, percHarmonic;
+            float vibrato, chorus, overdrive, leslie, reverb, keyClick;
+        };
+        static const OrganProgram programs[] = {
+            // drawbars                         perc  pVol  pDec  pHar  vib  chor  drive lesl  rev   click
+            { { 8, 8, 8, 0, 0, 0, 0, 0, 0 },   0.0f, 0.5f, 0.5f, 0.3f, 1, 0.20f, 0.0f, 1, 0.20f, 0.30f }, // Jazz
+            { { 8, 8, 8, 8, 8, 8, 8, 8, 8 },   0.5f, 0.65f,0.55f,0.3f, 2, 0.40f, 0.0f, 1, 0.28f, 0.30f }, // Gospel
+            { { 8, 8, 8, 8, 0, 0, 0, 0, 0 },   0.4f, 0.5f, 0.5f, 0.3f, 1, 0.25f, 0.5f, 2, 0.18f, 0.35f }, // Rock
+            { { 8, 8, 0, 0, 0, 0, 0, 0, 0 },   0.0f, 0.5f, 0.5f, 0.3f, 0, 0.00f, 0.0f, 0, 0.12f, 0.30f }, // Combo
+            { { 8, 8, 8, 8, 0, 0, 0, 0, 0 },   0.4f, 0.5f, 0.5f, 0.3f, 1, 0.25f, 0.0f, 1, 0.18f, 0.35f }, // Rock limpo
+            { { 8, 3, 8, 0, 0, 0, 0, 0, 0 },   0.0f, 0.5f, 0.5f, 0.3f, 6, 0.30f, 0.0f, 1, 0.30f, 0.15f }, // Balada (C3)
+            { { 8, 8, 8, 6, 0, 0, 0, 0, 0 },   0.6f, 0.6f, 0.45f,0.3f, 6, 0.25f, 0.0f, 1, 0.20f, 0.40f }, // Blues (C3)
+            { { 8, 6, 8, 8, 6, 6, 0, 4, 4 },   0.0f, 0.5f, 0.5f, 0.3f, 0, 0.00f, 0.0f, 0, 0.45f, 0.10f }, // Igreja
+        };
+        const auto& program = programs[(size_t) juce::jlimit (0, (int) std::size (programs) - 1, currentProgram)];
+        setDrawbars (program.drawbars);
+        setParameterValue ("organ_percussion", program.percussion);
+        setParameterValue ("organ_perc_volume", program.percVolume);
+        setParameterValue ("organ_perc_decay", program.percDecay);
+        setParameterValue ("organ_perc_harmonic", program.percHarmonic);
+        setParameterValue ("organ_vibrato", program.vibrato);
+        setParameterValue ("organ_chorus", program.chorus);
+        setParameterValue ("organ_overdrive", program.overdrive);
+        setParameterValue ("organ_leslie", program.leslie);
+        setParameterValue ("organ_reverb", program.reverb);
+        setParameterValue ("organ_key_click", program.keyClick);
+        setParameterValue ("organ_volume", 0.82f);
         return;
     }
 
@@ -1395,8 +1381,8 @@ const juce::String NativeProcessor::getProgramName (int index)
         return index == 0 ? juce::String ("Kit vazio") : juce::String();
     if (kind == NativeKind::organ)
     {
-        static const char* names[] = { "Jazz", "Gospel", "Rock", "Combo" };
-        return juce::isPositiveAndBelow (index, 4) ? names[index] : juce::String();
+        static const char* names[] = { "Jazz", "Gospel", "Rock", "Combo", "Rock limpo", "Balada", "Blues", "Igreja" };
+        return juce::isPositiveAndBelow (index, 8) ? names[index] : juce::String();
     }
     if (kind == NativeKind::tines)
     {

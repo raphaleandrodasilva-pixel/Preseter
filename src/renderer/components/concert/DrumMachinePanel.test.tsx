@@ -211,7 +211,7 @@ describe('DrumMachinePanel', () => {
     );
   }, TEST_TIMEOUT);
 
-  it('escolhe um SF2/SFZ próprio para um pad', async () => {
+  it('escolhe um sample próprio para um pad', async () => {
     const info = makeInfo();
     vi.mocked(window.electronAPI.drumsInfo).mockResolvedValue(info);
     vi.mocked(window.electronAPI.drumsPickFile).mockResolvedValue('C:\\Sons\\Bumbo.sfz');
@@ -228,7 +228,7 @@ describe('DrumMachinePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sample de Bumbo' }));
 
     const dialog = screen.getByRole('dialog', { name: 'Sample de Bumbo' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Escolher SF2\/SFZ/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Escolher arquivo…' }));
     await waitFor(() => expect(within(dialog).getByText('Bumbo.sfz')).toBeInTheDocument());
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
@@ -240,6 +240,10 @@ describe('DrumMachinePanel', () => {
         program: 0,
         note: 36,
       })
+    );
+    // Depois de aplicar, o botão Som da linha mostra o arquivo do pad.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Sample de Bumbo' })).toHaveTextContent('Bumbo.sfz')
     );
   }, TEST_TIMEOUT);
 

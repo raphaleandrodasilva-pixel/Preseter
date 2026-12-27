@@ -1,4 +1,5 @@
 import React from 'react';
+import { meterColor } from '../concert/meter';
 import type { AudioInputSettings, AudioInputState } from '@shared/types';
 
 interface AudioInputControlProps {
@@ -155,7 +156,7 @@ export const AudioInputControl: React.FC<AudioInputControlProps> = ({
         >
           <div
             className="absolute bottom-0 w-full"
-            style={{ height: `${percent}%`, background: percent > 90 ? '#FF554D' : '#30D158' }}
+            style={{ height: `${percent}%`, background: meterColor(state?.peakDb ?? -100) }}
           />
         </div>
         <div className="flex h-16 flex-col items-center justify-between">

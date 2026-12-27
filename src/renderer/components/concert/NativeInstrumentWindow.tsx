@@ -601,7 +601,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
     if (kind === 'dexed' && dexedNames.length > 0) return dexedNames;
     if (kind === 'zyn' && zynNames.length > 0) return zynNames;
     if (plugin?.programNames?.length) return plugin.programNames;
-    if (kind === 'organ') return ['Jazz', 'Gospel', 'Rock', 'Combo'];
+    if (kind === 'organ') return ['Jazz', 'Gospel', 'Rock', 'Combo', 'Rock limpo', 'Balada', 'Blues', 'Igreja'];
     if (kind === 'tines') return ['Suitcase', 'Stage', 'Mellow', 'Bark'];
     if (kind === 'reeds') return ['Clássico', 'Suitcase', 'Stage', 'Bark'];
     if (kind === 'drums') return ['Kit vazio'];

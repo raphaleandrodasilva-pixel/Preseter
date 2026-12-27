@@ -157,7 +157,7 @@ describe('ControlInspector — pedal de efeito', () => {
       label: 'Reverb',
       stompParams: expect.arrayContaining([
         expect.objectContaining({ label: 'Decay' }),
-        expect.objectContaining({ label: 'Wet' }),
+        expect.objectContaining({ label: 'Mix' }),
       ]),
     }));
   });

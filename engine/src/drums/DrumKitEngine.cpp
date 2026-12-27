@@ -165,8 +165,35 @@ bool DrumKitEngine::loadPadSource (int pad, const juce::File& file, int bankToUs
         return false;
     }
 
+    // Um arquivo de áudio solto (WAV, FLAC...) vira um SFZ de uma região que
+    // toca o sample na altura original na nota do pad. Assim cada peça do kit
+    // pode ter o seu próprio som sem precisar montar um SF2/SFZ à mão.
+    juce::File sourceFile = file;
+    const auto extension = file.getFileExtension().toLowerCase();
+    if (extension == ".wav" || extension == ".flac" || extension == ".aif" || extension == ".aiff"
+        || extension == ".ogg" || extension == ".mp3")
+    {
+        if (! file.existsAsFile())
+        {
+            error = "Arquivo nao encontrado: " + file.getFullPathName();
+            return false;
+        }
+        const auto folder = sampler::getSampleCacheFolder().getChildFile ("drum-pads");
+        folder.createDirectory();
+        const auto key = juce::String::toHexString (file.getFullPathName().hashCode64())
+                       + "-" + juce::String (note);
+        sourceFile = folder.getChildFile (key + ".sfz");
+        const juce::String sfz = "<region>\nlokey=0 hikey=127 pitch_keycenter=" + juce::String (note)
+                               + " loop_mode=one_shot\nsample=" + file.getFullPathName() + "\n";
+        if (! sourceFile.replaceWithText (sfz))
+        {
+            error = "Nao foi possivel preparar o sample do pad.";
+            return false;
+        }
+    }
+
     juce::String cacheError;
-    auto loaded = sampler::InstrumentCache::get().load (file, bankToUse, programToUse, cacheError);
+    auto loaded = sampler::InstrumentCache::get().load (sourceFile, bankToUse, programToUse, cacheError);
     if (loaded == nullptr)
     {
         error = cacheError.isNotEmpty() ? cacheError
