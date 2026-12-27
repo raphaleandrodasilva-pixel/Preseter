@@ -352,10 +352,14 @@ float SetBfreeOrgan::outputTrim (float overdriveAmount)
     };
 
     // Pico medido no teste de nulidade (acorde, volume 0.82), normalizado
-    // para 0.5. Ver docs/testes/orgao-nulidade.md.
+    // para 0.5. Os dois primeiros pontos foram refeitos pelo RMS (26/12): no
+    // modo limpo o pico media um estalo isolado, e sem drive o órgão ficava
+    // ~15 dB abaixo dos presets com drive. Agora, sem drive, fica no nível dos
+    // drives baixos (0.01-0.2): -21 dBFS RMS com 888000000 e -18 com
+    // 888888888. De 0.1 em diante nada mudou.
     static const Point table[] = {
-        { 0.00f, 0.158f },
-        { 0.01f, 1.600f },
+        { 0.00f, 0.560f },
+        { 0.01f, 1.059f },
         { 0.10f, 2.780f },
         { 0.20f, 3.420f },
         { 0.30f, 3.710f },
