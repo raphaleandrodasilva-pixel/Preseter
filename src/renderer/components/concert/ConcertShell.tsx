@@ -261,6 +261,32 @@ const FixedCanvas: React.FC<{
     return () => ro.disconnect();
   }, [zoom]);
 
+  // Botão do meio arrasta a vista (rola o workspace), em qualquer ponto: os
+  // controles usam o botão esquerdo.
+  const panRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const onPanDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 1 || !onWheelZoomRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    panRef.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.style.cursor = 'grabbing';
+  };
+  const onPanMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    const el = ref.current;
+    if (!pan || !el || pan.pointerId !== event.pointerId) return;
+    el.scrollLeft -= event.clientX - pan.x;
+    el.scrollTop -= event.clientY - pan.y;
+    panRef.current = { ...pan, x: event.clientX, y: event.clientY };
+  };
+  const onPanUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (panRef.current?.pointerId !== event.pointerId) return;
+    panRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    event.currentTarget.style.cursor = '';
+  };
+
   // Ao abrir o patch (ou trocar de patch), rola até o teclado. Só na primeira
   // vez para cada alvo, para não brigar com o scroll manual do usuário.
   useEffect(() => {
@@ -280,6 +306,11 @@ const FixedCanvas: React.FC<{
       ref={ref}
       className="relative h-full w-full"
       style={{ overflow: scrollable ? 'auto' : 'hidden' }}
+      onPointerDownCapture={onPanDown}
+      onPointerMove={onPanMove}
+      onPointerUp={onPanUp}
+      onPointerCancel={onPanUp}
+      onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}
     >
       <div style={{ position: 'relative', width: fit.contentW, height: fit.contentH }}>
         <div

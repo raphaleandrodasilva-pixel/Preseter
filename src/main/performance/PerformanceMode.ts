@@ -73,7 +73,8 @@ function parseGovernor(output: string): string | null {
 /**
  * Modo de desempenho máximo:
  * - Windows: plano temporário com processador em 100% e core parking off;
- * - Linux: governor `performance` via cpupower (pkexec) ou power-profiles-daemon;
+ * - Linux: perfil `performance` do power-profiles-daemon (sem senha) ou, sem ele,
+ *   governor `performance` via cpupower (pkexec);
  * - prioridade alta para o Preseter e o motor;
  * - restaura o estado anterior ao desligar/fechar.
  */
@@ -191,11 +192,13 @@ export class PerformanceMode {
     if (this.platform() === 'win32') return 'powercfg';
     if (this.platform() !== 'linux') return 'none';
 
+    // O perfil de energia do sistema não pede senha (polkit libera a sessão
+    // local); o cpupower precisa de pkexec e pedia senha a cada abertura.
+    const profiles = runCommand('powerprofilesctl', ['get']);
+    if (profiles.ok) return 'powerprofilesctl';
+
     const cpupower = runCommand('cpupower', ['frequency-info', '-g']);
     if (!cpupower.missing) return 'cpupower';
-
-    const profiles = runCommand('powerprofilesctl', ['get']);
-    if (!profiles.missing) return 'powerprofilesctl';
     return 'none';
   }
 
@@ -355,6 +358,15 @@ export class PerformanceMode {
     const current = this.currentProfile();
     if (!current) {
       this.message = 'Não foi possível ler o perfil de energia atual.';
+      return;
+    }
+    if (current === 'performance') {
+      // Já estava em performance: nada a trocar nem a restaurar depois.
+      this.previousGovernor = null;
+      this.governor = 'performance';
+      this.processorMax = true;
+      this.applied = true;
+      this.message = 'Perfil performance ativo.';
       return;
     }
     this.previousGovernor = current;

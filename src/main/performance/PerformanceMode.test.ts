@@ -24,6 +24,7 @@ let duplicateFails = false;
 let linuxGovernor = 'powersave';
 let cpupowerMissing = false;
 let powerProfilesMissing = true;
+let powerProfile = 'balanced';
 
 function result(status: number, stdout = '') {
   return { status, stdout, stderr: '' } as ReturnType<typeof spawnSync>;
@@ -57,7 +58,8 @@ vi.mocked(spawnSync).mockImplementation(((_command: string, args: string[]) => {
   }
   if (_command === 'powerprofilesctl') {
     if (powerProfilesMissing) return missingCommand();
-    if (args[0] === 'get') return result(0, 'balanced\n');
+    if (args[0] === 'get') return result(0, `${powerProfile}\n`);
+    if (args[0] === 'set') powerProfile = args[1];
     return result(0);
   }
   const action = args[0];
@@ -105,6 +107,7 @@ describe('PerformanceMode', () => {
     linuxGovernor = 'powersave';
     cpupowerMissing = false;
     powerProfilesMissing = true;
+    powerProfile = 'balanced';
     vi.mocked(spawnSync).mockClear();
     vi.mocked(os.setPriority).mockClear();
     vi.mocked(powerMonitor.isOnBatteryPower).mockReturnValue(false);
@@ -223,5 +226,29 @@ describe('PerformanceMode', () => {
     expect(status.supported).toBe(false);
     expect(status.method).toBe('none');
     expect(status.message).toContain('cpupower');
+  });
+
+  it('no Linux prefere o perfil de energia, sem pkexec (sem senha)', () => {
+    powerProfilesMissing = false;
+    const mode = new PerformanceMode({ getEnginePid: () => 777, platform: 'linux' });
+    mode.initialize(true);
+
+    expect(mode.getStatus()).toMatchObject({ method: 'powerprofilesctl', processorMax: true });
+    expect(powerProfile).toBe('performance');
+    expect(vi.mocked(spawnSync).mock.calls.some(([command]) => command === 'pkexec')).toBe(false);
+
+    mode.dispose();
+    expect(powerProfile).toBe('balanced');
+  });
+
+  it('perfil já em performance: não troca nem restaura', () => {
+    powerProfilesMissing = false;
+    powerProfile = 'performance';
+    const mode = new PerformanceMode({ getEnginePid: () => null, platform: 'linux' });
+    mode.initialize(true);
+    mode.dispose();
+    const sets = vi.mocked(spawnSync).mock.calls.filter(([command, args]) => command === 'powerprofilesctl' && (args as string[])[0] === 'set');
+    expect(sets).toHaveLength(0);
+    expect(powerProfile).toBe('performance');
   });
 });
