@@ -2212,9 +2212,17 @@ class MainWindow {
       ];
       const savedStateKey = savedStateKeys.find((key) => preset.vstStates[key] !== undefined);
       if (savedStateKey && !drumsFallback.has(layerId)) {
-        await this.vstManager.setPluginState(layerId, preset.vstStates[savedStateKey]);
+        // LV2 não guarda estado pelo motor (um estado que sobrou de outro
+        // plugin não pode derrubar o patch inteiro).
+        if (!this.isLv2Layer(layerId)) {
+          try {
+            await this.vstManager.setPluginState(layerId, preset.vstStates[savedStateKey]);
+            restoredLayers.add(layerId);
+          } catch (error) {
+            console.warn(`[Preseter] Estado do layer "${layerId}" não aplicado:`, error);
+          }
+        }
         restoredStateKeys.add(savedStateKey);
-        restoredLayers.add(layerId);
       } else if (!drumsFallback.has(layerId)) {
         // Sonoplastia inicial de layers antigos (juicysfplugin). O sampler
         // nativo já recebe o arquivo em `stageLoad`, então não repete aqui.
@@ -2474,8 +2482,12 @@ class MainWindow {
       const loaded = this.vstManager.getLoadedPlugins().find(
         (plugin) => plugin.layerId === actualPluginId || plugin.id === actualPluginId
       );
-      if (!loaded) continue;
-      await this.vstManager.setPluginState(loaded.layerId ?? loaded.id, state);
+      if (!loaded || loaded.format === 'LV2') continue;
+      try {
+        await this.vstManager.setPluginState(loaded.layerId ?? loaded.id, state);
+      } catch (error) {
+        console.warn(`[Preseter] Estado de "${loaded.name}" não aplicado:`, error);
+      }
     }
     mark('states', phaseStarted);
     phaseStarted = Date.now();
@@ -2810,6 +2822,11 @@ class MainWindow {
     }
 
     return desired;
+  }
+
+  private isLv2Layer(layerId: string): boolean {
+    return this.vstManager.getLoadedPlugins()
+      .some((plugin) => (plugin.layerId === layerId || plugin.id === layerId) && plugin.format === 'LV2');
   }
 
   private async unloadLayerQuietly(layerId: string): Promise<void> {

@@ -253,6 +253,16 @@ const AppContent: React.FC = () => {
     setSelectedId(null);
     setMode('edit');
     setError(null);
+    // Patch que não é o atual (recém-criado pelo assistente, ou "Editar" na
+    // lista): carrega no motor, senão os layers não tocam e trocar o VST falha.
+    if (currentPreset?.id !== preset.id) {
+      void loadPreset(preset.id).then((loaded) => {
+        if (!loaded) setError(`Não foi possível carregar o patch "${preset.name}".`);
+      }).catch((cause: unknown) => {
+        const detail = cause instanceof Error ? cause.message : 'Erro desconhecido.';
+        setError(`Falha ao carregar "${preset.name}": ${detail}`);
+      });
+    }
   };
 
   const selectPreset = async (preset: Preset) => {

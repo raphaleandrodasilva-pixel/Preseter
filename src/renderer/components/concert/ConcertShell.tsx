@@ -1831,7 +1831,9 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
 
     const isSamplerTarget = plugin.id === 'preseter.sampler' || plugin.path === 'preseter.sampler';
 
-    const unloaded = await unloadVstPlugin(layerId);
+    // Layer que nem chegou a ser carregado no motor: não há o que descarregar.
+    const wasLoaded = loadedPlugins.some((item) => item.layerId === layerId);
+    const unloaded = !wasLoaded || await unloadVstPlugin(layerId);
     if (!unloaded) {
       onError(`Não foi possível descarregar "${assignment.name}" para trocar o VST.`);
       return false;
