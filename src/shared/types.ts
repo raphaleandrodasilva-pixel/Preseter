@@ -1295,6 +1295,9 @@ export interface EngineDiagnostics {
     maxGapMs: number;
     /** Maior redução do limitador de saída desde a leitura anterior (dB). */
     limiterReductionDb?: number;
+    /** Prioridade da thread de áudio: rtkit/limits/host = tempo real; normal/demoted = sem. */
+    realtime?: 'unknown' | 'normal' | 'pending' | 'limits' | 'rtkit' | 'host' | 'demoted';
+    realtimePriority?: number;
   } | null;
   process: { pid?: number; rssBytes?: number; cpuSeconds?: number };
   layers: Array<{

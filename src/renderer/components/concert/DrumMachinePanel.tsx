@@ -1,3 +1,5 @@
+import { NumberField } from '../ui/NumberField';
+import { EditableValue } from '../ui/EditableValue';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DrumPadSource,
@@ -645,7 +647,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
           </label>
 
           <label className="flex min-w-[150px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            <span>Swing · {Math.round(pattern.swing)}%</span>
+            <span>Swing · <EditableValue ariaLabel="Swing" display={`${Math.round(pattern.swing)}%`} /></span>
             <input
               aria-label="Swing"
               type="range"
@@ -653,6 +655,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
               max={75}
               step={1}
               value={pattern.swing}
+              data-default={0}
               onChange={(event) => {
                 markCustom();
                 const value = Number(event.target.value);
@@ -664,7 +667,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
           </label>
 
           <label className="flex min-w-[150px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            <span>Volume geral · {dbLabel(gainDb)}</span>
+            <span>Volume geral · <EditableValue ariaLabel="Volume geral" display={dbLabel(gainDb)} editText={String(gainDb)} /></span>
             <input
               aria-label="Volume geral"
               type="range"
@@ -672,6 +675,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
               max={12}
               step={1}
               value={gainDb}
+              data-default={0}
               onChange={(event) => queueGain(Number(event.target.value))}
             />
           </label>
@@ -697,26 +701,24 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
           </span>
           <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
             Banco
-            <input
+            <NumberField
               aria-label="Banco do kit"
-              type="number"
               min={0}
               max={128}
               value={kitBank}
-              onChange={(event) => setKitBank(Math.max(0, Math.min(128, Number(event.target.value))))}
+              onCommit={(value) => setKitBank(Math.max(0, Math.min(128, value)))}
               className="w-[64px] rounded px-2 py-1 text-[11px]"
               style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
             />
           </label>
           <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
             Programa
-            <input
+            <NumberField
               aria-label="Programa do kit"
-              type="number"
               min={0}
               max={127}
               value={kitProgram}
-              onChange={(event) => setKitProgram(Math.max(0, Math.min(127, Number(event.target.value))))}
+              onCommit={(value) => setKitProgram(Math.max(0, Math.min(127, value)))}
               className="w-[64px] rounded px-2 py-1 text-[11px]"
               style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
             />
@@ -797,18 +799,19 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     max={12}
                     step={1}
                     value={track.level}
+                    data-default={0}
+                    title={`Volume do pad: ${track.level} dB · duplo clique volta a 0 dB`}
                     onChange={(event) => setPadLevel(track.pad, Number(event.target.value))}
                     className="w-[60px] shrink-0"
                   />
-                  <input
+                  <NumberField
                     aria-label={`Afinação ${PAD_NAMES[track.pad]}`}
                     title="Afinação do pad em cents"
-                    type="number"
                     min={-1200}
                     max={1200}
                     step={10}
                     value={track.tune}
-                    onChange={(event) => setPadTune(track.pad, Number(event.target.value))}
+                    onCommit={(value) => setPadTune(track.pad, value)}
                     className="hw-inset h-[18px] w-[48px] shrink-0 px-1 text-[9px] text-white"
                   />
                   <input
@@ -819,6 +822,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                     max={100}
                     step={5}
                     value={Math.round(track.pan * 100)}
+                    data-default={0}
                     onChange={(event) => setPadPan(track.pad, Number(event.target.value) / 100)}
                     className="w-[44px] shrink-0"
                   />
@@ -997,15 +1001,14 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
                 Nota
-                <input
+                <NumberField
                   aria-label="Nota do sample"
-                  type="number"
                   min={0}
                   max={127}
                   value={padEditor.note}
-                  onChange={(event) => setPadEditor({
+                  onCommit={(value) => setPadEditor({
                     ...padEditor,
-                    note: Math.max(0, Math.min(127, Number(event.target.value))),
+                    note: Math.max(0, Math.min(127, value)),
                   })}
                   className="w-[64px] rounded px-2 py-1 text-[11px]"
                   style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
@@ -1013,15 +1016,14 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
               </label>
               <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
                 Banco
-                <input
+                <NumberField
                   aria-label="Banco do sample"
-                  type="number"
                   min={0}
                   max={128}
                   value={padEditor.bank}
-                  onChange={(event) => setPadEditor({
+                  onCommit={(value) => setPadEditor({
                     ...padEditor,
-                    bank: Math.max(0, Math.min(128, Number(event.target.value))),
+                    bank: Math.max(0, Math.min(128, value)),
                   })}
                   className="w-[64px] rounded px-2 py-1 text-[11px]"
                   style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
@@ -1029,15 +1031,14 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
               </label>
               <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
                 Programa
-                <input
+                <NumberField
                   aria-label="Programa do sample"
-                  type="number"
                   min={0}
                   max={127}
                   value={padEditor.program}
-                  onChange={(event) => setPadEditor({
+                  onCommit={(value) => setPadEditor({
                     ...padEditor,
-                    program: Math.max(0, Math.min(127, Number(event.target.value))),
+                    program: Math.max(0, Math.min(127, value)),
                   })}
                   className="w-[64px] rounded px-2 py-1 text-[11px]"
                   style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}

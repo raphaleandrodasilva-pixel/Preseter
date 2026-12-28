@@ -291,7 +291,7 @@ export const CONCERT_TEMPLATES: TemplateSpec[] = [
   {
     id: 'fullset',
     name: 'Full Set',
-    description: 'Set completo com 48 patches em 8 famílias: instrumentos nativos do Preseter (órgão, pianos elétricos, Zyn, Synth2…) e o sampler nativo (MuseScore_General, Sonatina e Salamander).',
+    description: 'Set completo com 48 patches em 8 famílias: instrumentos nativos do Preseter (órgão, pianos elétricos, Zyn, Synth2…) e o sampler nativo (MuseScore_General, Sonatina, Salamander e a bateria SGM).',
     concertName: 'Full Set — 40 Patches',
     tempo: 100,
     sets: [

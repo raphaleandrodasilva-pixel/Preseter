@@ -4,6 +4,7 @@ import { ControlInspector } from '../composer/ControlInspector';
 import { MappingTable } from '../composer/MappingTable';
 import { ChannelStripLibrary } from './ChannelStripLibrary';
 import { IconPicker } from './IconPicker';
+import { NumberField } from '../ui/NumberField';
 import { shortcutFromKeyboardEvent } from '@shared/shortcuts';
 import { findShortcutConflict } from '@shared/shortcut-conflicts';
 
@@ -425,8 +426,8 @@ export const Inspector: React.FC<InspectorProps> = ({
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             <label className="text-[11px] text-slate-400">Nome<input className={`${classInput} mt-1`} value={draft.name} onChange={(e) => onPatchChange({ name: e.target.value })} /></label>
             <label className="text-[11px] text-slate-400">Categoria<input className={`${classInput} mt-1`} value={draft.category ?? ''} onChange={(e) => onPatchChange({ category: e.target.value })} /></label>
-            <label className="text-[11px] text-slate-400">Programa (1-128)<input className={`${classInput} mt-1`} type="number" min={1} max={128} value={draft.programNumber + 1} onChange={(e) => onPatchChange({ programNumber: Math.max(0, Math.min(127, (Number(e.target.value) || 1) - 1)) })} /></label>
-            <label className="text-[11px] text-slate-400">Banco<input className={`${classInput} mt-1`} type="number" min={0} max={127} value={draft.bankNumber ?? 0} onChange={(e) => onPatchChange({ bankNumber: Math.max(0, Math.min(127, Number(e.target.value) || 0)) })} /></label>
+            <label className="text-[11px] text-slate-400">Programa (1-128)<NumberField className={`${classInput} mt-1`} min={1} max={128} value={draft.programNumber + 1} onCommit={(value) => onPatchChange({ programNumber: Math.round(value) - 1 })} /></label>
+            <label className="text-[11px] text-slate-400">Banco<NumberField className={`${classInput} mt-1`} min={0} max={127} value={draft.bankNumber ?? 0} onCommit={(value) => onPatchChange({ bankNumber: Math.round(value) })} /></label>
             <div className="text-[11px] text-slate-400">
               Atalho
               <div className="mt-1 flex gap-1">
@@ -463,16 +464,16 @@ export const Inspector: React.FC<InspectorProps> = ({
               {shortcutError && <span className="mt-1 block text-[10px]" style={{ color: '#FF8A80' }}>{shortcutError}</span>}
               <span className="mt-1 block text-[10px] text-slate-600">Qualquer tecla do computador; não pode repetir em outro patch.</span>
             </div>
-            <label className="text-[11px] text-slate-400">Transpose (semitons)<input className={`${classInput} mt-1`} type="number" min={-24} max={24} value={draft.transpose ?? 0} onChange={(e) => onPatchChange({ transpose: Math.max(-24, Math.min(24, Number(e.target.value) || 0)) })} /></label>
-            <label className="text-[11px] text-slate-400">Tempo do patch (BPM)<input className={`${classInput} mt-1`} type="number" min={20} max={300} value={draft.layout.tempo} onChange={(e) => onPatchChange({ layout: { ...draft.layout, tempo: Math.max(20, Math.min(300, Number(e.target.value) || 120)) } })} /></label>
-            <label className="text-[11px] text-slate-400">Compasso — numerador<input className={`${classInput} mt-1`} type="number" min={1} max={32} value={draft.timeSignature?.numerator ?? 4} onChange={(e) => onPatchChange({ timeSignature: { numerator: Math.max(1, Math.min(32, Number(e.target.value) || 4)), denominator: draft.timeSignature?.denominator ?? 4 } })} /></label>
+            <label className="text-[11px] text-slate-400">Transpose (semitons)<NumberField className={`${classInput} mt-1`} min={-24} max={24} value={draft.transpose ?? 0} onCommit={(value) => onPatchChange({ transpose: Math.round(value) })} /></label>
+            <label className="text-[11px] text-slate-400">Tempo do patch (BPM)<NumberField className={`${classInput} mt-1`} min={20} max={300} value={draft.layout.tempo} onCommit={(value) => onPatchChange({ layout: { ...draft.layout, tempo: value }, changeTempoOnSelect: true })} /></label>
+            <label className="text-[11px] text-slate-400">Compasso — numerador<NumberField className={`${classInput} mt-1`} min={1} max={32} value={draft.timeSignature?.numerator ?? 4} onCommit={(value) => onPatchChange({ timeSignature: { numerator: Math.round(value), denominator: draft.timeSignature?.denominator ?? 4 } })} /></label>
             <label className="text-[11px] text-slate-400">Compasso — denominador<select className={`${classInput} mt-1`} value={draft.timeSignature?.denominator ?? 4} onChange={(e) => onPatchChange({ timeSignature: { numerator: draft.timeSignature?.numerator ?? 4, denominator: Number(e.target.value) } })}>{[1, 2, 4, 8, 16, 32].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className="text-[11px] text-slate-400">Tuning (A4 Hz)<input className={`${classInput} mt-1`} type="number" min={400} max={480} step={0.1} value={draft.tuningReferenceHz ?? 440} onChange={(e) => onPatchChange({ tuningReferenceHz: Math.max(400, Math.min(480, Number(e.target.value) || 440)) })} /></label>
+            <label className="text-[11px] text-slate-400">Tuning (A4 Hz)<NumberField className={`${classInput} mt-1`} min={400} max={480} value={draft.tuningReferenceHz ?? 440} onCommit={(value) => onPatchChange({ tuningReferenceHz: value })} /></label>
             <label className="flex items-end gap-2 pb-1 text-[11px] text-slate-400">
               <input type="checkbox" style={{ accentColor: '#0A84FF' }} checked={draft.changeTempoOnSelect === true} onChange={(e) => onPatchChange({ changeTempoOnSelect: e.target.checked })} />
               Mudar tempo ao selecionar
             </label>
-            <label className="text-[11px] text-slate-400">Canal (1-16)<input className={`${classInput} mt-1`} type="number" min={1} max={16} value={draft.midiChannel + 1} onChange={(e) => onPatchChange({ midiChannel: Math.max(0, Math.min(15, (Number(e.target.value) || 1) - 1)) })} /></label>
+            <label className="text-[11px] text-slate-400">Canal (1-16)<NumberField className={`${classInput} mt-1`} min={1} max={16} value={draft.midiChannel + 1} onCommit={(value) => onPatchChange({ midiChannel: Math.round(value) - 1 })} /></label>
             <div className="text-[11px] text-slate-400">Ícone<IconPicker value={draft.icon} onChange={(icon) => onPatchChange({ icon })} /></div>
             <label className="flex items-end gap-2 pb-1 text-[11px] text-slate-400">
               <input type="checkbox" style={{ accentColor: '#0A84FF' }} checked={!!draft.skipped} onChange={(e) => onPatchChange({ skipped: e.target.checked })} />
@@ -503,31 +504,29 @@ export const Inspector: React.FC<InspectorProps> = ({
               <div className="mb-2 text-[11px] text-slate-400">Timbre: <span className="font-semibold text-white">{current.assignment.name}</span> — Layers e Splits</div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-[11px] text-slate-400">Low Key ({noteLabel(low)})
-                  <input className={`${classInput} mt-1`} type="number" min={0} max={127} value={low} onChange={(e) => apply(Number(e.target.value) || 0, high)} />
+                  <NumberField className={`${classInput} mt-1`} min={0} max={127} value={low} onCommit={(value) => apply(Math.round(value), high)} />
                 </label>
                 <label className="text-[11px] text-slate-400">High Key ({noteLabel(high)})
-                  <input className={`${classInput} mt-1`} type="number" min={0} max={127} value={high} onChange={(e) => apply(low, Number(e.target.value) || 0)} />
+                  <NumberField className={`${classInput} mt-1`} min={0} max={127} value={high} onCommit={(value) => apply(low, Math.round(value))} />
                 </label>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <label className="text-[11px] text-slate-400">Velocity mínima
-                  <input
+                  <NumberField
                     className={`${classInput} mt-1`}
-                    type="number"
                     min={1}
                     max={127}
                     value={current.assignment.velocityMin ?? 1}
-                    onChange={(e) => onLayerVelocityChange(current.assignment, current.layerId, Math.max(1, Math.min(127, Number(e.target.value) || 1)), current.assignment.velocityMax ?? 127)}
+                    onCommit={(value) => onLayerVelocityChange(current.assignment, current.layerId, Math.round(value), current.assignment.velocityMax ?? 127)}
                   />
                 </label>
                 <label className="text-[11px] text-slate-400">Velocity máxima
-                  <input
+                  <NumberField
                     className={`${classInput} mt-1`}
-                    type="number"
                     min={1}
                     max={127}
                     value={current.assignment.velocityMax ?? 127}
-                    onChange={(e) => onLayerVelocityChange(current.assignment, current.layerId, current.assignment.velocityMin ?? 1, Math.max(1, Math.min(127, Number(e.target.value) || 1)))}
+                    onCommit={(value) => onLayerVelocityChange(current.assignment, current.layerId, current.assignment.velocityMin ?? 1, Math.round(value))}
                   />
                 </label>
               </div>

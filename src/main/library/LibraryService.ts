@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import * as path from 'path';
-import { SAMPLE_LIBRARY_FILES } from '../../shared/collection-presets';
 import {
   LIBRARY_FILE_NAME,
   LIBRARY_MAX_BYTES,
@@ -27,6 +26,7 @@ import {
   type CollectionPlugin,
 } from '../collection/generateCollection';
 import { resolveConcertSnapshot } from './exportLibrary';
+import { defaultDrumKit } from '../drum-kit';
 
 export interface LibraryEnvironment {
   plugins: CollectionPlugin[];
@@ -106,12 +106,12 @@ function buildConcert (
   });
 }
 
-/** O Preseter Drums lê o kit do MuseScore, mesmo sem camada de sampler no patch. */
+/** O Preseter Drums lê o kit do SGM, mesmo sem camada de sampler no patch. */
 function drumKitMissing (library: LibraryFile, soundsFolder: string): string[] {
   const usesDrums = library.concerts.some((concert) => concert.sets.some((set) =>
     set.patches.some((patch) => patch.layers.some((layer) => layer.nativeInstrument === 'drums'))));
   if (!usesDrums) return [];
-  const kit = SAMPLE_LIBRARY_FILES.musescore;
+  const kit = defaultDrumKit(soundsFolder);
   return existsSync(path.join(soundsFolder, kit.path)) ? [] : [kit.name];
 }
 

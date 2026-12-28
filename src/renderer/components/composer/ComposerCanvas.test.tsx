@@ -66,3 +66,25 @@ describe('ComposerCanvas — seleção múltipla', () => {
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 });
+
+describe('ComposerCanvas — seleção por área e botão direito', () => {
+  it('arrastar no fundo seleciona os controles tocados pela área', () => {
+    const onSelectMany = vi.fn();
+    const { container } = renderCanvas({ onSelectMany });
+    container.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(container, { clientX: 0, clientY: 0, button: 0 });
+    fireEvent.pointerMove(container, { clientX: 100, clientY: 100 });
+    expect(container.querySelector('[data-marquee]')).not.toBeNull();
+    fireEvent.pointerUp(container, { clientX: 100, clientY: 100 });
+    expect(onSelectMany).toHaveBeenCalledWith(['a'], false);
+    expect(container.querySelector('[data-marquee]')).toBeNull();
+  });
+
+  it('botão direito num controle abre o menu com o id', () => {
+    const onContextMenu = vi.fn();
+    const { onSelect } = renderCanvas({ onContextMenu });
+    fireEvent.contextMenu(screen.getByText('B'), { clientX: 5, clientY: 6 });
+    expect(onSelect).toHaveBeenCalledWith('b');
+    expect(onContextMenu).toHaveBeenCalledWith('b', 5, 6);
+  });
+});

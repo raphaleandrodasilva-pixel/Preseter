@@ -17,12 +17,21 @@ export function normalizeAudioSettings(saved: Partial<SavedAudioSettings> = {}):
   };
 }
 
+/**
+ * O dispositivo abriu, mas sem buffer (JACK/PipeWire ainda sem driver ativo,
+ * por exemplo logo depois do login ou de uma troca de saída). Nesse estado o
+ * motor não recebe nenhum bloco de áudio e tudo fica mudo.
+ */
+export function isAudioStalled(snapshot: AudioDeviceSnapshot | null | undefined): boolean {
+  return Boolean(snapshot?.running && snapshot.current && !(snapshot.current.bufferSize > 0));
+}
+
 export function audioOptionsMatch(
   snapshot: AudioDeviceSnapshot,
   options: AudioStartOptions
 ): boolean {
   const current = snapshot.current;
-  if (!snapshot.running || !current) return false;
+  if (!snapshot.running || !current || isAudioStalled(snapshot)) return false;
   if (options.useDefaultChannels !== true) {
     if (current.inputChannels !== (options.inputs ?? 0)) return false;
     if (current.outputChannels !== (options.outputs ?? 2)) return false;

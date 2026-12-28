@@ -83,7 +83,9 @@ describe('PresetBrowser', () => {
 
     const name = screen.getByPlaceholderText('Nome do preset');
     fireEvent.change(name, { target: { value: '  Lead  ' } });
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12' } });
+    const program = screen.getByDisplayValue('0');
+    fireEvent.change(program, { target: { value: '12' } });
+    fireEvent.blur(program);
     expect(create).toBeEnabled();
     fireEvent.click(create);
 
@@ -92,7 +94,7 @@ describe('PresetBrowser', () => {
       expect.objectContaining({ id: 'new' })
     );
     expect(name).toHaveValue('');
-    expect(screen.getByRole('spinbutton')).toHaveValue(0);
+    expect(program).toHaveValue('0');
   });
 
   it('creates with Enter and ignores Enter without a name', () => {

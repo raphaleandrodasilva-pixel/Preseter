@@ -3,7 +3,7 @@ import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'node:os';
 import * as path from 'path';
-import { audioOptionsMatch, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
+import { audioOptionsMatch, isAudioStalled, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
 import { VstManager } from './vst/VstManager';
 import { CrashLoopGuard } from './vst/crash-loop';
 import { resolveInsertPlugin } from './vst/insert-resolver';
@@ -31,12 +31,12 @@ import {
   LIBRARY_FILE_NAME,
   safeFileName,
 } from '../shared/library/format';
-import { SAMPLE_LIBRARY_FILES } from '../shared/collection-presets';
 import { collectConcertPrepareItems, type SamplerPrepareItem } from './concert/prepare';
 import { PatchLoadDebounce } from './concert/patch-load-queue';
 import { findFactoryDrumPattern, toEngineDrumPattern } from '../shared/drum-patterns';
 import { PerformanceMode } from './performance/PerformanceMode';
 import { applyPipewireClock, readPipewireClock } from './system/pipewire';
+import { readPowerProfile, setPowerProfile } from './system/power-profile';
 import { sanitizeMidiInputFilter } from '../shared/midi-filter';
 import {
   getPlatformPaths,
@@ -96,6 +96,8 @@ import { effectPresetValues } from '../shared/effects/catalog';
 import { normalizeAudioInput } from '../shared/audio-input';
 import { isNativeInstrumentId } from '../shared/native-instruments';
 import { validateProgramNumber, DEFAULT_MIDI_CHANNEL, CONCERT_FILE_EXTENSION } from '../shared/constants';
+import { defaultDrumKit } from './drum-kit';
+import { buildModelPatch, listPatchModels, patchForConcert, readPatchesFromFile, summarizeFilePatches, type FilePatchSummary } from './concert/patch-wizard';
 
 /**
  * Compara caminhos de plugin tolerando o caminho interno que o VST3 devolve:
@@ -619,6 +621,8 @@ class MainWindow {
     };
     this.window.on('resize', saveOnMoveResize);
     this.window.on('move', saveOnMoveResize);
+    this.window.on('leave-full-screen', () => this.ensureMenuBarVisible());
+    this.window.on('focus', () => this.ensureMenuBarVisible());
 
     this.window.loadURL(startUrl);
 
@@ -636,9 +640,10 @@ class MainWindow {
       this.sendToRenderer('app-status-change', this.appStatus);
     });
 
-    // Perguntar se quer salvar antes de fechar com alterações pendentes.
+    // Perguntar se quer salvar antes de fechar com alterações pendentes
+    // (concert ou patch em edição no Layout).
     this.window.on('close', (event) => {
-      if (this.closing || !this.concertManager.isDirty()) return;
+      if (this.closing) return;
       event.preventDefault();
       void this.confirmClose();
     });
@@ -972,11 +977,10 @@ class MainWindow {
 
     ipcMain.handle('vst-load', async (_event, pluginPath: string, layerId?: string, minNote?: number, maxNote?: number, pinned?: boolean, extra?: Record<string, unknown>) => {
       const options = { ...(extra ?? {}) };
-      // D3: o Drums usa o kit padrão (SF2 do MuseScore_General, MIT) enquanto a
-      // janela de kits da D7 não existe. O caminho é resolvido aqui, que é quem
-      // conhece a pasta de sons.
+      // D3: o Drums usa o kit do SGM (requisito da bateria).
+      // O caminho é resolvido aqui, que é quem conhece a pasta de sons.
       if (pluginPath === 'preseter.drums' && !options.samplePath) {
-        options.samplePath = path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.musescore.path);
+        options.samplePath = path.join(this.soundsFolder(), defaultDrumKit(this.soundsFolder()).path);
         options.kitBank = 128;
         options.kitProgram = 0;
       }
@@ -992,8 +996,8 @@ class MainWindow {
       return loaded;
     });
 
-    ipcMain.handle('sampler-pick-file', async () => {
-      const result = await dialog.showOpenDialog({
+    ipcMain.handle('sampler-pick-file', async (event) => {
+      const result = await this.showOpenDialogFor(event, {
         title: this.t('Carregar sample (SF2 ou SFZ)'),
         // Abre na pasta onde a Loja instala as bibliotecas: os samples novos
         // aparecem direto, sem o usuário procurar o caminho.
@@ -1023,8 +1027,8 @@ class MainWindow {
       return null;
     });
 
-    ipcMain.handle('dexed-import-cartridge', async (_event, layerId: string) => {
-      const picked = await dialog.showOpenDialog({
+    ipcMain.handle('dexed-import-cartridge', async (event, layerId: string) => {
+      const picked = await this.showOpenDialogFor(event, {
         title: this.t('Importar cartucho do Dexed'),
         filters: [{ name: 'Cartucho DX7 (.syx)', extensions: ['syx'] }],
         properties: ['openFile'],
@@ -1052,8 +1056,8 @@ class MainWindow {
       }
     });
 
-    ipcMain.handle('zyn-import-preset', async (_event, layerId: string) => {
-      const picked = await dialog.showOpenDialog({
+    ipcMain.handle('zyn-import-preset', async (event, layerId: string) => {
+      const picked = await this.showOpenDialogFor(event, {
         title: this.t('Importar preset do Zyn'),
         filters: [{ name: 'Preset ZynAddSubFX (.xiz)', extensions: ['xiz'] }],
         properties: ['openFile'],
@@ -1293,8 +1297,8 @@ class MainWindow {
       return this.vstManager.getDrumsPosition(layerId);
     });
 
-    ipcMain.handle('drums-pick-file', async () => {
-      const result = await dialog.showOpenDialog({
+    ipcMain.handle('drums-pick-file', async (event) => {
+      const result = await this.showOpenDialogFor(event, {
         title: this.t('Escolher sample (WAV, FLAC…) ou kit SF2/SFZ'),
         defaultPath: this.soundsFolder(),
         properties: ['openFile'],
@@ -1544,6 +1548,9 @@ class MainWindow {
 
     // Relógio do servidor JACK/PipeWire (taxa e buffer são do servidor, não do app).
     ipcMain.handle('system-audio-get', () => readPipewireClock());
+    // Perfil de energia da CPU (performance evita picos de latência ao vivo).
+    ipcMain.handle('power-profile-get', () => readPowerProfile());
+    ipcMain.handle('power-profile-set', (_event, profile: string) => setPowerProfile(String(profile)));
     ipcMain.handle('system-audio-set', async (_event, patch: { quantum?: number; rate?: number }) => {
       const clock = await applyPipewireClock(patch ?? {});
       if (!clock.error) {
@@ -1597,8 +1604,15 @@ class MainWindow {
 
     ipcMain.handle('window-set-fullscreen', (_event, value: unknown) => {
       const fullscreen = value === true;
-      this.window?.setFullScreen(fullscreen);
-      return this.window?.isFullScreen() ?? false;
+      const window = this.window;
+      if (!window || window.isDestroyed()) return false;
+      // No Linux, setFullScreen(false) com a janela fora da tela cheia esconde
+      // a barra de menu (o Electron restaura um estado "antes do fullscreen"
+      // que nunca foi gravado). Toda troca de modo pede false, então só mexe
+      // quando o estado muda de verdade.
+      if (window.isFullScreen() !== fullscreen) window.setFullScreen(fullscreen);
+      if (!fullscreen) this.ensureMenuBarVisible();
+      return window.isFullScreen();
     });
 
     // === Preset Handlers (patches do concert aberto) ===
@@ -1626,6 +1640,14 @@ class MainWindow {
 
     ipcMain.handle('patch-export', (_event, presetId: string) => this.exportPatch(presetId));
     ipcMain.handle('patch-import', () => this.importPatch());
+    // Assistente de novo patch: modelos prontos e patches de outro arquivo.
+    ipcMain.handle('patch-models', () => listPatchModels());
+    ipcMain.handle('patch-from-model', (_event, category: string, name: string, setId?: string) =>
+      this.addModelPatch(String(category), String(name), typeof setId === 'string' ? setId : undefined));
+    ipcMain.handle('patch-file-pick', () => this.pickPatchFile());
+    ipcMain.handle('patch-file-import', (_event, filePath: string, ids: string[], setId?: string) =>
+      this.importPatchesFromFile(String(filePath), Array.isArray(ids) ? ids.map(String) : [],
+        typeof setId === 'string' ? setId : undefined));
     ipcMain.handle('set-export', (_event, setId: string) => this.exportSet(setId));
     ipcMain.handle('set-import', () => this.importSet());
 
@@ -1686,6 +1708,7 @@ class MainWindow {
     ipcMain.handle('template-readiness', (_event, templateId: string) => this.templateReadiness(templateId));
 
     ipcMain.handle('concert-open', () => this.openConcertDialog());
+    ipcMain.handle('concert-confirm-discard', () => this.confirmDiscard('switch'));
 
     ipcMain.handle('concert-open-recent', (_event, filePath: string) => this.openConcertPath(filePath));
 
@@ -1837,6 +1860,69 @@ class MainWindow {
       patch: preset,
     }, null, 2)}\n`, 'utf8');
     return true;
+  }
+
+  /** Posição do patch novo: fim do set escolhido (ou da lista sem set). */
+  private nextSetOrder(setId?: string): number {
+    const inSet = this.concertManager.getPresets().filter((preset) => preset.setId === setId);
+    return inSet.reduce((max, preset) => Math.max(max, (preset.setOrder ?? 0) + 1), 0);
+  }
+
+  /** Assistente: cria um patch a partir de um modelo do Full Set. */
+  private async addModelPatch(category: string, name: string, setId?: string): Promise<Preset> {
+    const state = this.concertManager.getState();
+    const { patch, missing } = buildModelPatch(this.vstManager.getScannedPlugins(), category, name, {
+      soundsFolder: this.soundsFolder(),
+      tempo: state.tempo,
+    });
+    if (!patch) {
+      throw new Error(missing.length > 0
+        ? `Falta instalar para este modelo: ${missing.join(', ')}. Use a Loja para baixar.`
+        : `Modelo não encontrado: ${name}.`);
+    }
+    const created = patchForConcert(patch, {
+      id: this.uniquePatchId(`preset_${Date.now()}`),
+      programNumber: this.nextFreeProgramNumber(),
+      setId,
+      setOrder: this.nextSetOrder(setId),
+    });
+    this.concertManager.upsertPatch(created);
+    this.sendToRenderer('preset-list', this.concertManager.getPresets());
+    return created;
+  }
+
+  /** Assistente: escolhe um concert (.pst) ou .patch e lista os patches dele. */
+  private async pickPatchFile(): Promise<{ filePath: string; patches: FilePatchSummary[] } | null> {
+    const result = await dialog.showOpenDialog(this.window!, {
+      title: this.t('Importar patch de um arquivo'),
+      properties: ['openFile'],
+      filters: [{ name: 'Concert ou patch do Preseter', extensions: ['pst', 'preseter', 'patch', 'json'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    const patches = summarizeFilePatches(fs.readFileSync(filePath, 'utf8'));
+    if (patches.length === 0) throw new Error('Este arquivo não tem patches.');
+    return { filePath, patches };
+  }
+
+  /** Assistente: traz os patches escolhidos de outro arquivo para o concert aberto. */
+  private async importPatchesFromFile(filePath: string, ids: string[], setId?: string): Promise<Preset[]> {
+    const wanted = new Set(ids);
+    const sources = readPatchesFromFile(fs.readFileSync(filePath, 'utf8'))
+      .filter((patch) => wanted.has(patch.id));
+    const imported: Preset[] = [];
+    for (const source of sources) {
+      const created = patchForConcert(source, {
+        id: this.uniquePatchId(source.id || `preset_import_${Date.now()}`),
+        programNumber: this.nextFreeProgramNumber(),
+        setId,
+        setOrder: this.nextSetOrder(setId),
+      });
+      this.concertManager.upsertPatch(created);
+      imported.push(created);
+    }
+    if (imported.length > 0) this.sendToRenderer('preset-list', this.concertManager.getPresets());
+    return imported;
   }
 
   /** Importa um patch `.patch` para o concert aberto (Fase 5.3). */
@@ -2011,7 +2097,7 @@ class MainWindow {
         continue;
       }
       const drumKitPath = nativeDrums
-        ? (samplePath || path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.musescore.path))
+        ? (samplePath || path.join(this.soundsFolder(), defaultDrumKit(this.soundsFolder()).path))
         : samplePath;
 
       let plugin: VstPluginInfo;
@@ -2388,6 +2474,8 @@ class MainWindow {
         layers: assignments.length,
         inserts: assignments.reduce((sum, item) => sum + (item.inserts?.length ?? 0), 0),
         silencePrevious,
+        // Patch aquecido: `stageLoad` é o tempo da carga no aquecimento, não desta troca.
+        warm: warm !== undefined,
         stageLoad: layerLoadMs,
         commitMs,
         phases,
@@ -2817,38 +2905,104 @@ class MainWindow {
     return this.concertManager.saveTo(finalPath);
   }
 
-  private async confirmClose(): Promise<void> {
-    if (!this.window) return;
+  private rendererRequestToken = 0;
+
+  /** Pede algo ao renderer e espera a resposta (com prazo; sem resposta = `fallback`). */
+  private askRenderer<T>(channel: string, replyChannel: string, fallback: T, timeoutMs: number): Promise<T> {
+    const window = this.window;
+    if (!window || window.isDestroyed()) return Promise.resolve(fallback);
+    const token = ++this.rendererRequestToken;
+    return new Promise<T>((resolve) => {
+      const onReply = (_event: Electron.IpcMainEvent, data: { token?: number } & Record<string, unknown>) => {
+        if (data?.token !== token) return;
+        clearTimeout(timer);
+        ipcMain.removeListener(replyChannel, onReply);
+        resolve(data as unknown as T);
+      };
+      const timer = setTimeout(() => {
+        ipcMain.removeListener(replyChannel, onReply);
+        resolve(fallback);
+      }, timeoutMs);
+      ipcMain.on(replyChannel, onReply);
+      window.webContents.send(channel, { token });
+    });
+  }
+
+  /**
+   * Alterações pendentes antes de fechar ou trocar de concert: pergunta se
+   * salva. Conta o concert e o patch em edição no Layout. Devolve false se o
+   * usuário cancelou (ou se salvar falhou).
+   */
+  private async confirmDiscard(kind: 'quit' | 'switch'): Promise<boolean> {
+    if (!this.window) return true;
+    const pending = await this.askRenderer<{ draftDirty?: boolean; draftName?: string }>(
+      'unsaved-query', 'unsaved-query-reply', { draftDirty: false }, 3000
+    );
+    const draftDirty = pending.draftDirty === true;
+    if (!draftDirty && !this.concertManager.isDirty()) return true;
+
     const { name } = this.concertManager.getState();
     const { response } = await dialog.showMessageBox(this.window, {
       type: 'warning',
-      title: this.t('Sair do Preseter'),
-      message: this.t('Salvar as alterações de "{name}" antes de sair?', { name }),
-      detail: this.t('As alterações não salvas serão perdidas.'),
+      title: kind === 'quit' ? this.t('Sair do Preseter') : this.t('Alterações não salvas'),
+      message: kind === 'quit'
+        ? this.t('Salvar as alterações de "{name}" antes de sair?', { name })
+        : this.t('Salvar as alterações de "{name}" antes de continuar?', { name }),
+      detail: draftDirty
+        ? this.t('O patch "{patch}" tem alterações que ainda não foram salvas. As alterações não salvas serão perdidas.', { patch: pending.draftName ?? '' })
+        : this.t('As alterações não salvas serão perdidas.'),
       buttons: [this.t('Salvar'), this.t('Não salvar'), this.t('Cancelar')],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
     });
 
-    if (response === 2) return;
+    if (response === 2) return false;
     // "Não salvar" é decisão do usuário: a cópia de recuperação não volta a ser oferecida.
-    if (response === 1) this.concertManager.discardRecovery();
-    if (response === 0) {
-      try {
-        const saved = await this.saveConcert(false);
-        if (!saved) return;
-      } catch (error) {
-        console.warn('[Preseter] Falha ao salvar antes de sair:', error);
-        return;
-      }
+    if (response === 1) {
+      this.concertManager.discardRecovery();
+      return true;
     }
+    try {
+      if (draftDirty) {
+        const reply = await this.askRenderer<{ saved?: boolean }>(
+          'save-draft-request', 'save-draft-reply', { saved: false }, 20000
+        );
+        if (reply.saved !== true) return false;
+        // O patch salvo chega ao main pela sincronização do concert (300 ms).
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+      const saved = await this.saveConcert(false);
+      return Boolean(saved);
+    } catch (error) {
+      console.warn('[Preseter] Falha ao salvar antes de continuar:', error);
+      return false;
+    }
+  }
 
+  private async confirmClose(): Promise<void> {
+    if (!this.window) return;
+    if (!(await this.confirmDiscard('quit'))) return;
     this.closing = true;
     this.window.close();
   }
 
   /** Texto de diálogo do sistema no idioma escolhido (português é a chave). */
+  /**
+   * Abre o diálogo de arquivo preso à janela que pediu. Sem janela dona, no
+   * Linux o diálogo pode abrir atrás do app e parecer que não abriu.
+   */
+  private async showOpenDialogFor(
+    event: Electron.IpcMainInvokeEvent,
+    options: Electron.OpenDialogOptions
+  ): Promise<Electron.OpenDialogReturnValue> {
+    const owner = BrowserWindow.fromWebContents(event.sender) ?? this.window;
+    if (!owner || owner.isDestroyed()) return dialog.showOpenDialog(options);
+    if (owner.isMinimized()) owner.restore();
+    owner.focus();
+    return dialog.showOpenDialog(owner, options);
+  }
+
   private t(text: string, params?: Record<string, string | number>): string {
     return translate(this.readPreferences().language ?? DEFAULT_LANGUAGE, text, params);
   }
@@ -2857,6 +3011,14 @@ class MainWindow {
     const language = this.readPreferences().language ?? DEFAULT_LANGUAGE;
     const t = (text: string) => translate(language, text);
     const recent = this.concertManager.getRecent();
+    // Salvar o concert dispara 'recent-changed' a cada vez; reconstruir o menu
+    // sem necessidade faz a barra sumir no Linux (GTK). Só refaz se mudou.
+    const menuSignature = JSON.stringify([language, recent.map((entry) => entry.path)]);
+    if (menuSignature === this.menuSignature && Menu.getApplicationMenu()) {
+      this.ensureMenuBarVisible();
+      return;
+    }
+    this.menuSignature = menuSignature;
     const recentNameCounts = new Map<string, number>();
     for (const entry of recent) {
       const name = path.basename(entry.path);
@@ -2947,6 +3109,17 @@ class MainWindow {
     ];
 
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    this.ensureMenuBarVisible();
+  }
+
+  private menuSignature = '';
+
+  /** Garante a barra de menu visível fora da tela cheia (no Linux ela some após trocar o menu ou sair do fullscreen). */
+  private ensureMenuBarVisible(): void {
+    const window = this.window;
+    if (!window || window.isDestroyed() || window.isFullScreen()) return;
+    window.setAutoHideMenuBar(false);
+    window.setMenuBarVisibility(true);
   }
 
   private sendMenuAction(action: MenuAction): void {
@@ -3549,7 +3722,26 @@ class MainWindow {
         return current;
       }
 
-      const devices = await this.vstManager.startAudio(options);
+      let devices = await this.vstManager.startAudio(options);
+      // Buffer 0: o JACK/PipeWire abriu sem driver ativo e o motor ficaria mudo.
+      // Tenta de novo algumas vezes, com uma pausa para o servidor de áudio subir.
+      // Na abertura do app (e na recuperação) não segura a splash: tenta em
+      // segundo plano depois que a janela aparece.
+      const deferRetry = reason === 'startup' || reason === 'engine-recovery';
+      if (deferRetry && isAudioStalled(devices) && this.stalledAudioRetries < 2) {
+        this.stalledAudioRetries += 1;
+        this.audioLog('start-retry-deferred', { reason, current: devices.current });
+        setTimeout(() => {
+          void this.retryStalledAudio(options).catch(() => undefined);
+        }, 4000).unref();
+      }
+      for (let attempt = 1; !deferRetry && attempt <= 4 && isAudioStalled(devices); attempt += 1) {
+        this.audioLog('start-retry', { reason, attempt, current: devices.current });
+        devices = await this.reopenAudioOrKill(options, reason, attempt);
+      }
+      if (isAudioStalled(devices)) {
+        this.audioLog('start-stalled', { reason, current: devices.current });
+      }
       // O motor pode ter acabado de (re)iniciar: reenvia os filtros de entrada.
       void this.applyMidiFilters();
       const resolved = resolveAudioSettings(options, devices);
@@ -3575,6 +3767,48 @@ class MainWindow {
       });
       throw error;
     }
+  }
+
+  /**
+   * Fecha e reabre o áudio. Se o motor não responder (o JACK pode travar ao
+   * reabrir logo após o boot), derruba o processo: a recuperação de queda
+   * sobe um motor novo em vez de o app ficar preso.
+   */
+  private async reopenAudioOrKill(
+    options: AudioStartOptions,
+    reason: string,
+    attempt: number
+  ): Promise<AudioDeviceSnapshot> {
+    try {
+      // Fecha antes de abrir de novo: reabrir com as mesmas opções pode não
+      // recriar o cliente JACK.
+      await this.vstManager.stopAudio().catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return await this.vstManager.startAudio(options);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.audioLog('start-retry-hung', { reason, attempt, error: message });
+      if (message.includes('Tempo esgotado')) this.vstManager.killHungEngine();
+      throw error;
+    }
+  }
+
+  /** Limite de rodadas em segundo plano: evita reiniciar o motor em loop. */
+  private stalledAudioRetries = 0;
+
+  /** Nova tentativa, em segundo plano, quando o áudio abriu com buffer 0. */
+  private retryStalledAudio(options: AudioStartOptions): Promise<void> {
+    return this.enqueueAudioOperation(async () => {
+      let devices = await this.vstManager.getAudioDevices();
+      for (let attempt = 1; attempt <= 3 && isAudioStalled(devices); attempt += 1) {
+        this.audioLog('start-retry', { reason: 'background', attempt, current: devices.current });
+        devices = await this.reopenAudioOrKill(options, 'background', attempt);
+      }
+      this.audioLog(isAudioStalled(devices) ? 'start-stalled' : 'start-retry-ok', {
+        reason: 'background',
+        current: devices.current,
+      });
+    });
   }
 
   private stopAudioLogged(reason: string): Promise<void> {

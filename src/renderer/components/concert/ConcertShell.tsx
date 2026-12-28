@@ -1,3 +1,5 @@
+import { withFreshLayerIds } from '../../../shared/layer-ids';
+import { PEDAL_OUTPUT_CC, passesMidiThru } from '../../../shared/pedal-cc';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ArpSettings,
@@ -25,7 +27,12 @@ import type {
 import { MAX_AUX_BUSES, MAX_OUTPUT_BUSES, SEND_OFF_DB, isNativeSamplerAssignment } from '@shared/types';
 import type { ExternalMidiConfig } from '@shared/external-midi';
 import { defaultAudioInput } from '@shared/audio-input';
-import { buildDuplicatedElements, moveElementsWithGroup, newGroupId } from '@shared/element-groups';
+import { buildDuplicatedElements, moveElementsWithGroup, newElementId, newGroupId } from '@shared/element-groups';
+import {
+  alignElements, distributeElements, groupElements, matchSize, nudgeElements, ungroupElements,
+  type AlignMode,
+} from '@shared/layout-arrange';
+import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 import {
   clearOverride,
   isMasked,
@@ -460,7 +467,8 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     programNumber: number,
     name?: string
   ): Preset => ({
-    ...deepClonePreset(source),
+    // Layers com id próprio: a cópia não pode dividir o layer com o original.
+    ...withFreshLayerIds(deepClonePreset(source)),
     id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     name: name ?? source.name,
     setId,
@@ -809,15 +817,9 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
           const norm = Math.max(0, Math.min(1, normalized));
           const value = min + norm * (max - min);
           setLiveValues((previous) => ({ ...previous, [element.id]: value }));
-          if (element.pluginPath && element.parameterId) {
-            const mappingMin = element.mappingMin ?? 0;
-            const mappingMax = element.mappingMax ?? 1;
-            onSetVstParameter(
-              element.pluginPath,
-              element.parameterId,
-              mappingMin + norm * (mappingMax - mappingMin)
-            );
-          }
+          // Mesmo destino do mouse (StageControl.sendValue): parâmetro por dono
+          // (layer/Master do Patch/Aux), caminho antigo, send e volume master.
+          hardwareRouteRef.current(element, value, norm);
         };
 
         if (binding.type === 'cc' && event.kind === 'cc' && binding.controllerNumber === event.number) {
@@ -950,7 +952,7 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     const set = preset?.setId ? sets.find((item) => item.id === preset.setId) : undefined;
     for (const element of preset?.layout.elements ?? []) {
       const binding = element.midiCommand;
-      if (!binding || element.midiThru !== false) continue;
+      if (!binding || passesMidiThru(element)) continue;
       const number = binding.type === 'cc'
         ? binding.controllerNumber ?? 0
         : binding.type === 'note'
@@ -2180,6 +2182,37 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     onDraftChange(next);
   };
 
+  /**
+   * Controle da tela mexido pelo controlador MIDI: manda o valor para o mesmo
+   * lugar que o mouse manda. Antes só o mapeamento antigo (`pluginPath`) era
+   * atendido, e um knob mapeado por dono (o padrão atual) só se mexia na tela.
+   * Fica numa ref porque o listener MIDI é registrado uma vez.
+   */
+  const hardwareRouteRef = useRef<(element: UiElement, value: number, norm: number) => void>(() => undefined);
+  hardwareRouteRef.current = (element, value, norm) => {
+    if (element.target === 'master-volume') {
+      const volumeDb = value <= 0 ? -60 : Math.max(-60, Math.min(12, 40 * Math.log10(value / 0.5)));
+      void setVstMasterMix({ volumeDb });
+    }
+    if (element.patchSendAux) void changePatchSend(element.patchSendAux, value);
+    // Pedal (sustain/expression/volume) aprendido num controle com outro CC:
+    // o instrumento precisa receber o CC do pedal (64/11/7).
+    const pedalCc = element.pedalKind ? PEDAL_OUTPUT_CC[element.pedalKind] : undefined;
+    const binding = element.midiCommand;
+    if (pedalCc !== undefined && !(binding?.type === 'cc' && binding.controllerNumber === pedalCc)) {
+      onMidiMessage([0xb0 | (binding?.channel ?? 0), pedalCc, Math.round(norm * 127)]);
+    }
+    if (!element.parameterId) return;
+    const mappingMin = element.mappingMin ?? 0;
+    const mappingMax = element.mappingMax ?? 1;
+    const mapped = mappingMin + norm * (mappingMax - mappingMin);
+    if (element.paramOwner) {
+      void setVstParameter(element.paramOwner, element.parameterId, mapped, element.paramSlot);
+    } else if (element.pluginPath) {
+      onSetVstParameter(element.pluginPath, element.parameterId, mapped);
+    }
+  };
+
   /** Aplica um parâmetro mapeado por owner/slot (layer, Master do Patch ou Aux). */
   const setMappedParameter = (element: UiElement, value: number) => {
     if (!element.parameterId) return;
@@ -2687,6 +2720,107 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     if (!draft) return;
     removeElements(draft.layout.elements.filter((el) => el.groupId === groupId).map((el) => el.id));
   };
+  // ── Ferramentas de arranjo do Layout (seleção por área, alinhar, agrupar…) ──
+  const layoutClipboard = useRef<UiElement[]>([]);
+  const [layoutMenu, setLayoutMenu] = useState<{ x: number; y: number; id: string | null } | null>(null);
+  const currentSelection = (): string[] =>
+    multiSelectedRef.current.length > 0 ? multiSelectedRef.current : selectedId ? [selectedId] : [];
+  const setSelection = (ids: string[]) => {
+    multiSelectedRef.current = ids;
+    setMultiSelectedIds(ids);
+    onSelectedId(ids[ids.length - 1] ?? null);
+  };
+  const selectMany = (ids: string[], additive: boolean) => {
+    setSelection(additive ? Array.from(new Set([...multiSelectedRef.current, ...ids])) : ids);
+  };
+  const arrangeElements = (change: (elements: UiElement[]) => UiElement[]) => {
+    if (!draft) return;
+    const elements = change(draft.layout.elements);
+    if (elements === draft.layout.elements) return;
+    onDraftChange({ ...draft, layout: { ...draft.layout, elements }, updatedAt: Date.now() });
+  };
+  /** Selecionados e os membros dos grupos deles, na ordem do layout. */
+  const selectionWithGroups = (): UiElement[] => {
+    if (!draft) return [];
+    const ids = new Set(currentSelection());
+    const groups = new Set(draft.layout.elements.filter((el) => ids.has(el.id) && el.groupId).map((el) => el.groupId));
+    return draft.layout.elements.filter((el) => ids.has(el.id) || (el.groupId !== undefined && groups.has(el.groupId)));
+  };
+  const copyElements = () => {
+    const picked = selectionWithGroups().filter((el) => el.type !== 'audio-input');
+    if (picked.length === 0) return;
+    layoutClipboard.current = picked.map((el) => ({ ...el }));
+    setActionNotice(picked.length === 1 ? 'Controle copiado' : `${picked.length} controles copiados`);
+  };
+  const pasteElements = (source: UiElement[] = layoutClipboard.current) => {
+    if (!draft || source.length === 0) return;
+    const groupMap = new Map<string, string>();
+    const copies = source.map((el) => {
+      const groupId = el.groupId
+        ? groupMap.get(el.groupId) ?? (groupMap.set(el.groupId, newGroupId()), groupMap.get(el.groupId)!)
+        : undefined;
+      const copy: UiElement = { ...el, id: newElementId(), x: el.x + 16, y: el.y + 16 };
+      if (groupId) copy.groupId = groupId; else delete copy.groupId;
+      return copy;
+    });
+    onDraftChange({
+      ...draft,
+      layout: { ...draft.layout, elements: [...draft.layout.elements, ...copies] },
+      updatedAt: Date.now(),
+    });
+    // Colar de novo desloca mais um passo, como num editor de formulários.
+    if (source === layoutClipboard.current) layoutClipboard.current = copies.map((el) => ({ ...el }));
+    setSelection(copies.map((el) => el.id));
+  };
+  const duplicateSelection = () => {
+    const picked = selectionWithGroups().filter((el) => el.type !== 'audio-input');
+    if (picked.length > 1) pasteElements(picked);
+    else if (selectedId) duplicateElement(selectedId);
+  };
+  const alignSelection = (mode: AlignMode) => arrangeElements((els) => alignElements(els, currentSelection(), mode));
+  const learnSelected = () => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', ctrlKey: true, bubbles: true }));
+  };
+  const layoutMenuItems = (id: string | null): ContextMenuEntry[] => {
+    const ids = currentSelection();
+    const count = id ? ids.length : 0;
+    const element = id ? draft?.layout.elements.find((el) => el.id === id) : undefined;
+    const grouped = id ? selectionWithGroups().some((el) => el.groupId) : false;
+    const paste: ContextMenuEntry = {
+      label: 'Colar', shortcut: 'Ctrl+V', disabled: layoutClipboard.current.length === 0, onSelect: () => pasteElements(),
+    };
+    const selectAll: ContextMenuEntry = {
+      label: 'Selecionar tudo', shortcut: 'Ctrl+A', onSelect: () => setSelection(draft?.layout.elements.map((el) => el.id) ?? []),
+    };
+    if (!id) return [paste, '-', selectAll];
+    return [
+      { label: 'Copiar', shortcut: 'Ctrl+C', onSelect: copyElements },
+      paste,
+      { label: 'Duplicar', shortcut: 'Ctrl+D', onSelect: duplicateSelection },
+      { label: count > 1 ? `Excluir ${count} controles` : 'Excluir', shortcut: 'Delete', danger: true, onSelect: () => removeElements(ids) },
+      '-',
+      { label: 'Agrupar', shortcut: 'Ctrl+G', disabled: count < 2, onSelect: () => arrangeElements((els) => groupElements(els, ids)) },
+      { label: 'Desagrupar', shortcut: 'Ctrl+Shift+G', disabled: !grouped, onSelect: () => arrangeElements((els) => ungroupElements(els, ids)) },
+      '-',
+      { label: 'Alinhar à esquerda', disabled: count < 2, onSelect: () => alignSelection('left') },
+      { label: 'Alinhar à direita', disabled: count < 2, onSelect: () => alignSelection('right') },
+      { label: 'Alinhar no topo', disabled: count < 2, onSelect: () => alignSelection('top') },
+      { label: 'Alinhar na base', disabled: count < 2, onSelect: () => alignSelection('bottom') },
+      { label: 'Centralizar na horizontal', disabled: count < 2, onSelect: () => alignSelection('center-h') },
+      { label: 'Centralizar na vertical', disabled: count < 2, onSelect: () => alignSelection('center-v') },
+      { label: 'Distribuir na horizontal', disabled: count < 3, onSelect: () => arrangeElements((els) => distributeElements(els, ids, 'horizontal')) },
+      { label: 'Distribuir na vertical', disabled: count < 3, onSelect: () => arrangeElements((els) => distributeElements(els, ids, 'vertical')) },
+      { label: 'Mesma largura e altura', disabled: count < 2, onSelect: () => arrangeElements((els) => matchSize(els, ids, id, 'both')) },
+      '-',
+      { label: 'Trazer para a frente', onSelect: () => bringFront(id) },
+      { label: 'Enviar para trás', onSelect: () => sendBack(id) },
+      ...(element && element.type !== 'label' && count === 1
+        ? [{ label: 'Assign MIDI (Learn)', shortcut: 'Ctrl+L', onSelect: learnSelected } as ContextMenuEntry]
+        : []),
+      '-',
+      selectAll,
+    ];
+  };
   const duplicateElement = (id: string) => {
     if (!draft) return;
     const src = draft.layout.elements.find((el) => el.id === id);
@@ -2816,6 +2950,20 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     const state = await stopPlayback();
     if (state) setPlaybackState(state);
   };
+
+  // BPM editado no patch que está tocando: vale na hora (relógio dos plugins e
+  // metrônomo), sem precisar selecionar o patch de novo.
+  const lastDraftTempoRef = useRef<{ id: string; tempo: number } | null>(null);
+  useEffect(() => {
+    if (!draft) return;
+    const previous = lastDraftTempoRef.current;
+    lastDraftTempoRef.current = { id: draft.id, tempo: draft.layout.tempo };
+    if (!previous || previous.id !== draft.id || previous.tempo === draft.layout.tempo) return;
+    if (draft.changeTempoOnSelect && draft.id === appStatus.currentPresetId) {
+      void setAppStatus({ tempo: draft.layout.tempo });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.id, draft?.layout.tempo, draft?.changeTempoOnSelect]);
 
   /** Tap Tempo compartilhado pelo atalho Ctrl+T e pela ação mapeável (6.2/4.7). */
   const tapTempo = () => {    const now = Date.now();
@@ -3040,6 +3188,34 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
           return;
         }
         return;
+      }
+      if (mode === 'layout' && draft) {
+        const mod = e.ctrlKey || e.metaKey;
+        const key = e.key.toLowerCase();
+        const selection = currentSelection();
+        if (mod && !e.shiftKey && key === 'a') {
+          e.preventDefault();
+          setSelection(draft.layout.elements.map((el) => el.id));
+          return;
+        }
+        if (mod && key === 'g' && selection.length > 0) {
+          e.preventDefault();
+          arrangeElements((els) => (e.shiftKey ? ungroupElements(els, selection) : groupElements(els, selection)));
+          setActionNotice(e.shiftKey ? 'Grupo desfeito' : 'Controles agrupados');
+          return;
+        }
+        if (mod && !e.shiftKey && key === 'c' && selection.length > 0) { e.preventDefault(); copyElements(); return; }
+        if (mod && !e.shiftKey && key === 'v' && layoutClipboard.current.length > 0) { e.preventDefault(); pasteElements(); return; }
+        if (mod && key === 'd' && selection.length > 1) { e.preventDefault(); duplicateSelection(); return; }
+        if (!mod && !e.altKey && e.key.startsWith('Arrow') && selection.length > 0) {
+          e.preventDefault();
+          const step = e.shiftKey ? 8 : 1;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          arrangeElements((els) => nudgeElements(els, selection, dx, dy));
+          return;
+        }
+        if (e.key === 'Escape' && selection.length > 0) { e.preventDefault(); selectElement(null); return; }
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         e.preventDefault();
@@ -3612,6 +3788,10 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
                         if (item) placeItems(item, x, y);
                       }}
                       onSelect={selectElement}
+                      onSelectMany={mode === 'layout' && draft ? selectMany : undefined}
+                      onContextMenu={mode === 'layout' && draft
+                        ? (id, x, y) => setLayoutMenu({ id, x, y })
+                        : undefined}
                       onMove={moveElement}
                       onResize={(id, width, height) => updateElement(id, { width, height })}
                       onMidiMessage={onMidiMessage}
@@ -3648,10 +3828,40 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
                         Visualizando patch salvo. Clique em um patch → Editar (✎) ou crie um novo para desenhar o layout.
                       </div>
                     )}
-                    {draft && mode === 'layout' && (
-                      <div className="mt-2 rounded-lg px-3 py-1.5 text-[11px]" style={{ border: '1px solid #3A3A3C', background: 'rgba(36,36,38,0.9)', color: '#9A9AA0' }}>
-                        Shift+clique seleciona vários controles; arraste um deles para mover o conjunto.
+                    {draft && mode === 'layout' && multiSelectedIds.length > 1 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1 rounded-lg px-2 py-1 text-[11px]" style={{ border: '1px solid #3A3A3C', background: 'rgba(36,36,38,0.9)', color: '#C6C6CB' }} data-arrange-toolbar>
+                        <span className="mr-1">{multiSelectedIds.length} selecionados</span>
+                        {([
+                          ['⇤', 'Alinhar à esquerda', () => alignSelection('left')],
+                          ['⇥', 'Alinhar à direita', () => alignSelection('right')],
+                          ['⤒', 'Alinhar no topo', () => alignSelection('top')],
+                          ['⤓', 'Alinhar na base', () => alignSelection('bottom')],
+                          ['↔', 'Centralizar na horizontal', () => alignSelection('center-h')],
+                          ['↕', 'Centralizar na vertical', () => alignSelection('center-v')],
+                          ['⋯', 'Distribuir na horizontal', () => arrangeElements((els) => distributeElements(els, currentSelection(), 'horizontal'))],
+                          ['⋮', 'Distribuir na vertical', () => arrangeElements((els) => distributeElements(els, currentSelection(), 'vertical'))],
+                          ['▣', 'Mesmo tamanho', () => selectedId && arrangeElements((els) => matchSize(els, currentSelection(), selectedId, 'both'))],
+                          ['⧉', 'Agrupar (Ctrl+G)', () => arrangeElements((els) => groupElements(els, currentSelection()))],
+                          ['⧈', 'Desagrupar (Ctrl+Shift+G)', () => arrangeElements((els) => ungroupElements(els, currentSelection()))],
+                        ] as Array<[string, string, () => void]>).map(([icon, title, run]) => (
+                          <button key={title} type="button" title={title} aria-label={title} className="h-6 min-w-6 rounded px-1.5 hover:bg-[#3A3A3C]" onClick={run}>
+                            {icon}
+                          </button>
+                        ))}
                       </div>
+                    )}
+                    {draft && mode === 'layout' && multiSelectedIds.length <= 1 && (
+                      <div className="mt-2 rounded-lg px-3 py-1.5 text-[11px]" style={{ border: '1px solid #3A3A3C', background: 'rgba(36,36,38,0.9)', color: '#9A9AA0' }}>
+                        Arraste no fundo para selecionar vários (ou Shift+clique, Ctrl+A). Botão direito: alinhar, agrupar, copiar. Setas movem (Shift = 8 px).
+                      </div>
+                    )}
+                    {layoutMenu && draft && mode === 'layout' && (
+                      <ContextMenu
+                        x={layoutMenu.x}
+                        y={layoutMenu.y}
+                        items={layoutMenuItems(layoutMenu.id)}
+                        onClose={() => setLayoutMenu(null)}
+                      />
                     )}
                   </>
                 )}

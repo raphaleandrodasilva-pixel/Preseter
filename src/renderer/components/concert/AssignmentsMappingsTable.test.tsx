@@ -54,6 +54,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof AssignmentsMapping
 
 function select(label: RegExp | string, value: string): void {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.blur(screen.getByLabelText(label));
 }
 
 describe('AssignmentsMappingsTable', () => {
@@ -122,7 +123,9 @@ describe('AssignmentsMappingsTable', () => {
     select('Nível', 'patch');
     select('Tipo', 'note');
     fireEvent.change(screen.getByLabelText('Canal'), { target: { value: '16' } });
+    fireEvent.blur(screen.getByLabelText('Canal'));
     fireEvent.change(screen.getByLabelText('Número'), { target: { value: '64' } });
+    fireEvent.blur(screen.getByLabelText('Número'));
     fireEvent.click(screen.getByText('Adicionar'));
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({
@@ -138,6 +141,7 @@ describe('AssignmentsMappingsTable', () => {
     select('Controle', 'knob');
     select('Tipo', 'pc');
     fireEvent.change(screen.getByLabelText('Número'), { target: { value: '200' } });
+    fireEvent.blur(screen.getByLabelText('Número'));
     fireEvent.click(screen.getByText('Adicionar'));
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({

@@ -1,4 +1,5 @@
 import React from 'react';
+import { EditableValue } from '../ui/EditableValue';
 import type { PresetPluginAssignment } from '@shared/types';
 import type { ExternalMidiConfig } from '@shared/external-midi';
 import {
@@ -114,13 +115,14 @@ export const ExternalMidiStrip: React.FC<ExternalMidiStripProps> = ({
             <label key={control.id} className="block text-[9px]" style={{ color: '#9A9AA0' }}>
               <span className="flex justify-between gap-1">
                 <span className="truncate" title={control.name}>{control.name}</span>
-                <span className="tabular-nums" style={{ color: '#E5E5EA' }}>{value}</span>
+                <EditableValue className="tabular-nums" style={{ color: '#E5E5EA' }} ariaLabel={control.name} display={String(value)} />
               </span>
               <input
                 type="range"
                 min={range.min}
                 max={range.max}
                 value={value}
+                data-default={control.default ?? range.default}
                 disabled={!enabled}
                 className="w-full disabled:opacity-40"
                 style={{ accentColor: '#FF9F0A' }}

@@ -1082,6 +1082,11 @@ export class VstManager extends EventEmitter {
     return this.engine.request('audioStart', options);
   }
 
+  /** Derruba um motor travado; a queda dispara 'engine-crashed' e a recuperação. */
+  killHungEngine(): boolean {
+    return this.engine.killHung();
+  }
+
   async stopAudio(): Promise<void> {
     await this.engine.request('audioStop', {});
   }

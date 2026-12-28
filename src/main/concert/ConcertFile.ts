@@ -4,6 +4,7 @@
  * ConcertManager (Fase 2.2).
  */
 
+import { dedupeLayerIds } from '../../shared/layer-ids';
 import {
   BusSettings,
   Concert,
@@ -195,7 +196,7 @@ export function parseConcertFile(text: string): PreseterConcertFile {
     version,
     concert: normalizeConcert(raw.concert),
     sets: normalizeSets(raw.sets),
-    patches: normalizeObjectArray<Preset>(raw.patches, 'patches'),
+    patches: dedupeLayerIds(normalizeObjectArray<Preset>(raw.patches, 'patches')),
     layout: normalizeLayout(raw.layout),
     mappings: normalizeObjectArray<ConcertMapping>(raw.mappings, 'mappings'),
   };

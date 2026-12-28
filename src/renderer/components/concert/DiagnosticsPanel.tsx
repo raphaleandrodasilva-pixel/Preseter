@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { EngineDiagnostics } from '@shared/types';
-import { LIMITER_WARN_DB, LOAD_DANGER, LOAD_WARN, roleLabel, summarizeDiagnostics, type DiagnosticsSummary } from './diagnostics';
+import { LIMITER_WARN_DB, LOAD_DANGER, LOAD_WARN, isRealtime, realtimeLabel, roleLabel, summarizeDiagnostics, type DiagnosticsSummary } from './diagnostics';
 
 const POLL_MS = 1000;
 
@@ -49,6 +49,16 @@ export const DiagnosticsPanel: React.FC = () => {
     };
   }, []);
 
+  // Perfil de energia da CPU: lido ao abrir (muda raramente).
+  const [power, setPower] = useState<{ supported: boolean; profile: string | null; available: string[]; error?: string } | null>(null);
+  useEffect(() => {
+    void window.electronAPI.powerProfileGet?.().then(setPower).catch(() => setPower(null));
+  }, []);
+  const usePerformance = async () => {
+    const next = await window.electronAPI.powerProfileSet?.('performance');
+    if (next) setPower(next);
+  };
+
   const audio = data?.running ? data.audio : null;
   const label = { color: '#9A9AA0' };
 
@@ -89,6 +99,10 @@ export const DiagnosticsPanel: React.FC = () => {
                 <span style={{ color: (audio.limiterReductionDb ?? 0) >= LIMITER_WARN_DB ? levelColor.warn : undefined }}>
                   {(audio.limiterReductionDb ?? 0) > 0.05 ? `−${(audio.limiterReductionDb ?? 0).toFixed(1)} dB` : 'sem atuar'}
                 </span>
+                <span style={label}>Prioridade do áudio</span>
+                <span data-testid="diagnostics-realtime" style={{ color: audio.realtime && !isRealtime(audio.realtime) && audio.realtime !== 'pending' && audio.realtime !== 'unknown' ? levelColor.warn : undefined }}>
+                  {realtimeLabel(audio.realtime, audio.realtimePriority)}
+                </span>
                 <span style={label}>Falhas aprox.</span>
                 <span style={{ color: summary.newXruns > 0 ? levelColor.danger : undefined }}>
                   {audio.xruns} · maior intervalo {audio.maxGapMs.toFixed(1)} ms
@@ -100,6 +114,20 @@ export const DiagnosticsPanel: React.FC = () => {
           )}
 
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-200">
+            {power?.supported && power.profile && (
+              <>
+                <span style={label}>Perfil de energia</span>
+                <span className="flex items-center gap-2" data-testid="diagnostics-power">
+                  <span style={{ color: power.profile === 'performance' ? undefined : levelColor.warn }}>{power.profile}</span>
+                  {power.profile !== 'performance' && power.available.includes('performance') && (
+                    <button type="button" className="rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: '#0A84FF', color: '#fff' }} onClick={() => void usePerformance()}>
+                      Usar performance
+                    </button>
+                  )}
+                  {power.error && <span className="text-[10px]" style={{ color: levelColor.danger }}>{power.error}</span>}
+                </span>
+              </>
+            )}
             <span style={label}>Memória do motor</span>
             <span>{summary.rssMb !== null ? `${summary.rssMb} MB` : '—'}</span>
             <span style={label}>CPU do motor</span>

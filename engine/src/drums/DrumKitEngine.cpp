@@ -483,7 +483,7 @@ void DrumKitEngine::render (juce::AudioBuffer<float>& audio, int startSample, in
 
         const auto& region = regions[(size_t) voice.regionIndex];
         const auto* sample = voice.source->getSample (region.sample);
-        if (sample == nullptr || sample->pcm == nullptr)
+        if (sample == nullptr || ! sample->hasData())
         {
             voice.active = false;
             continue;
@@ -526,15 +526,15 @@ void DrumKitEngine::render (juce::AudioBuffer<float>& audio, int startSample, in
             float value;
             if (sample->channels == 1)
             {
-                const float a = sample->pcm[frame];
-                const float b = sample->pcm[frame + 1];
+                const float a = sample->at (frame);
+                const float b = sample->at (frame + 1);
                 value = (a + (b - a) * fraction) / 32768.0f;
             }
             else
             {
                 const auto index = frame * 2;
-                const float a = (sample->pcm[index] + sample->pcm[index + 1]) * 0.5f;
-                const float b = (sample->pcm[index + 2] + sample->pcm[index + 3]) * 0.5f;
+                const float a = (sample->at (index) + sample->at (index + 1)) * 0.5f;
+                const float b = (sample->at (index + 2) + sample->at (index + 3)) * 0.5f;
                 value = (a + (b - a) * fraction) / 32768.0f;
             }
 

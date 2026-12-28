@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { EditableValue } from '../ui/EditableValue';
 import type { ArpMode, ArpRate, ArpSettings } from '@shared/types';
 
 interface ArpeggiatorModalProps {
@@ -126,26 +127,28 @@ export const ArpeggiatorModal: React.FC<ArpeggiatorModalProps> = ({
             Hold / latch
           </label>
           <label className="col-span-2 text-[11px]" style={{ color: '#9A9AA0' }}>
-            Gate <span className="float-right" style={{ color: '#C6C6CB' }}>{Math.round(settings.gate)}%</span>
+            Gate <EditableValue className="float-right" style={{ color: '#C6C6CB' }} ariaLabel="Gate" display={`${Math.round(settings.gate)}%`} />
             <input
               type="range"
               min={10}
               max={100}
               step={1}
               value={settings.gate}
+              data-default={50}
               onChange={(event) => update({ gate: Number(event.target.value) })}
               className="mt-1 w-full"
               style={{ accentColor: '#FF9F0A' }}
             />
           </label>
           <label className="col-span-2 text-[11px]" style={{ color: '#9A9AA0' }}>
-            Swing <span className="float-right" style={{ color: '#C6C6CB' }}>{Math.round(settings.swing)}%</span>
+            Swing <EditableValue className="float-right" style={{ color: '#C6C6CB' }} ariaLabel="Swing" display={`${Math.round(settings.swing)}%`} />
             <input
               type="range"
               min={0}
               max={75}
               step={1}
               value={settings.swing}
+              data-default={0}
               onChange={(event) => update({ swing: Number(event.target.value) })}
               className="mt-1 w-full"
               style={{ accentColor: '#FF9F0A' }}

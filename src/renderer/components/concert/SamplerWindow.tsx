@@ -3,6 +3,8 @@ import type { PresetPluginAssignment } from '@shared/types';
 import { SEND_OFF_DB } from '@shared/types';
 import type { EngineParameter } from '@shared/engine-protocol';
 import { useAppContext } from '../../context/AppContext';
+import { Wheel } from '../stage/KeyboardControl';
+import { useMidiWheels } from '../../hooks/useMidiWheels';
 
 interface SamplerRegion {
   keyLow: number;
@@ -193,6 +195,8 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  /** Banco mostrado na lista ('all' = todos). SF2 GS/XG têm dezenas de bancos. */
+  const [bankFilter, setBankFilter] = useState<'all' | number>('all');
   const [notice, setNotice] = useState<string | null>(null);
   const [pan, setPan] = useState(assignment.mix?.pan ?? 0);
   const [reverbDb, setReverbDb] = useState(assignment.sends?.[0] ?? SEND_OFF_DB);
@@ -271,9 +275,26 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
 
   const filteredPresets = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const list = term ? presets.filter((preset) => preset.name.toLowerCase().includes(term)) : presets;
-    return list.slice(0, 400).map((preset) => ({ ...preset, index: presets.indexOf(preset) }));
-  }, [presets, search]);
+    const list = presets
+      .map((preset, index) => ({ ...preset, index }))
+      .filter((preset) => bankFilter === 'all' || preset.bank === bankFilter)
+      .filter((preset) => !term || preset.name.toLowerCase().includes(term));
+    // Ordem do teclado: banco e depois número do programa (o SF2 pode vir fora de ordem).
+    list.sort((a, b) => a.bank - b.bank || a.program - b.program || a.index - b.index);
+    return list.slice(0, 1000);
+  }, [presets, search, bankFilter]);
+
+  /** Bancos do arquivo com a contagem de cada um, para o seletor. */
+  const bankCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const preset of presets) counts.set(preset.bank, (counts.get(preset.bank) ?? 0) + 1);
+    return Array.from(counts.entries()).sort(([a], [b]) => a - b);
+  }, [presets]);
+
+  // Arquivo novo: volta para "todos" se o banco escolhido não existe nele.
+  useEffect(() => {
+    if (bankFilter !== 'all' && !bankCounts.some(([bank]) => bank === bankFilter)) setBankFilter('all');
+  }, [bankCounts, bankFilter]);
 
   const presetGroups = useMemo(() => {
     const groups = new Map<number, typeof filteredPresets>();
@@ -285,7 +306,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
     return Array.from(groups.entries()).sort(([a], [b]) => a - b);
   }, [filteredPresets]);
 
-  useEffect(() => setCursor(0), [search]);
+  useEffect(() => setCursor(0), [search, bankFilter]);
 
   const param = useCallback(
     (name: string) => params.find((item) => item.name.toLowerCase() === name.toLowerCase()),
@@ -335,13 +356,18 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
         const next = [entry, ...recents.filter((item) => !(item.file === file && item.program === index))].slice(0, 12);
         setRecents(next);
         localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-        onUpdate({ programIndex: presets[index]?.program ?? index, bank: presets[index]?.bank ?? 0 });
+        // O motor religa os loops ao trocar de instrumento; o patch salvo também.
+        onUpdate({
+          programIndex: presets[index]?.program ?? index,
+          bank: presets[index]?.bank ?? 0,
+          ...(assignment.sampler ? { sampler: { ...assignment.sampler, loop: true } } : {}),
+        });
         setNotice(`Instrumento: ${presets[index]?.name ?? ''}`);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Falha ao trocar o instrumento.');
       }
     },
-    [file, fileName, info?.name, layerId, onUpdate, presets, recents, refresh]
+    [assignment.sampler, file, fileName, info?.name, layerId, onUpdate, presets, recents, refresh]
   );
 
   const reloadFile = useCallback(
@@ -349,8 +375,9 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
       try {
         setLoading(true);
         try {
+          // Arquivo novo: os loops dele valem (o "loop desligado" era do arquivo anterior).
           await window.electronAPI.samplerReload(layerId, path, {
-            loop: assignment.sampler?.loop ?? true,
+            loop: true,
             polyphony: assignment.sampler?.polyphony ?? 64,
             programIndex: program,
             bank: 0,
@@ -362,7 +389,12 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
           if (!loaded) throw reloadError;
           if (program > 0) await window.electronAPI.vstSetProgram(layerId, program);
         }
-        onUpdate({ samplePath: path, programIndex: program, bank: 0 });
+        onUpdate({
+          samplePath: path,
+          programIndex: program,
+          bank: 0,
+          ...(assignment.sampler ? { sampler: { ...assignment.sampler, loop: true } } : {}),
+        });
         await refresh();
         setNotice('Arquivo carregado.');
       } catch (cause) {
@@ -371,7 +403,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
         setLoading(false);
       }
     },
-    [assignment.sampler?.loop, assignment.sampler?.polyphony, layerId, onLoadFile, onUpdate, refresh]
+    [assignment.sampler, layerId, onLoadFile, onUpdate, refresh]
   );
 
   const openFile = async () => {
@@ -413,6 +445,23 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
     }
   }
 
+  // Rodas de expressão: pitch bend (com mola, volta ao centro) e modulação
+  // (vibrato no sampler). Vão para o patch atual pelo mesmo caminho do teclado.
+  const [pitchBend, setPitchBend] = useState(0);
+  const [modulation, setModulation] = useState(0);
+  const sendPitchBend = (value: number) => {
+    setPitchBend(value);
+    const raw = Math.max(0, Math.min(16383, Math.round(8192 + value * 8191)));
+    void window.electronAPI.engineMidi([0xe0, raw & 0x7f, (raw >> 7) & 0x7f]);
+  };
+  const sendModulation = (value: number) => {
+    setModulation(value);
+    void window.electronAPI.engineMidi([0xb0, 1, Math.round(value * 127)]);
+  };
+
+  // As rodas da tela acompanham as do teclado MIDI.
+  useMidiWheels(setPitchBend, setModulation);
+
   const renderControl = (
     label: string,
     paramName: string,
@@ -435,6 +484,8 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
           max={1}
           step={0.001}
           value={normalized}
+          data-default={target?.defaultValue ?? normalizeFor(min, max, fallback ?? 0)}
+          title="Duplo clique volta ao padrão"
           disabled={!target}
           aria-label={`${label} slider`}
           onChange={(event) => void setParam(paramName, Number(event.target.value))}
@@ -555,6 +606,22 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
                 className="w-full rounded-lg px-2 py-1.5 text-[11px] text-white outline-none"
                 style={{ background: '#2C2C2E', border: '1px solid #3A3A3C' }}
               />
+              {tab === 'instrumentos' && bankCounts.length > 1 && (
+                <select
+                  aria-label="Banco"
+                  value={bankFilter === 'all' ? 'all' : String(bankFilter)}
+                  onChange={(event) => setBankFilter(event.target.value === 'all' ? 'all' : Number(event.target.value))}
+                  className="mt-1 w-full rounded-lg px-2 py-1 text-[10px] text-white outline-none"
+                  style={{ background: '#2C2C2E', border: '1px solid #3A3A3C' }}
+                >
+                  <option value="all">Todos os bancos ({presets.length} instrumentos)</option>
+                  {bankCounts.map(([bank, count]) => (
+                    <option key={bank} value={bank}>
+                      Banco {bank}{bank === 128 ? ' · bateria' : ''} ({count})
+                    </option>
+                  ))}
+                </select>
+              )}
               {tab === 'instrumentos' && filteredPresets.length > 0 && (
                 <div className="mt-1 truncate text-[9px]" style={{ color: '#6E6E73' }}>
                   {filteredPresets[Math.min(cursor, filteredPresets.length - 1)]?.name}
@@ -578,7 +645,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
               {tab === 'instrumentos' && presetGroups.map(([bank, group]) => (
                 <div key={bank}>
                   <div className="sticky top-0 z-10 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide" style={{ background: '#1C1C1E', color: '#6E6E73' }}>
-                    Banco {bank} · {group.length} instrumento(s)
+                    Banco {bank}{bank === 128 ? ' · bateria' : ''} · {group.length} instrumento(s)
                   </div>
                   {group.map((preset) => {
                     const flatIndex = filteredPresets.indexOf(preset);
@@ -717,7 +784,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
               {renderControl('Volume', 'Ganho', -24, 12, 1, 'dB')}
               <div className="flex min-w-[110px] flex-1 flex-col gap-1 rounded-lg px-2 py-2" style={{ background: '#232325', border: '1px solid #3A3A3C' }}>
                 <span className="text-[9px] uppercase tracking-wide" style={{ color: '#8E8E93' }}>Pan</span>
-                <input type="range" min={-1} max={1} step={0.01} value={pan} aria-label="Pan slider" onChange={(event) => { const value = Number(event.target.value); setPan(value); void setVstLayerMix(layerId, { pan: value }); onUpdate({ mix: { volumeDb: 0, muted: false, solo: false, ...(assignment.mix ?? {}), pan: value } }); }} className="h-1 w-full" style={{ accentColor: '#0A84FF' }} />
+                <input type="range" min={-1} max={1} step={0.01} value={pan} data-default={0} aria-label="Pan slider" onChange={(event) => { const value = Number(event.target.value); setPan(value); void setVstLayerMix(layerId, { pan: value }); onUpdate({ mix: { volumeDb: 0, muted: false, solo: false, ...(assignment.mix ?? {}), pan: value } }); }} className="h-1 w-full" style={{ accentColor: '#0A84FF' }} />
                 <NumberField
                   value={Math.round(pan * 100)}
                   min={-100}
@@ -749,11 +816,14 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
                   {info?.voices ?? 0}/{polyphonyValue}
                 </span>
               </div>
+              {/* Envelope na ordem ADSR: ataque, decay, sustain e release. */}
               {renderControl('Ataque', 'Ataque', 0, 2, 2, 's')}
+              {renderControl('Decay', 'Decay', 0, 5, 2, 's')}
+              {renderControl('Sustain', 'Sustain', 0, 1, 0, '%', 100)}
               {renderControl('Release', 'Release', 0, 5, 2, 's')}
               <div className="flex min-w-[110px] flex-1 flex-col gap-1 rounded-lg px-2 py-2" style={{ background: '#232325', border: '1px solid #3A3A3C' }}>
                 <span className="text-[9px] uppercase tracking-wide" style={{ color: '#8E8E93' }}>Reverb</span>
-                <input type="range" min={-60} max={0} step={0.5} value={reverbDb} aria-label="Reverb slider" onChange={(event) => { const value = Number(event.target.value); setReverbDb(value); void setVstSend(layerId, 1, value); onUpdate({ sends: [value, ...(assignment.sends ?? []).slice(1)] }); }} className="h-1 w-full" style={{ accentColor: '#0A84FF' }} />
+                <input type="range" min={-60} max={0} step={0.5} value={reverbDb} data-default={-60} aria-label="Reverb slider" onChange={(event) => { const value = Number(event.target.value); setReverbDb(value); void setVstSend(layerId, 1, value); onUpdate({ sends: [value, ...(assignment.sends ?? []).slice(1)] }); }} className="h-1 w-full" style={{ accentColor: '#0A84FF' }} />
                 <NumberField
                   value={reverbDb}
                   min={-60}
@@ -769,7 +839,55 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
                   }}
                 />
               </div>
-              {renderControl('Sustain', 'Sustain', 0, 1, 0, '%', 100)}
+            </section>
+
+            {/* Expressão */}
+            <section
+              className="flex items-center gap-5 rounded-lg px-4 py-3"
+              style={{ background: '#232325', border: '1px solid #3A3A3C' }}
+              aria-label="Expressão"
+            >
+              <div className="flex items-end gap-4">
+                <div className="flex flex-col items-center gap-1">
+                  <Wheel
+                    label="Pitch"
+                    value={pitchBend}
+                    springy
+                    showLabel={false}
+                    onChange={sendPitchBend}
+                    onRelease={() => sendPitchBend(0)}
+                  />
+                  <span className="text-[9px] uppercase tracking-wide" style={{ color: '#8E8E93' }}>Pitch bend</span>
+                  <span className="text-[10px] font-semibold text-white">
+                    {pitchBend === 0 ? '0' : `${pitchBend > 0 ? '+' : ''}${(pitchBend * 2).toFixed(1)} st`}
+                  </span>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+                  <Wheel
+                    label="Modulação"
+                    value={modulation}
+                    springy={false}
+                    showLabel={false}
+                    onChange={sendModulation}
+                  />
+                  <span className="text-[9px] uppercase tracking-wide" style={{ color: '#8E8E93' }}>Modulação</span>
+                  <span className="text-[10px] font-semibold text-white">{Math.round(modulation * 100)}%</span>
+                </div>
+              </div>
+              <div className="min-w-0 flex-1 space-y-2 text-[10px]" style={{ color: '#9A9AA0' }}>
+                <p className="text-[11px] font-semibold" style={{ color: '#EDEDEF' }}>Expressão</p>
+                <p>Arraste a roda para cima ou para baixo enquanto toca.</p>
+                <p><strong style={{ color: '#C6C6CB' }}>Pitch bend</strong> dobra a afinação até 2 semitons e volta ao centro ao soltar.</p>
+                <p><strong style={{ color: '#C6C6CB' }}>Modulação</strong> adiciona vibrato e fica onde você deixar.</p>
+                <button
+                  type="button"
+                  className="hw-button px-3 py-1 text-[10px]"
+                  onClick={() => { sendPitchBend(0); sendModulation(0); }}
+                  disabled={pitchBend === 0 && modulation === 0}
+                >
+                  Zerar rodas
+                </button>
+              </div>
             </section>
 
             {/* Licença */}

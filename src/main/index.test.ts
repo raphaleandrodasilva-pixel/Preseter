@@ -28,8 +28,13 @@ afterAll(() => {
 
 describe('main process IPC wiring', () => {
   it('registers the complete renderer contract', () => {
-    expect(handlers.size).toBe(140);
+    expect(handlers.size).toBe(147);
     for (const channel of [
+      'patch-models',
+      'patch-from-model',
+      'patch-file-pick',
+      'patch-file-import',
+      'concert-confirm-discard',
       'concert-prepare-cancel',
       'get-app-version',
       'midi-program-change',
@@ -112,6 +117,27 @@ describe('main process IPC wiring', () => {
       recordingBitrate: 320,
     });
     expect(call('concert-templates').length).toBeGreaterThan(0);
+  });
+
+  it('creates a patch from a wizard model into the open concert', async () => {
+    const models = call('patch-models') as Array<{ category: string; name: string }>;
+    expect(models.length).toBeGreaterThan(10);
+    let created: any = null;
+    for (const model of models) {
+      try {
+        created = await call('patch-from-model', model.category, model.name);
+        break;
+      } catch (error) {
+        expect(String(error)).toMatch(/Falta instalar|não encontrado/);
+      }
+    }
+    expect(created).toMatchObject({ programNumber: expect.any(Number) });
+    expect(created.layout.elements.length).toBeGreaterThan(0);
+    const listed = call('preset-list') as Array<{ id: string }>;
+    expect(listed.some((preset) => preset.id === created.id)).toBe(true);
+    await expect(call('patch-from-model', 'Nada', 'Nada')).rejects.toThrow(/Modelo não encontrado/);
+    // Limpa para não mudar o que o Program Change 0 encontra nos testes seguintes.
+    await call('preset-delete', created.id);
   });
 
   it('validates and acknowledges MIDI program changes', async () => {

@@ -115,6 +115,7 @@ const MdaKnob: React.FC<{
       learnKey={name}
       value={value}
       display={format(value)}
+      format={format}
       onChange={(next) => void setNamed(name, next)}
       onReset={fallback === undefined ? undefined : () => void setNamed(name, fallback)}
     />
@@ -713,6 +714,8 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                           max={8}
                           step={1}
                           value={raw}
+                          data-default={defaultOf(name) === undefined ? undefined : Math.round((defaultOf(name) as number) * 8)}
+                          title="Duplo clique volta ao padrão"
                           onChange={(event) => void setPhysical(name, Number(event.target.value), 8)}
                           aria-label={label}
                           className="h-28 w-4"
@@ -939,6 +942,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                       label="Taxa do LFO"
                       value={valueOf('LFO Rate')}
                       display={`${Math.exp(6.22 * valueOf('LFO Rate') - 2.61).toFixed(2)} Hz`}
+                      format={(position) => `${Math.exp(6.22 * position - 2.61).toFixed(2)} Hz`}
                       onChange={(value) => void setNamed('LFO Rate', value)}
                       onReset={() => {
                         const fallback = defaultOf('LFO Rate');

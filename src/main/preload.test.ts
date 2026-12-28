@@ -118,6 +118,8 @@ describe('preload electronAPI', () => {
 
     for (const [name, method] of Object.entries(api)) {
       if (!name.startsWith('on')) continue;
+      // Pedidos do main com resposta: testados à parte.
+      if (name === 'onUnsavedQuery' || name === 'onSaveDraftRequest') continue;
       on.mockClear();
       const callback = vi.fn();
       method(callback);
@@ -158,6 +160,18 @@ describe('preload electronAPI', () => {
       api[name](vi.fn());
       expect(on).toHaveBeenCalledWith(channel, expect.any(Function));
     }
+  });
+
+  it('answers main-process requests for unsaved changes and draft saving', async () => {
+    const { api, on, send } = loadPreload();
+    api.onUnsavedQuery(async () => ({ draftDirty: true, draftName: 'Piano' }));
+    expect(on).toHaveBeenCalledWith('unsaved-query', expect.any(Function));
+    (on.mock.calls.at(-1)![1] as (event: unknown, data: unknown) => void)({}, { token: 7 });
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith('unsaved-query-reply', { token: 7, draftDirty: true, draftName: 'Piano' }));
+    api.onSaveDraftRequest(async () => { throw new Error('x'); });
+    (on.mock.calls.at(-1)![1] as (event: unknown, data: unknown) => void)({}, { token: 8 });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith('save-draft-reply', { token: 8, saved: false }));
   });
 
   it('stringifies plugin ids for onPluginUnloaded', () => {

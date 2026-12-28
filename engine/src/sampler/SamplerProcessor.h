@@ -176,6 +176,9 @@ private:
     float modWheel = 0.0f;
     float expression = 1.0f;
     float expressionSmoothed = 1.0f;
+    /** CC7 e CC11 já na curva (valor²); `expression` é o produto dos dois. */
+    float channelVolume = 1.0f;
+    float expressionCc = 1.0f;
     double vibratoPhase = 0.0;
     std::atomic<int> activeVoices { 0 };
     std::atomic<int> maxVoices { 64 };

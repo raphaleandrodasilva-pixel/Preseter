@@ -12,13 +12,33 @@ namespace preseter
 {
 namespace sampler
 {
-/** PCM 16 bits intercalado, lido direto de um arquivo mapeado em memória. */
+/**
+ * PCM intercalado, lido direto de um arquivo mapeado em memória: 16 bits
+ * (SF2 e fontes de 16 bits) ou 24 bits empacotados (FLAC/WAV de 24 bits, como
+ * o Salamander), para não perder resolução na conversão do cache.
+ */
 struct Sample
 {
     std::shared_ptr<juce::MemoryMappedFile> map;
     const juce::int16* pcm = nullptr;
+    const juce::uint8* pcm24 = nullptr;
     int channels = 1;
     juce::int64 frames = 0;
+
+    bool hasData() const noexcept { return pcm != nullptr || pcm24 != nullptr; }
+    int bitsPerSample() const noexcept { return pcm24 != nullptr ? 24 : 16; }
+
+    /** Valor do índice intercalado `i` na escala de 16 bits (±32768), com a fração dos 24 bits. */
+    inline float at (juce::int64 i) const noexcept
+    {
+        if (pcm24 != nullptr)
+        {
+            const auto* p = pcm24 + i * 3;
+            const auto packed = (juce::uint32) p[0] << 8 | (juce::uint32) p[1] << 16 | (juce::uint32) p[2] << 24;
+            return (float) ((juce::int32) packed >> 8) * (1.0f / 256.0f);
+        }
+        return (float) pcm[i];
+    }
 };
 
 /** Uma zona tocável: faixa de teclas/velocity, sample e parâmetros de som. */

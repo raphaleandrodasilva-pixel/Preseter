@@ -15,6 +15,7 @@ import {
 import type { Insert, PreseterConcertFile, PresetPluginAssignment } from '../../shared/types';
 import { parseConcertFile } from '../concert/ConcertFile';
 import { findEffectPlugin, type BuildCollectionResult, type CollectionPlugin } from '../collection/generateCollection';
+import { defaultDrumKit } from '../drum-kit';
 
 export type LibraryPlugin = CollectionPlugin & { format?: string };
 
@@ -234,7 +235,7 @@ export function resolveConcertSnapshot (
   };
   const sampleProblem = (layer: PresetPluginAssignment): string | null => {
     const isDrums = layer.pluginId === 'preseter.drums';
-    const relative = layer.samplePath || (isDrums ? SAMPLE_LIBRARY_FILES.musescore.path : '');
+    const relative = layer.samplePath || (isDrums ? defaultDrumKit(environment.soundsFolder).path : '');
     if (!relative || existsSync(path.join(environment.soundsFolder, relative))) return null;
     const label = Object.values(SAMPLE_LIBRARY_FILES).find((item) => item.path === relative)?.name
       ?? path.basename(relative);

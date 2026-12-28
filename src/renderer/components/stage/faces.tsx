@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { MidiBinding, PlaybackState } from '@shared/types';
 import { subscribeMidiActivity } from '../../services/midi-activity';
+import { EditableValue } from '../ui/EditableValue';
+
+/** Valor embaixo do controle: com `onEdit`, um clique abre a digitação. */
+const ValueBadge: React.FC<{ text: string; label: string; className?: string; onEdit?: (typed: number) => void }> = ({
+  text, label, className = 'hw-badge mt-1', onEdit,
+}) => (onEdit
+  ? <EditableValue display={text} ariaLabel={`Valor de ${label}`} className={className} onCommit={onEdit} />
+  : <span className={className}>{text}</span>);
 
 /**
  * Faces — fonte única do desenho dos controles de hardware.
@@ -20,7 +28,9 @@ export const KnobFace: React.FC<{
   /** Texto do valor (ex.: "-12,0 dB"); sem ele, mostra a porcentagem. */
   valueText?: string;
   bodyProps?: React.HTMLAttributes<HTMLDivElement>;
-}> = ({ label, norm, valueText, bodyProps }) => (
+  /** Valor digitado no número exibido (na unidade do texto: % ou dB). */
+  onEditValue?: (typed: number) => void;
+}> = ({ label, norm, valueText, bodyProps, onEditValue }) => (
   <>
     <div className="hw-knobface relative mb-1 h-14 w-14">
       {Array.from({ length: TICK_COUNT }).map((_, i) => {
@@ -73,7 +83,7 @@ export const KnobFace: React.FC<{
       </div>
     </div>
     <span className="hw-label">{label}</span>
-    <span className="hw-badge mt-1">{valueText ?? pct(norm)}</span>
+    <ValueBadge text={valueText ?? pct(norm)} label={label} onEdit={onEditValue} />
   </>
 );
 
@@ -82,7 +92,8 @@ export const FaderFace: React.FC<{
   norm: number;
   valueText?: string;
   trackProps?: React.HTMLAttributes<HTMLDivElement>;
-}> = ({ label, norm, valueText, trackProps }) => {
+  onEditValue?: (typed: number) => void;
+}> = ({ label, norm, valueText, trackProps, onEditValue }) => {
   const n = Math.max(0, Math.min(1, norm));
   return (
     <>
@@ -106,7 +117,7 @@ export const FaderFace: React.FC<{
         />
       </div>
       <span className="hw-label">{label}</span>
-      <span className="hw-badge mt-1">{valueText ?? pct(n)}</span>
+      <ValueBadge text={valueText ?? pct(n)} label={label} onEdit={onEditValue} />
     </>
   );
 };
@@ -116,7 +127,8 @@ export const SliderFace: React.FC<{
   norm: number;
   valueText?: string;
   trackProps?: React.HTMLAttributes<HTMLDivElement>;
-}> = ({ label, norm, valueText, trackProps }) => {
+  onEditValue?: (typed: number) => void;
+}> = ({ label, norm, valueText, trackProps, onEditValue }) => {
   const n = Math.max(0, Math.min(1, norm));
   return (
     <>
@@ -140,7 +152,7 @@ export const SliderFace: React.FC<{
         />
       </div>
       <span className="hw-label">{label}</span>
-      <span className="hw-badge mt-1">{valueText ?? pct(n)}</span>
+      <ValueBadge text={valueText ?? pct(n)} label={label} onEdit={onEditValue} />
     </>
   );
 };
@@ -210,7 +222,8 @@ export const DrawbarFace: React.FC<{
   value: number;
   max?: number;
   trackProps?: React.HTMLAttributes<HTMLDivElement>;
-}> = ({ label, value, max = 8, trackProps }) => {
+  onEditValue?: (typed: number) => void;
+}> = ({ label, value, max = 8, trackProps, onEditValue }) => {
   const steps = Math.max(1, Math.round(max));
   const current = Math.max(0, Math.min(steps, Math.round(value)));
   const n = current / steps;
@@ -250,7 +263,7 @@ export const DrawbarFace: React.FC<{
         />
       </div>
       <span className="hw-label" style={{ fontSize: 9 }}>{label}</span>
-      <span className="hw-badge mt-0.5">{current}</span>
+      <ValueBadge text={String(current)} label={label} className="hw-badge mt-0.5" onEdit={onEditValue} />
     </>
   );
 };

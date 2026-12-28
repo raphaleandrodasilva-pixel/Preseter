@@ -90,11 +90,13 @@ const plugins = [
   },
 ];
 
-/** Cria a pasta de sons com as três bibliotecas usadas pela Factory 40. */
+/** Cria a pasta de sons com as bibliotecas usadas pela Factory 40 (inclui o SGM da bateria). */
 function makeSoundsFolder(): string {
   const sounds = makeTempDir();
   fs.mkdirSync(path.join(sounds, 'MuseScore_General'), { recursive: true });
   fs.writeFileSync(path.join(sounds, 'MuseScore_General', 'MuseScore_General.sf2'), 'fake');
+  fs.mkdirSync(path.join(sounds, 'Archive', 'SGM'), { recursive: true });
+  fs.writeFileSync(path.join(sounds, 'Archive', 'SGM', 'SGM-V2.01.sf2'), 'fake');
   fs.mkdirSync(path.join(sounds, 'Sonatina'), { recursive: true });
   fs.writeFileSync(path.join(sounds, 'Sonatina', 'Sonatina_Symphonic_Orchestra.sf2'), 'fake');
   fs.mkdirSync(path.join(sounds, 'Salamander', 'SalamanderGrandPiano-master'), { recursive: true });
@@ -683,6 +685,39 @@ describe('verificação de SoundFont', () => {
       const status = installer.status(items).find((item) => item.id === 'sonatina');
       expect(status?.status).toBe('missing');
       expect(status?.message).toMatch(/incompleto/i);
+    } finally {
+      removeTempDir(sounds);
+    }
+  });
+});
+
+describe('bateria do Full Set', () => {
+  const kitOf = (file: ReturnType<typeof buildCollectionConcert>['file']) =>
+    file.patches.find((patch) => patch.name === 'Acoustic Rock Kit')?.plugins?.[0]?.samplePath;
+
+  it('usa o SGM quando ele está instalado', () => {
+    const sounds = makeTempDir('preseter-sgm-');
+    try {
+      for (const rel of ['Archive/SGM/SGM-V2.01.sf2', 'MuseScore_General/MuseScore_General.sf2']) {
+        fs.mkdirSync(path.dirname(path.join(sounds, rel)), { recursive: true });
+        fs.writeFileSync(path.join(sounds, rel), 'x');
+      }
+      const { file } = buildCollectionConcert(plugins, { soundsFolder: sounds });
+      expect(kitOf(file)).toContain('SGM-V2.01.sf2');
+    } finally {
+      removeTempDir(sounds);
+    }
+  });
+
+  it('sem o SGM o kit acústico acusa a biblioteca faltando', () => {
+    const sounds = makeTempDir('preseter-sgm-');
+    try {
+      const rel = 'MuseScore_General/MuseScore_General.sf2';
+      fs.mkdirSync(path.dirname(path.join(sounds, rel)), { recursive: true });
+      fs.writeFileSync(path.join(sounds, rel), 'x');
+      const { file, missing } = buildCollectionConcert(plugins, { soundsFolder: sounds });
+      expect(kitOf(file)).toBeUndefined();
+      expect(missing).toContain('SGM-V2.01');
     } finally {
       removeTempDir(sounds);
     }

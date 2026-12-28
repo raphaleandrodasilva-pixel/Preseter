@@ -32,8 +32,9 @@ const REQUIREMENTS: Record<string, TemplateRequirements> = {
   fullset: {
     // O Full Set usa a montagem da coleção: sampler nativo + instrumentos nativos.
     // Nada de Sforzando/MDA/Surge/Odin/Helm — o que falta são só as bibliotecas
-    // de sample que o sampler nativo lê (pianos, orquestra e GM).
-    storeIds: ['musescore-general', 'sonatina', 'salamander'],
+    // de sample que o sampler nativo lê (pianos, orquestra e GM) e o SGM,
+    // que é o kit da bateria.
+    storeIds: ['musescore-general', 'sonatina', 'salamander', 'archive-sgm-v201'],
   },
 };
 

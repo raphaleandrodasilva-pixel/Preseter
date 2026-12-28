@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import type { AudioInputSettings, AudioInputState, PlaybackState, UiElement } from '@shared/types';
 import { StageControl } from '../stage/StageControl';
 import { AudioInputControl } from '../stage/AudioInputControl';
@@ -8,6 +8,7 @@ import { ActivityFace, ButtonFace, DrawbarFace, FaderFace, KnobFace, LabelFace, 
 import { StompFace } from '../stage/StompFace';
 import { DRAG_MIME } from './ControlPalette';
 import { snap8 } from './elementFactory';
+import { elementsInRect, rectBetween, type Rect } from '@shared/layout-arrange';
 
 interface ComposerCanvasProps {
   elements: UiElement[];
@@ -32,6 +33,10 @@ interface ComposerCanvasProps {
   onCanvasClick: (x: number, y: number) => void;
   onDropKey: (key: string, x: number, y: number) => void;
   onSelect: (id: string | null, additive?: boolean) => void;
+  /** Seleção por área (arrastar no fundo do canvas). Shift soma à seleção. */
+  onSelectMany?: (ids: string[], additive: boolean) => void;
+  /** Botão direito num controle (id) ou no fundo (null). */
+  onContextMenu?: (id: string | null, clientX: number, clientY: number) => void;
   onMove: (id: string, x: number, y: number) => void;
   onResize: (id: string, width: number, height: number) => void;
   onMidiMessage: (message: number[]) => void;
@@ -167,6 +172,7 @@ interface CanvasElementProps {
   movable: boolean;
   scale: number;
   onSelect: (id: string, additive?: boolean) => void;
+  onContextMenu?: (id: string | null, clientX: number, clientY: number) => void;
   onMove: (id: string, x: number, y: number) => void;
   onResize: (id: string, width: number, height: number) => void;
   onInteractionChange?: (active: boolean) => void;
@@ -190,6 +196,7 @@ const CanvasElement: React.FC<CanvasElementProps> = ({
   movable,
   scale,
   onSelect,
+  onContextMenu,
   onMove,
   onResize,
   onInteractionChange,
@@ -211,8 +218,17 @@ const CanvasElement: React.FC<CanvasElementProps> = ({
 
   return (
     <div
+      data-canvas-element={element.id}
+      onContextMenu={(event) => {
+        if (locked || !onContextMenu) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!selected) onSelect(element.id);
+        onContextMenu(element.id, event.clientX, event.clientY);
+      }}
       onPointerDown={(event) => {
         if (locked) return;
+        if (event.button !== 0) return;
         if ((event.target as HTMLElement).closest('input,button,select,textarea,[data-resize]')) return;
         if (event.shiftKey) {
           onSelect(element.id, true);
@@ -325,6 +341,8 @@ export const ComposerCanvas: React.FC<ComposerCanvasProps> = ({
   onCanvasClick,
   onDropKey,
   onSelect,
+  onSelectMany,
+  onContextMenu,
   onMove,
   onResize,
   onMidiMessage,
@@ -387,11 +405,63 @@ export const ComposerCanvas: React.FC<ComposerCanvasProps> = ({
     const rect = currentTarget.getBoundingClientRect();
     return { x: (clientX - rect.left) / safeScale, y: (clientY - rect.top) / safeScale };
   };
+  const marqueeStart = useRef<{ x: number; y: number; additive: boolean } | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const skipNextClick = useRef(false);
 
   return (
     <div
+      data-composer-canvas
+      onPointerDownCapture={() => {
+        // Clicar no canvas tira o foco da Patch List/botões, senão os atalhos
+        // do Layout (Delete, Ctrl+D, setas…) iam para a lista.
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active !== document.body && !active.closest('[data-composer-canvas]')
+          && (active.closest('[data-patch-list]') || active.tagName === 'BUTTON')) {
+          active.blur();
+        }
+      }}
+      onPointerDown={(event) => {
+        if (locked || armed || !movable || !onSelectMany || event.button !== 0) return;
+        if (event.target !== event.currentTarget) return;
+        const { x, y } = coordsOf(event.clientX, event.clientY, event.currentTarget);
+        marqueeStart.current = { x, y, additive: event.shiftKey || event.ctrlKey || event.metaKey };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const start = marqueeStart.current;
+        if (!start) return;
+        const { x, y } = coordsOf(event.clientX, event.clientY, event.currentTarget);
+        const rect = rectBetween(start.x, start.y, x, y);
+        setMarquee(rect.width * safeScale > 4 || rect.height * safeScale > 4 ? rect : null);
+      }}
+      onPointerUp={(event) => {
+        const start = marqueeStart.current;
+        marqueeStart.current = null;
+        if (!start) return;
+        setMarquee(null);
+        // A área vem do ponto de soltar (o estado pode estar um movimento atrás).
+        const end = coordsOf(event.clientX, event.clientY, event.currentTarget);
+        const rect = rectBetween(start.x, start.y, end.x, end.y);
+        if (rect.width * safeScale <= 4 && rect.height * safeScale <= 4) return;
+        skipNextClick.current = true;
+        onSelectMany?.(elementsInRect(elements, rect), start.additive);
+      }}
+      onPointerCancel={() => {
+        marqueeStart.current = null;
+        setMarquee(null);
+      }}
+      onContextMenu={(event) => {
+        if (locked || !onContextMenu || event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onContextMenu(null, event.clientX, event.clientY);
+      }}
       onClick={(event) => {
         if (locked) return;
+        if (skipNextClick.current) {
+          skipNextClick.current = false;
+          return;
+        }
         if (event.target !== event.currentTarget) return;
         if (!armed) {
           onSelect(null);
@@ -422,6 +492,20 @@ export const ComposerCanvas: React.FC<ComposerCanvasProps> = ({
          backgroundSize: '28px 28px',
        }}
     >
+      {marquee && (
+        <div
+          data-marquee
+          className="pointer-events-none absolute z-20"
+          style={{
+            left: marquee.x,
+            top: marquee.y,
+            width: marquee.width,
+            height: marquee.height,
+            border: '1px dashed #0A84FF',
+            background: 'rgba(10,132,255,0.12)',
+          }}
+        />
+      )}
       {multiBounds && (
         <div
           className="pointer-events-none absolute rounded-lg"
@@ -543,6 +627,7 @@ export const ComposerCanvas: React.FC<ComposerCanvasProps> = ({
                 movable={movable}
                 scale={scale}
                 onSelect={onSelect}
+                onContextMenu={onContextMenu}
                 onMove={onMove}
                 onResize={onResize}
                 onInteractionChange={onInteractionChange}

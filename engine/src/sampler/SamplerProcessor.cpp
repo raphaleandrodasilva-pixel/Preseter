@@ -336,6 +336,11 @@ void SamplerProcessor::setCurrentProgram (int index)
 
     currentBank = bank;
     currentProgram = loaded->getSelectedProgram();
+    // Trocar de instrumento volta a respeitar os loops do arquivo. "Loop
+    // desligado" é um ajuste do instrumento original do patch (um piano do
+    // Full Set, por exemplo); herdado por uma gaita ou um órgão, a nota
+    // morreria em menos de um segundo com a tecla ainda segurada.
+    loopsEnabled.store (true);
     installInstrument (std::move (loaded));
 }
 
@@ -722,8 +727,9 @@ void SamplerProcessor::killAll() noexcept
     sustainPedal = false;
     pitchBendSemitones = 0.0f;
     modWheel = 0.0f;
-    expression = 1.0f;
-    expressionSmoothed = 1.0f;
+    expressionCc = 1.0f;
+    expression = channelVolume;
+    expressionSmoothed = expression;
 }
 
 void SamplerProcessor::panicNow() noexcept
@@ -763,8 +769,11 @@ void SamplerProcessor::handleMidi (const juce::MidiMessage& message)
         switch (message.getControllerNumber())
         {
             case 1:   modWheel = value; break;
-            case 11:  expression = value * value; break;
-            case 121: pitchBendSemitones = 0.0f; modWheel = 0.0f; expression = 1.0f; break;
+            // CC7 (volume do canal) e CC11 (expressão) se multiplicam, na curva
+            // quadrática do General MIDI. O CC121 zera a expressão, não o volume.
+            case 7:   channelVolume = value * value; expression = channelVolume * expressionCc; break;
+            case 11:  expressionCc = value * value; expression = channelVolume * expressionCc; break;
+            case 121: pitchBendSemitones = 0.0f; modWheel = 0.0f; expressionCc = 1.0f; expression = channelVolume; break;
             default:  break;
         }
     }
@@ -839,7 +848,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
 
         const auto& region = regions[(size_t) voice.regionIndex];
         const auto* sample = instrument->getSample (region.sample);
-        if (sample == nullptr || sample->pcm == nullptr)
+        if (sample == nullptr || ! sample->hasData())
         {
             voice.active = false;
             continue;
@@ -868,18 +877,17 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
             sideLeft  = 0.70710678f * (pan > 0.0f ? 1.0f - pan : 1.0f);
             sideRight = 0.70710678f * (pan < 0.0f ? 1.0f + pan : 1.0f);
         }
-        const auto* pcm = sample->pcm;
         const bool monoSample = sample->channels == 1;
         // Lê o canal `ch` (0 = L, 1 = R) do frame `index`; sample mono devolve o mesmo
         // valor nos dois; estéreo com a opção desligada devolve a média (o antigo).
-        const auto read = [pcm, monoSample, stereoSample] (juce::int64 index, int ch) noexcept
+        const auto read = [sample, monoSample, stereoSample] (juce::int64 index, int ch) noexcept
         {
             if (monoSample)
-                return (float) pcm[index];
+                return sample->at (index);
             const auto base = index * 2;
             if (stereoSample)
-                return (float) pcm[base + ch];
-            return ((float) pcm[base] + (float) pcm[base + 1]) * 0.5f;
+                return sample->at (base + ch);
+            return (sample->at (base) + sample->at (base + 1)) * 0.5f;
         };
 
         for (int i = 0; i < numSamples; ++i)

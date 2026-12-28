@@ -248,10 +248,12 @@ export function buildCollectionConcert(
   const missing = new Set<string>();
   let program = 0;
 
+  const resolveLibrary = (name: string): { path: string; name: string } | undefined =>
+    options.sampleLibraries?.[name] ?? SAMPLE_LIBRARY_FILES[name as keyof typeof SAMPLE_LIBRARY_FILES];
+
   const libraryReady = (layer: CollectionLayerSpec): boolean => {
     if (! layer.sample) return true;
-    const library = options.sampleLibraries?.[layer.sample.library]
-      ?? SAMPLE_LIBRARY_FILES[layer.sample.library as keyof typeof SAMPLE_LIBRARY_FILES];
+    const library = resolveLibrary(layer.sample.library);
     if (! library || ! options.soundsFolder) return false;
     return existsSync(path.join(options.soundsFolder, library.path));
   };
@@ -293,8 +295,8 @@ export function buildCollectionConcert(
 
         // Sampler nativo: SF2/SFZ lido pelo motor, sem plugin externo.
         if (layer.sample) {
-          const library = options.sampleLibraries?.[layer.sample.library]
-            ?? SAMPLE_LIBRARY_FILES[layer.sample.library as keyof typeof SAMPLE_LIBRARY_FILES];
+          const library = resolveLibrary(layer.sample.library)
+            ?? SAMPLE_LIBRARY_FILES.musescore;
           const fullPath = options.soundsFolder ? path.join(options.soundsFolder, library.path) : '';
           if (!options.soundsFolder || !existsSync(fullPath)) {
             blocked ??= `${library.name} não encontrado`;

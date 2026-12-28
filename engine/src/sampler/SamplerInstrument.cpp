@@ -5,7 +5,13 @@
 #include <cstring>
 #include <functional>
 #include <algorithm>
+#include <mutex>
 #include <thread>
+
+#if JUCE_LINUX || JUCE_MAC
+ #include <sys/mman.h>
+ #include <unistd.h>
+#endif
 
 namespace preseter
 {
@@ -98,8 +104,10 @@ int noteNameToMidi (const juce::String& text)
 }
 
 bool mapWav (const juce::File& file, std::shared_ptr<juce::MemoryMappedFile>& map,
-             const juce::int16*& pcm, int& channels, juce::int64& frames)
+             const juce::int16*& pcm, const juce::uint8*& pcm24, int& channels, juce::int64& frames)
 {
+    pcm = nullptr;
+    pcm24 = nullptr;
     auto mapped = std::make_shared<juce::MemoryMappedFile> (file, juce::MemoryMappedFile::readOnly);
     const auto* base = static_cast<const juce::uint8*> (mapped->getData());
     const auto size = mapped->getSize();
@@ -134,16 +142,37 @@ bool mapWav (const juce::File& file, std::shared_ptr<juce::MemoryMappedFile>& ma
         pos += 8 + len + (len & 1);
     }
 
-    if (format != 1 || bits != 16 || channels < 1 || dataOffset == 0)
+    if (format != 1 || (bits != 16 && bits != 24) || channels < 1 || dataOffset == 0)
         return false;
 
-    pcm = reinterpret_cast<const juce::int16*> (base + dataOffset);
-    frames = dataSize / (juce::int64) (2 * channels);
+    dataSize = (juce::uint32) juce::jmin ((size_t) dataSize, size - dataOffset);
+    const int bytes = bits / 8;
+    if (bits == 24)
+        pcm24 = base + dataOffset;
+    else
+        pcm = reinterpret_cast<const juce::int16*> (base + dataOffset);
+    frames = dataSize / (juce::int64) (bytes * channels);
+
+    // Pede ao sistema para já trazer o começo do sample para a RAM: o ataque é
+    // tocado na thread de áudio, onde esperar o disco vira estalo. O resto
+    // continua sob demanda (e pode sair da RAM quando falta memória).
+   #if JUCE_LINUX || JUCE_MAC
+    {
+        const auto page = (size_t) ::sysconf (_SC_PAGESIZE);
+        const auto first = reinterpret_cast<std::uintptr_t> (base + dataOffset);
+        const auto aligned = first & ~(std::uintptr_t) (page - 1);
+        const auto attack = (size_t) juce::jmin ((juce::int64) dataSize, (juce::int64) 24000 * bytes * channels);
+        ::madvise (reinterpret_cast<void*> (aligned), attack + (first - aligned), MADV_WILLNEED);
+    }
+   #endif
     map = std::move (mapped);
     return frames > 0;
 }
 
-/** Converte FLAC/WAV 24 bits para um WAV 16 bits em cache (uma vez). */
+/**
+ * Converte FLAC/WAV para um WAV em cache (uma vez). Fontes de 24 bits ou float
+ * ficam em 24 bits; as de 16 bits continuam em 16 (não há o que ganhar).
+ */
 bool ensureWavCache (const juce::File& source, const juce::File& destination, juce::String& error)
 {
     if (destination.existsAsFile() && destination.getSize() > 64)
@@ -179,8 +208,9 @@ bool ensureWavCache (const juce::File& source, const juce::File& destination, ju
 
         juce::WavAudioFormat wav;
         const int channels = juce::jlimit (1, 2, (int) reader->numChannels);
+        const int bits = (reader->bitsPerSample > 16 || reader->usesFloatingPointData) ? 24 : 16;
         std::unique_ptr<juce::AudioFormatWriter> writer (
-            wav.createWriterFor (stream.get(), reader->sampleRate, (unsigned int) channels, 16, {}, 0));
+            wav.createWriterFor (stream.get(), reader->sampleRate, (unsigned int) channels, bits, {}, 0));
         if (writer == nullptr)
         {
             error = "Nao foi possivel criar o WAV de cache: " + temp.getFullPathName();
@@ -215,7 +245,8 @@ bool ensureWavCache (const juce::File& source, const juce::File& destination, ju
 
 juce::String cacheKeyFor (const juce::File& source)
 {
-    const auto signature = source.getFullPathName() + "|"
+    // "v2": cache em 24 bits para fontes de 24 bits (o formato antigo era só 16).
+    const auto signature = juce::String ("v2|") + source.getFullPathName() + "|"
                          + juce::String (source.getSize()) + "|"
                          + juce::String (source.getLastModificationTime().toMilliseconds());
     return juce::String::toHexString (signature.hashCode64());
@@ -281,6 +312,20 @@ juce::File getSampleCacheFolder()
                       .getChildFile ("Preseter")
                       .getChildFile ("sample-cache");
     folder.createDirectory();
+
+    // O cache do formato antigo (tudo em 16 bits) não é mais usado: apaga uma
+    // vez para não ocupar o disco em dobro. Arquivos ainda mapeados por outro
+    // processo continuam válidos até ele soltar (Linux/macOS).
+    static std::once_flag cleaned;
+    std::call_once (cleaned, [&folder]
+    {
+        const auto marker = folder.getChildFile ("format-v2");
+        if (marker.existsAsFile())
+            return;
+        for (const auto& old : folder.findChildFiles (juce::File::findFiles, false, "*.wav"))
+            old.deleteFile();
+        marker.replaceWithText ("24 bits para fontes de 24 bits\n");
+    });
     return folder;
 }
 
@@ -574,9 +619,10 @@ int Instrument::addSampleFile (const juce::File& file)
 
     std::shared_ptr<juce::MemoryMappedFile> map;
     const juce::int16* pcm = nullptr;
+    const juce::uint8* pcm24 = nullptr;
     int channels = 1;
     juce::int64 frames = 0;
-    if (! mapWav (cached, map, pcm, channels, frames))
+    if (! mapWav (cached, map, pcm, pcm24, channels, frames))
     {
         missingSamples.addIfNotAlreadyThere (file.getFileName() + ": WAV de cache invalido");
         return -1;
@@ -585,6 +631,7 @@ int Instrument::addSampleFile (const juce::File& file)
     auto sample = std::make_unique<Sample>();
     sample->map = std::move (map);
     sample->pcm = pcm;
+    sample->pcm24 = pcm24;
     sample->channels = channels;
     sample->frames = frames;
     samples.push_back (std::move (sample));
@@ -658,7 +705,7 @@ void Instrument::normalizePresets()
         {
             const auto& region = preset.regions[i];
             const auto* sample = getSample (region.sample);
-            if (sample == nullptr || sample->pcm == nullptr)
+            if (sample == nullptr || ! sample->hasData())
                 continue;
 
             const auto start = juce::jlimit ((juce::int64) 0, juce::jmax ((juce::int64) 0, sample->frames - 1), region.start);
@@ -671,11 +718,11 @@ void Instrument::normalizePresets()
             {
                 float value = 0.0f;
                 if (sample->channels == 1)
-                    value = sample->pcm[start + f] / 32768.0f;
+                    value = sample->at (start + f) / 32768.0f;
                 else
                 {
                     const auto index = (start + f) * 2;
-                    value = ((float) sample->pcm[index] + (float) sample->pcm[index + 1]) / 65536.0f;
+                    value = (sample->at (index) + sample->at (index + 1)) / 65536.0f;
                 }
                 peak = juce::jmax (peak, std::abs (value));
             }

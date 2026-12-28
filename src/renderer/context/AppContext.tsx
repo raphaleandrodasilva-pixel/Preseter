@@ -48,6 +48,26 @@ import { ConcertHistory } from '@shared/concert-history';
 import { materializeLayout, withoutLayoutGeometry } from '@shared/concert-layout';
 import { suggestPatchIcon } from '@shared/patch-icons';
 import { firstPlayablePreset } from '@shared/concert-navigation';
+
+/**
+ * Antes de trocar de concert (abrir, novo, fechar): o main pergunta se salva
+ * as alterações pendentes. false = o usuário cancelou.
+ */
+const confirmDiscardChanges = async (): Promise<boolean> => {
+  try {
+    return (await window.electronAPI.concertConfirmDiscard?.()) !== false;
+  } catch {
+    return true;
+  }
+};
+
+/** Foco num campo de texto: Desfazer/Refazer do menu agem na digitação. */
+const isEditingText = (): boolean => {
+  const active = document.activeElement;
+  if (active instanceof HTMLTextAreaElement) return true;
+  if (!(active instanceof HTMLInputElement)) return false;
+  return ['text', 'search', 'number', 'url', 'email', ''].includes(active.type);
+};
 import { buildExternalMidiLoadSteps, type ExternalMidiConfig } from '@shared/external-midi';
 
 /** Instantâneo do concert para o desfazer/refazer (Fase 2.5). */
@@ -174,6 +194,10 @@ export interface AppContextType {
   createPreset: (name: string, programNumber?: number, icon?: string) => Preset;
   exportPatch: (presetId: string) => Promise<boolean>;
   importPatch: () => Promise<Preset | null>;
+  /** Assistente: cria um patch a partir de um modelo pronto. */
+  createPatchFromModel: (category: string, name: string, setId?: string) => Promise<Preset>;
+  /** Assistente: traz patches escolhidos de outro arquivo. */
+  importPatchesFromFile: (filePath: string, ids: string[], setId?: string) => Promise<Preset[]>;
   exportSet: (setId: string) => Promise<boolean>;
   importSet: () => Promise<{ set: PresetSet; patches: Preset[] } | null>;
 
@@ -277,6 +301,11 @@ export interface AppContextType {
    * do concert. O handler retorna true se tratou o salvamento.
    */
   setPatchSaveHandler: (handler: (() => boolean) | null) => void;
+  /**
+   * Quando definido, Desfazer/Refazer do menu (Ctrl+Z / Ctrl+Shift+Z) agem no
+   * patch em edição no Layout. Cada função retorna true se tratou a ação.
+   */
+  setDraftUndoHandler: (handler: { undo: () => boolean; redo: () => boolean } | null) => void;
   togglePanel: (panel: keyof AppContextType['isPanelOpen']) => void;
   setAppStatus: (status: Partial<AppStatus>) => Promise<AppStatus>;
   sendMidiNote: (note: number, velocity: number, channel: number) => void;
@@ -284,6 +313,9 @@ export interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+/** Igual ao `useAppContext`, mas devolve undefined fora do provider (componentes reaproveitáveis). */
+export const useOptionalAppContext = (): AppContextType | undefined => useContext(AppContext);
 
 export const useAppContext = (): AppContextType => {
   const context = useContext(AppContext);
@@ -459,6 +491,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const patchSaveHandlerRef = useRef<(() => boolean) | null>(null);
   const setPatchSaveHandler = useCallback((handler: (() => boolean) | null) => {
     patchSaveHandlerRef.current = handler;
+  }, []);
+  const draftUndoHandlerRef = useRef<{ undo: () => boolean; redo: () => boolean } | null>(null);
+  const setDraftUndoHandler = useCallback((handler: { undo: () => boolean; redo: () => boolean } | null) => {
+    draftUndoHandlerRef.current = handler;
   }, []);
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const [currentPreset, setCurrentPreset] = useState<Preset | null>(null);
@@ -1097,6 +1133,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [concertPrepare]);
 
   const openConcertState = useCallback(async (state: ConcertState): Promise<void> => {
+    // Concert aberto (menu Arquivo, recentes, template): a tela de templates sai.
+    setTemplatePickerOpen(false);
     setLoadProgress({
       active: true,
       title: 'Abrindo concert',
@@ -1154,6 +1192,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const exportPatch = useCallback(async (presetId: string): Promise<boolean> => {
     return window.electronAPI.patchExport(presetId);
   }, []);
+
+  /** Coloca na lista patches que o main acabou de criar, com o layout materializado. */
+  const addCreatedPatches = useCallback((created: Preset[]): Preset[] => {
+    const materialized = created.map((patch) => ({ ...patch, layout: materializePatchLayout(patch) }));
+    const ids = new Set(materialized.map((patch) => patch.id));
+    setPresets((prev) => [...prev.filter((preset) => !ids.has(preset.id)), ...materialized]);
+    return materialized;
+  }, [materializePatchLayout]);
+
+  const createPatchFromModel = useCallback(async (category: string, name: string, setId?: string): Promise<Preset> => {
+    if (!window.electronAPI.patchFromModel) throw new Error('Assistente indisponível.');
+    const created = await window.electronAPI.patchFromModel(category, name, setId);
+    return addCreatedPatches([created])[0];
+  }, [addCreatedPatches]);
+
+  const importPatchesFromFile = useCallback(async (filePath: string, ids: string[], setId?: string): Promise<Preset[]> => {
+    if (!window.electronAPI.patchFileImport) throw new Error('Assistente indisponível.');
+    const created = await window.electronAPI.patchFileImport(filePath, ids, setId);
+    return addCreatedPatches(created);
+  }, [addCreatedPatches]);
 
   const importPatch = useCallback(async (): Promise<Preset | null> => {
     setLoadProgress({ active: true, title: 'Importando patch', detail: 'Lendo arquivo…', percent: 10 });
@@ -1356,9 +1414,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (action.action === 'new') {
           await openTemplatePicker();
         } else if (action.action === 'open') {
+          if (!(await confirmDiscardChanges())) return;
           const state = await window.electronAPI.concertOpen();
           if (state) await openConcertState(state);
         } else if (action.action === 'open-recent') {
+          if (!(await confirmDiscardChanges())) return;
           await openConcertState(await window.electronAPI.concertOpenRecent(action.path));
         } else if (action.action === 'save') {
           // No Layout, Ctrl+S salva o patch em edição; senão salva o concert.
@@ -1375,14 +1435,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setConcertDirty(state.dirty);
           }
         } else if (action.action === 'close') {
+          if (!(await confirmDiscardChanges())) return;
           const state = await window.electronAPI.concertNew('vazio');
           await openConcertState(state);
           setConcertPath(null);
           setConcertDirty(false);
           setConcertActive(false);
         } else if (action.action === 'undo') {
+          // Num campo de texto, Ctrl+Z desfaz a digitação, não o concert.
+          if (isEditingText()) { document.execCommand('undo'); return; }
+          if (draftUndoHandlerRef.current?.undo()) return;
           undo();
         } else if (action.action === 'redo') {
+          if (isEditingText()) { document.execCommand('redo'); return; }
+          if (draftUndoHandlerRef.current?.redo()) return;
           redo();
         } else if (action.action === 'help') {
           setInfoModal('help');
@@ -1399,6 +1465,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const chooseTemplate = useCallback(
     async (templateId: string) => {
+      if (!(await confirmDiscardChanges())) return;
       setTemplatePickerOpen(false);
       setConcertError(null);
       try {
@@ -1434,6 +1501,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const openConcertFile = useCallback(async () => {
     setConcertError(null);
     try {
+      if (!(await confirmDiscardChanges())) return;
       const state = await window.electronAPI.concertOpen();
       if (!state) return;
       setTemplatePickerOpen(false);
@@ -2015,6 +2083,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const openConcertPath = useCallback(async (filePath: string): Promise<boolean> => {
+    if (!(await confirmDiscardChanges())) return false;
     try {
       setLoadProgress({
         active: true,
@@ -2510,6 +2579,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     createPreset,
     exportPatch,
     importPatch,
+    createPatchFromModel,
+    importPatchesFromFile,
     exportSet,
     importSet,
     setConcertName,
@@ -2583,6 +2654,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     removeUIElement,
     setLayout,
     setPatchSaveHandler,
+    setDraftUndoHandler,
     togglePanel,
     setAppStatus: setAppStatusAction,
     sendMidiNote,

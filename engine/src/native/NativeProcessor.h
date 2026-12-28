@@ -146,7 +146,12 @@ private:
     /** O processamento de cada instrumento (processBlock aplica o ajuste de nível depois). */
     void renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
     /** Ganho linear de `levelTrimDb (kind)`, calculado uma vez no construtor. */
+    static bool handlesMidiVolumeFor (NativeKind kind) noexcept;
     float levelTrimGain = 1.0f;
+    /** Volume pelo CC7 (valor²), alvo e valor do bloco anterior (rampa). */
+    float midiVolumeTarget = 1.0f;
+    bool handlesMidiVolume = true;
+    float midiVolumeCurrent = 1.0f;
 
     struct Voice
     {

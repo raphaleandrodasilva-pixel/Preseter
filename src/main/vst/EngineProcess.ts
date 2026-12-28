@@ -72,6 +72,17 @@ export class EngineProcess extends EventEmitter {
     });
   }
 
+  /**
+   * Motor travado (ex.: o JACK não responde ao reabrir o áudio no boot):
+   * derruba o processo para a recuperação normal de queda assumir.
+   */
+  killHung(): boolean {
+    const child = this.child;
+    if (!child || child.exitCode !== null || this.intentionalStop) return false;
+    child.kill('SIGKILL');
+    return true;
+  }
+
   async shutdown(): Promise<void> {
     if (this.stopping) return this.stopping;
     const child = this.child;

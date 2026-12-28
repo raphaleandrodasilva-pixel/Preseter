@@ -1,3 +1,4 @@
+import { NumberField } from '../ui/NumberField';
 import React, { useState } from 'react';
 import { Preset } from '@shared/types';
 
@@ -81,12 +82,11 @@ export const PresetBrowser: React.FC<PresetBrowserProps> = ({
               onKeyPress={(e) => e.key === 'Enter' && handleCreatePreset()}
             />
             <div className="flex items-center gap-2">
-              <input
-                type="number"
+              <NumberField
                 min={0}
                 max={127}
                 value={newPresetProgram}
-                onChange={(e) => setNewPresetProgram(parseInt(e.target.value) || 0)}
+                onCommit={(value) => setNewPresetProgram(value || 0)}
                 className="w-16 px-1 py-0.5 bg-gray-700 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               <span className="text-xs text-gray-400">Número do Programa</span>

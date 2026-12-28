@@ -311,6 +311,7 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
 {
     delegatedMidi.ensureSize (4096);
     levelTrimGain = juce::Decibels::decibelsToGain (levelTrimDb (kind));
+    handlesMidiVolume = handlesMidiVolumeFor (kind);
     if (kind == NativeKind::organ)
         setBfree = std::make_unique<SetBfreeOrgan>();
     else if (kind == NativeKind::tines)
@@ -568,11 +569,50 @@ float NativeProcessor::levelTrimDb (NativeKind kind) noexcept
     }
 }
 
+bool NativeProcessor::handlesMidiVolumeFor (NativeKind kind) noexcept
+{
+    switch (kind)
+    {
+        case NativeKind::mdaPiano:
+        case NativeKind::mdaDx10:
+        case NativeKind::mdaJx10:
+        case NativeKind::zyn:
+            return false;
+        default:
+            return true;
+    }
+}
+
 void NativeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // CC7 (volume do canal) na curva quadrática do General MIDI, para os nativos
+    // que não tratam o CC7 sozinhos. mda Piano/DX10/JX10 e Zyn já respondem ao
+    // CC7 (medido: aplicar aqui também abaixava em dobro) e ficam de fora.
+    // Lido antes do render, que consome o MIDI.
+    if (handlesMidiVolume)
+        for (const auto metadata : midi)
+        {
+            const auto message = metadata.getMessage();
+            if (message.isController() && message.getControllerNumber() == 7)
+            {
+                const float value = (float) message.getControllerValue() / 127.0f;
+                midiVolumeTarget = value * value;
+            }
+        }
+
     renderBlock (buffer, midi);
-    if (levelTrimGain != 1.0f)
-        buffer.applyGain (levelTrimGain);
+
+    // Rampa dentro do bloco: mexer no slider não estala.
+    const float start = midiVolumeCurrent * levelTrimGain;
+    const float end = midiVolumeTarget * levelTrimGain;
+    midiVolumeCurrent = midiVolumeTarget;
+    if (start == 1.0f && end == 1.0f)
+        return;
+    if (start == end)
+        buffer.applyGain (end);
+    else
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+            buffer.applyGainRamp (channel, 0, buffer.getNumSamples(), start, end);
 }
 
 void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)

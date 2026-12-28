@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-interface NumberFieldProps {
+interface NumberFieldProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'min' | 'max' | 'type' | 'onChange' | 'step'> {
   value: number;
   min?: number;
   max?: number;
-  className?: string;
-  style?: React.CSSProperties;
-  /** Rótulo acessível quando o input não está dentro de um <label>. */
-  'aria-label'?: string;
+  /** Aceito por compatibilidade com o input numérico; a digitação é livre. */
+  step?: number | string;
   onCommit: (value: number) => void;
 }
 
@@ -27,6 +26,7 @@ export const NumberField: React.FC<NumberFieldProps> = ({
   className,
   style,
   onCommit,
+  step: _step,
   ...rest
 }) => {
   const [text, setText] = useState(() => formatValue(value));

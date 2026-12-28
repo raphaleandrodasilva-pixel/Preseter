@@ -45,12 +45,14 @@ describe('ConcertSettingsPanel', () => {
     fireEvent.change(screen.getByLabelText(/Transpose do concert/), {
       target: { value: '40' },
     });
+    fireEvent.blur(screen.getByLabelText(/Transpose do concert/));
     expect(onChange).toHaveBeenLastCalledWith({
       midi: { ...settings.midi, transpose: 24 },
     });
     fireEvent.change(screen.getByLabelText(/Transpose do concert/), {
       target: { value: '-40' },
     });
+    fireEvent.blur(screen.getByLabelText(/Transpose do concert/));
     expect(onChange).toHaveBeenLastCalledWith({
       midi: { ...settings.midi, transpose: -24 },
     });

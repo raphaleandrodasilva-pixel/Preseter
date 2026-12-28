@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useMidiWheels } from '../../hooks/useMidiWheels';
 
 export interface KeyboardZone {
   id: string;
@@ -50,7 +51,7 @@ function noteName(midi: number): string {
 }
 
 /** Roda vertical navy (pitch com mola / mod presa). */
-const Wheel: React.FC<{
+export const Wheel: React.FC<{
   label: string;
   value: number;
   springy: boolean;
@@ -149,6 +150,8 @@ export const KeyboardControl: React.FC<KeyboardControlProps> = ({
   const [held, setHeld] = useState<Set<number>>(new Set());
   const [pitch, setPitch] = useState(0);
   const [mod, setMod] = useState(0);
+  // As rodas desenhadas acompanham as do teclado MIDI.
+  useMidiWheels(setPitch, setMod);
   const pointerNotes = useRef(new Map<number, number>());
 
   const effLow = Math.max(0, Math.min(127, low + shift));

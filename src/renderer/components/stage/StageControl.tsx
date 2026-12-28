@@ -1,3 +1,4 @@
+import { outputCcOf } from '../../../shared/pedal-cc';
 import React, { useEffect, useRef, useState } from 'react';
 import type { AudioInputSettings, AudioInputState, PlaybackState, UiElement } from '@shared/types';
 import { AudioInputControl } from './AudioInputControl';
@@ -19,6 +20,7 @@ import {
   ToggleFace,
 } from './faces';
 import { StompFace } from './StompFace';
+import { EditableValue } from '../ui/EditableValue';
 
 interface StageControlProps {
   element: UiElement;
@@ -133,9 +135,10 @@ export const StageControl: React.FC<StageControlProps> = ({
       );
     }
     const binding = element.midiCommand;
-    if (binding?.type === 'cc' && binding.controllerNumber !== undefined) {
+    const outputCc = outputCcOf(element);
+    if (outputCc !== undefined) {
       const midiValue = Math.round(normOf(clamped, min, max) * 127);
-      onMidiMessage([0xb0 | (binding.channel ?? channel), binding.controllerNumber, midiValue]);
+      onMidiMessage([0xb0 | (binding?.channel ?? channel), outputCc, midiValue]);
     }
   };
 
@@ -214,6 +217,37 @@ export const StageControl: React.FC<StageControlProps> = ({
     sendValue(resetValue ?? element.value ?? 0.5);
   };
 
+  // Roda do mouse nos controles contínuos (listener nativo: permite preventDefault).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const wheelRef = useRef<(event: WheelEvent) => void>(() => undefined);
+  const continuous = element.type === 'knob' || element.type === 'fader' || element.type === 'slider'
+    || element.type === 'drawbar'
+    || (element.type === 'pedal' && element.pedalKind !== 'stomp' && !element.isMomentary);
+  wheelRef.current = (event: WheelEvent) => {
+    if (!continuous || event.deltaY === 0 || event.ctrlKey || event.metaKey) return;
+    if (event.target instanceof HTMLInputElement) return;
+    event.preventDefault();
+    const up = event.deltaY < 0;
+    if (element.type === 'drawbar') {
+      sendValue(Math.round(value) + (up ? 1 : -1));
+      return;
+    }
+    const delta = (event.shiftKey ? 0.002 : 0.01) * (max - min);
+    sendValue(value + (up ? delta : -delta));
+  };
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node) return undefined;
+    const listener = (event: WheelEvent) => wheelRef.current(event);
+    node.addEventListener('wheel', listener, { passive: false });
+    return () => node.removeEventListener('wheel', listener);
+  }, []);
+  /** Número digitado no valor exibido: dB nos sends, % nos demais. */
+  const editShownValue = (typed: number) => {
+    if (sendValueText !== undefined) sendValue(typed);
+    else sendValue(valueOfNorm(typed / 100));
+  };
+
   const style: React.CSSProperties =
     layoutMode === 'absolute'
       ? {
@@ -232,6 +266,7 @@ export const StageControl: React.FC<StageControlProps> = ({
 
   return (
     <div
+      ref={rootRef}
       className={`stg-ctl${layoutMode === 'absolute' ? ' stg-ctl-boxed stg-canvas-abs' : ''}${element.type === 'keyboard' ? ' stg-ctl-keyboard' : ''}`}
       style={style}
     >
@@ -240,6 +275,7 @@ export const StageControl: React.FC<StageControlProps> = ({
           label={element.label}
           norm={norm}
           valueText={sendValueText}
+          onEditValue={editShownValue}
           bodyProps={{
             title: `${element.label} — arrastar para girar · duplo clique volta ao inicial`,
             onPointerDown: beginKnobDrag,
@@ -255,6 +291,7 @@ export const StageControl: React.FC<StageControlProps> = ({
           label={element.label}
           norm={norm}
           valueText={sendValueText}
+          onEditValue={editShownValue}
           trackProps={{
             title: `${element.label} — arrastar · duplo clique volta ao inicial`,
             onPointerDown: (e) => beginTrackDrag(e, true),
@@ -270,6 +307,7 @@ export const StageControl: React.FC<StageControlProps> = ({
           label={element.label}
           norm={norm}
           valueText={sendValueText}
+          onEditValue={editShownValue}
           trackProps={{
             title: `${element.label} — arrastar · duplo clique volta ao inicial`,
             onPointerDown: (e) => beginTrackDrag(e, false),
@@ -336,7 +374,13 @@ export const StageControl: React.FC<StageControlProps> = ({
             onDoubleClick={resetToInitial}
           >
             <PedalFace label={element.label} active={isOn} value={norm} />
-            <span className="hw-badge mt-1" style={{ fontSize: 9 }}>{Math.round(norm * 127)}</span>
+            <EditableValue
+              display={String(Math.round(norm * 127))}
+              ariaLabel={`Valor de ${element.label}`}
+              className="hw-badge mt-1"
+              style={{ fontSize: 9 }}
+              onCommit={(typed) => sendValue(valueOfNorm(typed / 127))}
+            />
           </div>
         )
       )}
@@ -345,6 +389,7 @@ export const StageControl: React.FC<StageControlProps> = ({
           label={element.label}
           value={value}
           max={max}
+          onEditValue={(typed) => sendValue(Math.round(typed))}
           trackProps={{
             title: `${element.label} — arrastar (0–${Math.round(max)}) · duplo clique volta ao inicial`,
             onPointerDown: beginDrawbarDrag,

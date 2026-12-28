@@ -1,7 +1,7 @@
 import * as path from 'node:path';
-import { SAMPLE_LIBRARY_FILES } from '../../shared/collection-presets';
 import { isNativeInstrumentId, nativeInstrumentInfo } from '../../shared/native-instruments';
 import { isNativeSamplerAssignment, type Preset } from '../../shared/types';
+import { defaultDrumKit } from '../drum-kit';
 
 /** Um instrumento de sampler (arquivo + banco + programa) que precisa estar pronto. */
 export interface SamplerPrepareItem {
@@ -124,7 +124,7 @@ export function collectConcertPrepareItems(
       if (nativeDrums && !assignment.samplePath) {
         addSampler(
           assignment.name,
-          SAMPLE_LIBRARY_FILES.musescore.path,
+          defaultDrumKit(soundsFolder).path,
           128,
           assignment.drums?.kitProgram ?? 0
         );

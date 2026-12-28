@@ -417,7 +417,11 @@ private:
     /** Chave da janela de edição: o próprio layer para o instrumento, layer#insert#n para um insert. */
     juce::String editorKey (const juce::String& layerId, int insertSlot) const;
     /** Fecha as janelas de edição do layer (instrumento e inserts). */
-    void destroyEditorWindowsFor (const juce::String& layerId);
+    /** Fecha as janelas do layer; devolve true se havia alguma aberta. */
+    bool destroyEditorWindowsFor (const juce::String& layerId);
+    bool hasEditorWindowFor (const juce::String& layerId) const;
+    /** Suspende os plugins e espera o bloco de áudio em andamento antes de destruir a janela deles. */
+    void quiesceBeforeEditorTeardown (const std::vector<Graph::Node::Ptr>& nodes);
     bool destroyEditorWindow (const juce::String& key);
     /** Descarrega os layers do patch anterior quando as caudas acabam. */
     void drainLingeringLayers();

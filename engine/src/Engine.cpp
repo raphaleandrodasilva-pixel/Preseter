@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "RealtimeAudio.h"
 
 #include "Output.h"
 #include "TransportGrid.h"
@@ -12,6 +13,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <set>
+#include <string>
+#include <vector>
 
 #if JUCE_WINDOWS
  #include <windows.h>
@@ -19,12 +23,41 @@
  #pragma comment(lib, "psapi.lib")
 #elif JUCE_LINUX
  #include <unistd.h>
+ #include <dlfcn.h>
+ #include <link.h>
 #endif
 
 namespace preseter
 {
 namespace
 {
+/** Marca todas as bibliotecas carregadas como residentes (RTLD_NODELETE). Plugins como
+    Vital e Surge deixam threads próprias (render da janela) vivas por instantes depois
+    de destruídos; se o host fizer dlclose do binário nesse meio tempo, a thread executa
+    código já desmapeado e derruba o motor. Mantendo o binário mapeado, o descarregar
+    só libera a instância. */
+void keepLoadedModulesResident()
+{
+   #if JUCE_LINUX
+    std::vector<std::string> names;
+    dl_iterate_phdr ([] (dl_phdr_info* info, size_t, void* data) -> int
+    {
+        if (info->dlpi_name != nullptr && info->dlpi_name[0] != 0)
+            static_cast<std::vector<std::string>*> (data)->emplace_back (info->dlpi_name);
+        return 0;
+    }, &names);
+
+    static std::set<std::string> pinned;
+    for (const auto& name : names)
+    {
+        if (! pinned.insert (name).second)
+            continue;
+        if (auto* handle = dlopen (name.c_str(), RTLD_LAZY | RTLD_NOLOAD | RTLD_NODELETE))
+            dlclose (handle);
+    }
+   #endif
+}
+
 /** MidiBuffer com capacidade reservada fora da thread de áudio. Os filtros de MIDI
     do grafo o reaproveitam a cada bloco (clear + swapWith) em vez de criar um
     MidiBuffer local, que alocava no heap a cada bloco com MIDI (roteiro P0, 2.1). */
@@ -1961,6 +1994,26 @@ void Engine::removeGraphNode (Graph::NodeID nodeId)
     node.reset();
 }
 
+void Engine::quiesceBeforeEditorTeardown (const std::vector<Graph::Node::Ptr>& nodes)
+{
+    // Plugins como o Odin LV2 deixam o processamento chamar o editor; destruir a
+    // janela enquanto o áudio ainda roda o plugin derrubava o motor. O grafo do
+    // JUCE confere `isSuspended` antes de pegar a trava do callback, então além
+    // de suspender espera o bloco que já estava em andamento terminar.
+    bool any = false;
+    for (const auto& node : nodes)
+        if (node != nullptr && node->getProcessor() != nullptr)
+        {
+            node->getProcessor()->suspendProcessing (true);
+            any = true;
+        }
+    if (! any || ! audioPrepared.load (std::memory_order_acquire))
+        return;
+    const double rate = juce::jmax (8000.0, currentSampleRate.load (std::memory_order_relaxed));
+    const int block = juce::jmax (32, currentBlockSize.load (std::memory_order_relaxed));
+    juce::Thread::sleep (juce::jlimit (2, 100, (int) std::ceil (2000.0 * block / rate) + 2));
+}
+
 void Engine::AudioTimingMeter::start (juce::AudioIODevice* device)
 {
     xruns.store (0, std::memory_order_relaxed);
@@ -2082,6 +2135,8 @@ void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
         return;
 
     timingMeter.start (device);
+    // Sem limits.d, o rtkit dá a prioridade de tempo real à thread nova.
+    realtime::requestWhenAudioStarts();
 
     const juce::ScopedLock lock (audioGraphLock);
     audioPrepared.store (false, std::memory_order_release);
@@ -2126,6 +2181,8 @@ void Engine::audioDeviceIOCallbackWithContext (
     const juce::AudioIODeviceCallbackContext&)
 {
     juce::ScopedNoDenormals noDenormals;
+    // Primeiro bloco de cada thread de áudio: pede tempo real (sem alocar).
+    realtime::noteAudioThread();
     struct LoadScope
     {
         AudioTimingMeter& meter;
@@ -2591,6 +2648,8 @@ juce::var Engine::describeDiagnostics()
                     .set ("peakLoad", timingMeter.peakLoad.exchange (0.0, std::memory_order_relaxed))
                     .set ("xruns", timingMeter.xruns.load (std::memory_order_relaxed))
                     .set ("maxGapMs", timingMeter.maxGapMs.load (std::memory_order_relaxed))
+                    .set ("realtime", realtime::stateName())
+                    .set ("realtimePriority", realtime::priority())
                     .set ("limiterReductionDb", limiterNode != nullptr
                         ? (double) dynamic_cast<SafetyLimiterProcessor&> (*limiterNode->getProcessor()).takeMaxReductionDb()
                         : 0.0);
@@ -3597,6 +3656,9 @@ void Engine::loadPlugin (const juce::String& idOrPath, const juce::String& reque
             if (stillAlive == nullptr || ! *stillAlive)
                 return;
 
+            if (instance != nullptr)
+                keepLoadedModulesResident();
+
             loadingLayerIds.removeString (layerId);
             if (instance == nullptr)
             {
@@ -3953,6 +4015,13 @@ juce::var Engine::commitPatchSwap (bool silencePrevious, const juce::StringArray
         {
             layer.role = Layer::Role::lingering;
         }
+        else if (layer.role == Layer::Role::lingering && wanted)
+        {
+            // Voltou para um patch cuja cauda ainda soava (troca rápida 1→2→1):
+            // o layer continua montado, então volta a ser o ativo. Antes ficava
+            // `lingering` e o patch escolhido não tocava.
+            layer.role = Layer::Role::active;
+        }
     }
 
     // "Silence Previous Patch": corta o patch anterior na hora, sem esperar as caudas.
@@ -3961,9 +4030,21 @@ juce::var Engine::commitPatchSwap (bool silencePrevious, const juce::StringArray
     if (silencePrevious)
     {
         juce::StringArray toUnload;
-        for (const auto& layer : layers)
-            if (layer.role == Layer::Role::lingering)
-                toUnload.add (layer.id);
+        for (auto& layer : layers)
+        {
+            if (layer.role != Layer::Role::lingering)
+                continue;
+            // Patch aquecido não é descarregado: fica mudo (`staged`) para a
+            // volta. Antes o silêncio o descarregava e, ao voltar, o patch
+            // aquecido não tinha mais layers e ficava mudo.
+            if (layer.keepMounted)
+            {
+                layer.role = Layer::Role::staged;
+                layer.silentChecks = 0;
+                continue;
+            }
+            toUnload.add (layer.id);
+        }
         for (const auto& id : toUnload)
             unloadPlugin (id, false);
     }
@@ -4015,6 +4096,13 @@ bool Engine::unloadPlugin (const juce::String& requestedLayerId, bool rebuildNow
     if (index < 0)
         return false;
     const auto layer = layers[(size_t) index];
+    // A janela sai antes do plugin: o editor guarda ponteiros para a instância.
+    if (hasEditorWindowFor (layer.id))
+    {
+        std::vector<Graph::Node::Ptr> nodes (layer.insertNodes.begin(), layer.insertNodes.end());
+        nodes.push_back (layer.pluginNode);
+        quiesceBeforeEditorTeardown (nodes);
+    }
     destroyEditorWindowsFor (layer.id);
     for (const auto& insertNode : layer.insertNodes)
         if (insertNode != nullptr)
@@ -4686,6 +4774,9 @@ void Engine::setInsert (const juce::String& requestedOwnerId, int slot,
             if (stillAlive == nullptr || ! *stillAlive)
                 return;
 
+            if (instance != nullptr)
+                keepLoadedModulesResident();
+
             loadingInsertKeys.removeString (ownerId + "#" + juce::String (slot));
             if (instance == nullptr)
             {
@@ -4704,6 +4795,8 @@ void Engine::setInsert (const juce::String& requestedOwnerId, int slot,
 
             if (*slotNode != nullptr)
             {
+                if (editorWindows.count (editorKey (ownerId, slot)) > 0)
+                    quiesceBeforeEditorTeardown ({ *slotNode });
                 destroyEditorWindow (editorKey (ownerId, slot));
                 removeGraphNode ((*slotNode)->nodeID);
                 *slotNode = nullptr;
@@ -4737,6 +4830,8 @@ juce::String Engine::removeInsert (const juce::String& requestedOwnerId, int slo
     const auto ownerId = isBus ? requestedOwnerId : resolveLayerId (requestedOwnerId);
     if (*slotNode != nullptr)
     {
+        if (editorWindows.count (editorKey (ownerId, slot)) > 0)
+            quiesceBeforeEditorTeardown ({ *slotNode });
         destroyEditorWindow (editorKey (ownerId, slot));
         removeGraphNode ((*slotNode)->nodeID);
         *slotNode = nullptr;
@@ -5366,6 +5461,9 @@ void Engine::scanPluginPrograms (const juce::String& idOrPath, Done done)
         description, sampleRate, blockSize,
         [alive, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
+            if (instance != nullptr)
+                keepLoadedModulesResident();
+
             if (alive.lock() == nullptr)
                 return;
 
@@ -5648,16 +5746,30 @@ bool Engine::destroyEditorWindow (const juce::String& key)
     return true;
 }
 
-void Engine::destroyEditorWindowsFor (const juce::String& layerId)
+bool Engine::hasEditorWindowFor (const juce::String& layerId) const
 {
     const auto prefix = layerId + "#insert#";
+    for (const auto& entry : editorWindows)
+        if (entry.first == layerId || entry.first.startsWith (prefix))
+            return true;
+    return false;
+}
+
+bool Engine::destroyEditorWindowsFor (const juce::String& layerId)
+{
+    const auto prefix = layerId + "#insert#";
+    bool hadWindow = false;
     for (auto it = editorWindows.begin(); it != editorWindows.end();)
     {
         if (it->first == layerId || it->first.startsWith (prefix))
+        {
             it = editorWindows.erase (it);
+            hadWindow = true;
+        }
         else
             ++it;
     }
+    return hadWindow;
 }
 
 // ---- Grafo ---------------------------------------------------------------------

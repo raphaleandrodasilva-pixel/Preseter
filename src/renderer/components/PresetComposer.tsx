@@ -1,3 +1,4 @@
+import { NumberField } from './ui/NumberField';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Preset,
@@ -310,8 +311,8 @@ export const PresetComposer: React.FC<PresetComposerProps> = ({
                 <label className="block text-xs text-slate-400">Nome do som<input className={`${classInput} mt-1`} value={draft.name} onChange={(event) => updateDraft({ name: event.target.value })} placeholder="Ex.: Grand Piano & Strings" /></label>
                 <label className="block text-xs text-slate-400">Categoria<input className={`${classInput} mt-1`} value={draft.category ?? ''} onChange={(event) => updateDraft({ category: event.target.value })} placeholder="Ex.: Acoustic Pianos" /></label>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-xs text-slate-400">Programa MIDI<input className={`${classInput} mt-1`} type="number" min={0} max={127} value={draft.programNumber} onChange={(event) => updateDraft({ programNumber: Math.max(0, Math.min(127, Number(event.target.value) || 0)) })} /></label>
-                  <label className="text-xs text-slate-400">Canal MIDI<input className={`${classInput} mt-1`} type="number" min={1} max={16} value={draft.midiChannel + 1} onChange={(event) => updateDraft({ midiChannel: Math.max(0, Math.min(15, (Number(event.target.value) || 1) - 1)) })} /></label>
+                  <label className="text-xs text-slate-400">Programa MIDI<NumberField className={`${classInput} mt-1`} min={0} max={127} value={draft.programNumber} onCommit={(value) => updateDraft({ programNumber: Math.max(0, Math.min(127, value || 0)) })} /></label>
+                  <label className="text-xs text-slate-400">Canal MIDI<NumberField className={`${classInput} mt-1`} min={1} max={16} value={draft.midiChannel + 1} onCommit={(value) => updateDraft({ midiChannel: Math.max(0, Math.min(15, (value || 1) - 1)) })} /></label>
                 </div>
               </section>
 

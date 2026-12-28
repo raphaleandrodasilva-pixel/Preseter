@@ -26,6 +26,10 @@ vi.mock('electron', async () => {
     setTitle = vi.fn();
     maximize = vi.fn();
     isMaximized = vi.fn(() => false);
+    isFullScreen = vi.fn(() => false);
+    setFullScreen = vi.fn();
+    setAutoHideMenuBar = vi.fn();
+    setMenuBarVisibility = vi.fn();
   }
 
   const app = {

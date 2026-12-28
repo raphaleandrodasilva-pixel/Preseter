@@ -101,6 +101,8 @@ describe('ConcertManager lifecycle', () => {
   it('cria o Full Set já com instrumentos nos 48 patches', () => {
     fs.mkdirSync(path.join(tempRoot, 'MuseScore_General'), { recursive: true });
     fs.writeFileSync(path.join(tempRoot, 'MuseScore_General', 'MuseScore_General.sf2'), 'fake');
+    fs.mkdirSync(path.join(tempRoot, 'Archive', 'SGM'), { recursive: true });
+    fs.writeFileSync(path.join(tempRoot, 'Archive', 'SGM', 'SGM-V2.01.sf2'), 'fake');
     fs.mkdirSync(path.join(tempRoot, 'Sonatina'), { recursive: true });
     fs.writeFileSync(path.join(tempRoot, 'Sonatina', 'Sonatina_Symphonic_Orchestra.sf2'), 'fake');
     fs.mkdirSync(path.join(tempRoot, 'Salamander', 'SalamanderGrandPiano-master'), { recursive: true });

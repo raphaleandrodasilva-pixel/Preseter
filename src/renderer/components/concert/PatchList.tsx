@@ -1,9 +1,11 @@
+import { NumberField } from '../ui/NumberField';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Preset, PresetSet } from '@shared/types';
 import { shortcutFromKeyboardEvent } from '@shared/shortcuts';
 import { findShortcutConflict } from '@shared/shortcut-conflicts';
 import { PatchIcon } from '../icons/PatchIcons';
+import { ContextMenu, type ContextMenuEntry } from '../ui/ContextMenu';
 
 interface PatchListProps {
   presets: Preset[];
@@ -412,6 +414,40 @@ export const PatchList: React.FC<PatchListProps> = ({
     }
   };
 
+  const [rowMenu, setRowMenu] = useState<{ x: number; y: number; preset: Preset } | null>(null);
+  const openRowMenu = (e: React.MouseEvent, preset: Preset) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!selectedIds.includes(preset.id)) {
+      setSelectedIds([preset.id]);
+      anchorRef.current = preset.id;
+    }
+    focusList();
+    setRowMenu({ x: e.clientX, y: e.clientY, preset });
+  };
+  const rowMenuItems = (preset: Preset): ContextMenuEntry[] => {
+    const ids = selectedIds.includes(preset.id) ? selectedIds : [preset.id];
+    const many = ids.length > 1;
+    return [
+      { label: 'Tocar este patch', shortcut: 'Enter', onSelect: () => onSelectPreset(preset) },
+      { label: 'Editar patch (instrumento, atalho, Program Change)', onSelect: () => onEditPreset(preset) },
+      '-',
+      { label: many ? `Copiar ${ids.length} patches` : 'Copiar', shortcut: 'Ctrl+C', onSelect: () => handleCopy(ids) },
+      { label: 'Colar', shortcut: 'Ctrl+V', onSelect: handlePaste },
+      { label: many ? `Duplicar ${ids.length} patches` : 'Duplicar', shortcut: 'Ctrl+D', onSelect: () => handleDuplicate(ids) },
+      { label: many ? `Deletar ${ids.length} patches` : 'Deletar', shortcut: 'Delete', danger: true, onSelect: () => handleDelete(ids) },
+      '-',
+      { label: preset.skipped ? 'Não pular (Don’t Skip)' : 'Pular em Program Change (Skip)', onSelect: () => onTogglePresetSkipped(preset.id) },
+      ...(onRegenerateLayouts
+        ? [{ label: 'Regenerar layout por instrumento…', onSelect: () => void onRegenerateLayouts(ids) } as ContextMenuEntry]
+        : []),
+      { label: 'Novo patch a partir da seleção', onSelect: () => void onNewPatchFromSelection(ids) },
+      { label: 'Novo set a partir da seleção', onSelect: () => void onNewSetFromSelection(ids) },
+      '-',
+      { label: 'Exportar patch…', disabled: many, onSelect: () => onExportPatch(preset.id) },
+    ];
+  };
+
   const renderPatchRow = (preset: Preset) => {
     const active = preset.id === currentPresetId;
     const selected = selectedIds.includes(preset.id);
@@ -424,6 +460,7 @@ export const PatchList: React.FC<PatchListProps> = ({
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => handlePatchDrop(e, preset, preset.setId ?? undefined)}
         onClick={(e) => handlePatchClick(e, preset)}
+        onContextMenu={(e) => openRowMenu(e, preset)}
         className="group flex cursor-default items-center gap-1 rounded px-1.5 py-[3px] text-xs"
         style={
           active
@@ -493,6 +530,9 @@ export const PatchList: React.FC<PatchListProps> = ({
       className={`flex shrink-0 flex-col border-r outline-none ${compact ? 'w-[200px]' : 'w-[264px]'}`}
       style={{ borderColor: '#0E0E10', background: '#262628' }}
     >
+      {rowMenu && (
+        <ContextMenu x={rowMenu.x} y={rowMenu.y} items={rowMenuItems(rowMenu.preset)} onClose={() => setRowMenu(null)} />
+      )}
       <div className="flex items-center gap-1 border-b px-2 py-2" style={{ borderColor: '#303032' }}>
         <div className="hw-label" title={multipleSelection ? `${selectedIds.length} patches selecionados` : undefined}>
           {multipleSelection ? `Multiple Selection (${selectedIds.length})` : 'Patch List'}
@@ -763,13 +803,12 @@ export const PatchList: React.FC<PatchListProps> = ({
                 )}
                 <label className="flex items-center gap-0.5 text-[9px] text-slate-600" title="Transpose do set (semitons)">
                   <span>↕</span>
-                  <input
-                    type="number"
+                  <NumberField
                     min={-24}
                     max={24}
                     value={set.transpose ?? 0}
                     onClick={(event) => event.stopPropagation()}
-                    onChange={(event) => onSetTranspose(set.id, Math.max(-24, Math.min(24, Number(event.target.value) || 0)))}
+                    onCommit={(value) => onSetTranspose(set.id, Math.max(-24, Math.min(24, value || 0)))}
                     className="w-7 rounded px-0.5 py-0 text-[9px] outline-none"
                     style={{ border: '1px solid #3A3A3C', background: '#1F1F21', color: '#E5E5EA' }}
                   />

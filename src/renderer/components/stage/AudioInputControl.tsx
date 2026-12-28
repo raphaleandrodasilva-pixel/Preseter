@@ -1,4 +1,5 @@
 import React from 'react';
+import { EditableValue } from '../ui/EditableValue';
 import { meterColor } from '../concert/meter';
 import type { AudioInputSettings, AudioInputState } from '@shared/types';
 
@@ -160,9 +161,13 @@ export const AudioInputControl: React.FC<AudioInputControlProps> = ({
           />
         </div>
         <div className="flex h-16 flex-col items-center justify-between">
-          <span className="text-[8px]" style={{ color: '#C6C6CB' }}>
-            {settings.volumeDb.toFixed(1)} dB
-          </span>
+          <EditableValue
+            className="text-[8px]"
+            style={{ color: '#C6C6CB' }}
+            ariaLabel="Volume da entrada de áudio"
+            display={`${settings.volumeDb.toFixed(1)} dB`}
+            onCommit={(typed) => { if (!locked) onChange?.({ volumeDb: Math.max(-60, Math.min(6, typed)) }); }}
+          />
           <input
             aria-label="Volume da entrada de áudio"
             type="range"
@@ -170,6 +175,7 @@ export const AudioInputControl: React.FC<AudioInputControlProps> = ({
             max={6}
             step={0.1}
             value={settings.volumeDb}
+            data-default={0}
             disabled={locked}
             onClick={stop}
             onChange={(event) => onChange?.({ volumeDb: Number(event.target.value) })}
@@ -184,9 +190,13 @@ export const AudioInputControl: React.FC<AudioInputControlProps> = ({
 
       <label className="mt-1 block text-[8px]" style={{ color: '#9A9AA0' }} onPointerDown={stop}>
         PAN{' '}
-        <span className="float-right">
-          {settings.pan === 0 ? 'C' : settings.pan < 0 ? `L ${Math.round(-settings.pan * 100)}` : `R ${Math.round(settings.pan * 100)}`}
-        </span>
+        <EditableValue
+          className="float-right"
+          ariaLabel="Pan da entrada de áudio (-100 esquerda, 100 direita)"
+          display={settings.pan === 0 ? 'C' : settings.pan < 0 ? `L ${Math.round(-settings.pan * 100)}` : `R ${Math.round(settings.pan * 100)}`}
+          editText={String(Math.round(settings.pan * 100))}
+          toRange={(typed) => typed / 100}
+        />
         <input
           aria-label="Pan da entrada de áudio"
           type="range"
@@ -194,6 +204,7 @@ export const AudioInputControl: React.FC<AudioInputControlProps> = ({
           max={1}
           step={0.01}
           value={settings.pan}
+          data-default={0}
           disabled={locked}
           onClick={stop}
           onChange={(event) => onChange?.({ pan: Number(event.target.value) })}

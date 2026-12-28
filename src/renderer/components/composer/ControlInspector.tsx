@@ -1,3 +1,6 @@
+import { NumberField } from '../ui/NumberField';
+import { EditableValue } from '../ui/EditableValue';
+import { passesMidiThru } from '../../../shared/pedal-cc';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { BusSettings, Preset, UiElement, VstPluginInfo } from '@shared/types';
 import { MAX_AUX_BUSES, SEND_OFF_DB } from '@shared/types';
@@ -368,7 +371,7 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
               <input
                 type="checkbox"
                 className="accent-amber-300"
-                checked={element.midiThru !== false}
+                checked={passesMidiThru(element)}
                 onChange={(event) => onUpdate(element.id, { midiThru: event.target.checked })}
               />
               Pass thru (MIDI Thru) — desmarque para Don’t pass thru
@@ -412,9 +415,13 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
           <>
             <label className={classLabel}>
               Nível do send
-              <span className="float-right" style={{ color: '#C6C6CB' }}>
-                {sendLevel <= SEND_OFF_DB ? '−∞' : `${sendLevel.toFixed(1)} dB`}
-              </span>
+              <EditableValue
+                className="float-right"
+                style={{ color: '#C6C6CB' }}
+                ariaLabel="Nível do send"
+                display={sendLevel <= SEND_OFF_DB ? '−∞' : `${sendLevel.toFixed(1)} dB`}
+                editText={sendLevel <= SEND_OFF_DB ? String(SEND_OFF_DB) : sendLevel.toFixed(1)}
+              />
               <input
                 className="mt-1 w-full"
                 type="range"
@@ -422,6 +429,7 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
                 max={6}
                 step={0.5}
                 value={sendLevel}
+                data-default={0}
                 disabled={!onSetPatchSend}
                 onChange={(event) => onSetPatchSend?.(element.patchSendAux as number, Number(event.target.value))}
                 style={{ accentColor: '#FF9F0A' }}
@@ -545,26 +553,24 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
         {effectiveOwner && element.parameterId && (
           <div className="grid grid-cols-2 gap-2">
             <label className={classLabel}>Mínimo (%)
-              <input
+              <NumberField
                 className={`${classInput} mt-1`}
-                type="number"
                 min={0}
                 max={100}
                 value={Math.round((element.mappingMin ?? 0) * 100)}
-                onChange={(event) => onUpdate(element.id, {
-                  mappingMin: Math.max(0, Math.min(100, Number(event.target.value) || 0)) / 100,
+                onCommit={(value) => onUpdate(element.id, {
+                  mappingMin: Math.max(0, Math.min(100, value || 0)) / 100,
                 })}
               />
             </label>
             <label className={classLabel}>Máximo (%)
-              <input
+              <NumberField
                 className={`${classInput} mt-1`}
-                type="number"
                 min={0}
                 max={100}
                 value={Math.round((element.mappingMax ?? 1) * 100)}
-                onChange={(event) => onUpdate(element.id, {
-                  mappingMax: Math.max(0, Math.min(100, Number(event.target.value) || 0)) / 100,
+                onCommit={(value) => onUpdate(element.id, {
+                  mappingMax: Math.max(0, Math.min(100, value || 0)) / 100,
                 })}
               />
             </label>
@@ -611,21 +617,19 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className={classLabel}>Largura
-            <input
+            <NumberField
               className={`${classInput} mt-1`}
-              type="number"
               min={32}
               value={element.width}
-              onChange={(event) => onUpdate(element.id, { width: Math.max(32, Number(event.target.value) || 32) })}
+              onCommit={(value) => onUpdate(element.id, { width: Math.max(32, value || 32) })}
             />
           </label>
           <label className={classLabel}>Altura
-            <input
+            <NumberField
               className={`${classInput} mt-1`}
-              type="number"
               min={24}
               value={element.height}
-              onChange={(event) => onUpdate(element.id, { height: Math.max(24, Number(event.target.value) || 24) })}
+              onCommit={(value) => onUpdate(element.id, { height: Math.max(24, value || 24) })}
             />
           </label>
         </div>
@@ -635,14 +639,13 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
         <section className="space-y-2">
           <h3 className={classTitle}>Drawbar</h3>
           <label className={classLabel}>Valor padrão (0–8)
-            <input
+            <NumberField
               className={`${classInput} mt-1`}
-              type="number"
               min={element.minValue ?? 0}
               max={element.maxValue ?? 8}
               value={Math.round(element.value ?? 0)}
-              onChange={(event) => onUpdate(element.id, {
-                value: Math.max(element.minValue ?? 0, Math.min(element.maxValue ?? 8, Number(event.target.value) || 0)),
+              onCommit={(value) => onUpdate(element.id, {
+                value: Math.max(element.minValue ?? 0, Math.min(element.maxValue ?? 8, value || 0)),
               })}
             />
           </label>
@@ -700,41 +703,36 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
               </select>
             </label>
             <label className={classLabel}>Velocity
-              <input
+              <NumberField
                 className={`${classInput} mt-1`}
-                type="number"
                 min={1}
                 max={127}
                 value={element.velocity ?? 100}
-                onChange={(event) =>
-                  onUpdate(element.id, { velocity: Math.max(1, Math.min(127, Number(event.target.value) || 100)) })
-                }
+                onCommit={(value) => onUpdate(element.id, { velocity: Math.max(1, Math.min(127, value || 100)) })}
               />
             </label>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <label className={classLabel}>Nota grave
-              <input
+              <NumberField
                 className={`${classInput} mt-1`}
-                type="number"
                 min={0}
                 max={127}
                 value={element.keyboardLow ?? 36}
-                onChange={(event) => {
-                  const low = Math.max(0, Math.min(127, Number(event.target.value) || 0));
+                onCommit={(value) => {
+                  const low = Math.max(0, Math.min(127, value || 0));
                   onUpdate(element.id, { keyboardLow: Math.min(low, (element.keyboardHigh ?? 84) - 1) });
                 }}
               />
             </label>
             <label className={classLabel}>Nota aguda
-              <input
+              <NumberField
                 className={`${classInput} mt-1`}
-                type="number"
                 min={0}
                 max={127}
                 value={element.keyboardHigh ?? 84}
-                onChange={(event) => {
-                  const high = Math.max(0, Math.min(127, Number(event.target.value) || 0));
+                onCommit={(value) => {
+                  const high = Math.max(0, Math.min(127, value || 0));
                   onUpdate(element.id, { keyboardHigh: Math.max(high, (element.keyboardLow ?? 36) + 1) });
                 }}
               />
@@ -757,15 +755,12 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
           {element.keyboardSplit !== null && element.keyboardSplit !== undefined && (
             <>
               <label className={classLabel}>Nota do split ({noteName(element.keyboardSplit)})
-                <input
+                <NumberField
                   className={`${classInput} mt-1`}
-                  type="number"
                   min={0}
                   max={127}
                   value={element.keyboardSplit}
-                  onChange={(event) =>
-                    onUpdate(element.id, { keyboardSplit: Math.max(0, Math.min(127, Number(event.target.value) || 60)) })
-                  }
+                  onCommit={(value) => onUpdate(element.id, { keyboardSplit: Math.max(0, Math.min(127, value || 60)) })}
                 />
               </label>
               <div className="grid grid-cols-2 gap-2">

@@ -1,3 +1,5 @@
+import { NumberField } from '../ui/NumberField';
+import { EditableValue } from '../ui/EditableValue';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { meterColor } from './meter';
 import type {
@@ -866,7 +868,13 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
             <div className="absolute bottom-0 w-full" style={{ height: `${percent}%`, background: meterColor(mix.peakDb) }} />
           </div>
           <div className="flex h-24 flex-col items-center justify-between">
-            <span className="text-[8px]" style={{ color: '#C6C6CB' }}>{mix.volumeDb.toFixed(1)} dB</span>
+            <EditableValue
+              className="text-[8px]"
+              style={{ color: '#C6C6CB' }}
+              ariaLabel={`Volume de ${label}`}
+              display={`${mix.volumeDb.toFixed(1)} dB`}
+              onCommit={(typed) => onSetBusMix(ownerId, { volumeDb: Math.max(-60, Math.min(24, typed)) })}
+            />
             <input
               aria-label={`Volume de ${label}`}
               type="range"
@@ -885,7 +893,13 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
           </div>
         </div>
         <label className="mt-2 block text-[8px]" style={{ color: '#9A9AA0' }}>
-          PAN <span className="float-right">{mix.pan === 0 ? 'C' : mix.pan < 0 ? `L ${Math.round(-mix.pan * 100)}` : `R ${Math.round(mix.pan * 100)}`}</span>
+          PAN <EditableValue
+            className="float-right"
+            ariaLabel={`Pan de ${label} (-100 esquerda, 100 direita)`}
+            display={mix.pan === 0 ? 'C' : mix.pan < 0 ? `L ${Math.round(-mix.pan * 100)}` : `R ${Math.round(mix.pan * 100)}`}
+            editText={String(Math.round(mix.pan * 100))}
+            toRange={(typed) => typed / 100}
+          />
           <input
             aria-label={`Pan de ${label}`}
             type="range"
@@ -1076,56 +1090,52 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
         )}
         <div className="mt-1.5 flex items-center gap-1 text-[8px]" style={{ color: '#9A9AA0' }}>
           <span className="shrink-0">KEY</span>
-          <input
+          <NumberField
             aria-label={`Low Key de ${strip.name}`}
-            type="number"
             min={0}
             max={127}
             value={view.minNote}
             disabled={!editable}
             onClick={(event) => event.stopPropagation()}
-            onChange={(event) => onSetStripValue(target, strip.id, 'minNote', clampNote(Number(event.target.value)))}
+            onCommit={(value) => onSetStripValue(target, strip.id, 'minNote', clampNote(value))}
             className="w-9 rounded px-1 py-0.5 text-[8px] outline-none"
             style={{ border: '1px solid #3A3A3C', background: '#1F1F21', color: '#E5E5EA' }}
           />
           <span className="shrink-0">–</span>
-          <input
+          <NumberField
             aria-label={`High Key de ${strip.name}`}
-            type="number"
             min={0}
             max={127}
             value={view.maxNote}
             disabled={!editable}
             onClick={(event) => event.stopPropagation()}
-            onChange={(event) => onSetStripValue(target, strip.id, 'maxNote', clampNote(Number(event.target.value)))}
+            onCommit={(value) => onSetStripValue(target, strip.id, 'maxNote', clampNote(value))}
             className="w-9 rounded px-1 py-0.5 text-[8px] outline-none"
             style={{ border: '1px solid #3A3A3C', background: '#1F1F21', color: '#E5E5EA' }}
           />
         </div>
         <div className="mt-1 flex items-center gap-1 text-[8px]" style={{ color: '#9A9AA0' }}>
           <span className="shrink-0">VEL</span>
-          <input
+          <NumberField
             aria-label={`Velocity mínima de ${strip.name}`}
-            type="number"
             min={1}
             max={127}
             value={view.velocityMin}
             disabled={!editable}
             onClick={(event) => event.stopPropagation()}
-            onChange={(event) => onSetStripValue(target, strip.id, 'velocityMin', clampVelocity(Number(event.target.value)))}
+            onCommit={(value) => onSetStripValue(target, strip.id, 'velocityMin', clampVelocity(value))}
             className="w-9 rounded px-1 py-0.5 text-[8px] outline-none"
             style={{ border: '1px solid #3A3A3C', background: '#1F1F21', color: '#E5E5EA' }}
           />
           <span className="shrink-0">–</span>
-          <input
+          <NumberField
             aria-label={`Velocity máxima de ${strip.name}`}
-            type="number"
             min={1}
             max={127}
             value={view.velocityMax}
             disabled={!editable}
             onClick={(event) => event.stopPropagation()}
-            onChange={(event) => onSetStripValue(target, strip.id, 'velocityMax', clampVelocity(Number(event.target.value)))}
+            onCommit={(value) => onSetStripValue(target, strip.id, 'velocityMax', clampVelocity(value))}
             className="w-9 rounded px-1 py-0.5 text-[8px] outline-none"
             style={{ border: '1px solid #3A3A3C', background: '#1F1F21', color: '#E5E5EA' }}
           />
@@ -1650,13 +1660,11 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
           <div className="mt-2 flex flex-wrap items-end gap-2 text-[10px]" style={{ color: '#9A9AA0' }}>
             <label>
               Nota de corte
-              <input
-                type="number"
+              <NumberField
                 min={splitMin + 1}
                 max={splitMax}
                 value={splitCut}
-                onChange={(event) => {
-                  const value = Number(event.target.value);
+                onCommit={(value) => {
                   if (!Number.isFinite(value)) return;
                   setSplitDraft((previous) => previous
                     ? { ...previous, splitNote: Math.max(splitMin + 1, Math.min(splitMax, Math.round(value))) }

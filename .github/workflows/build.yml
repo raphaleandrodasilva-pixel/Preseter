@@ -42,84 +42,6 @@ jobs:
           g++ -std=c++17 -O2 -Iengine/src engine/test/drum-timing/main.cpp -o drum-timing
           ./drum-timing
 
-  windows:
-    name: Windows (NSIS)
-    needs: checks
-    runs-on: windows-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      # O Wurly nativo (OpenWurli) é compilado em Rust pelo CMake.
-      - name: Instalar Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: engine/third_party/openwurli
-
-      # O JUCE vem por FetchContent; guardar a pasta evita baixar de novo.
-      - uses: actions/cache@v4
-        with:
-          path: engine/build/_deps
-          key: juce-${{ runner.os }}-${{ hashFiles('engine/CMakeLists.txt') }}
-          restore-keys: juce-${{ runner.os }}-
-
-      # O cache do _deps traz o CMakeCache do juceaide com o caminho do cl.exe
-      # da imagem antiga. Quando o runner atualiza o MSVC, o configure falha
-      # com "Failed to configure juceaide". Descartar só o build do JUCE
-      # mantém o fonte em cache e evita o erro.
-      - name: Descartar build antigo do JUCE
-        shell: pwsh
-        run: Remove-Item -Recurse -Force engine/build/_deps/juce-build -ErrorAction SilentlyContinue
-
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
-      # O ASIO é sempre ligado no Windows: o JUCE 8.0.13 já traz os headers em
-      # modules/juce_audio_devices/native/asio. Não depende de SDK externo nem
-      # de download, então o build não pode sair sem ASIO por falha de rede.
-      - name: Compilar o engine
-        shell: pwsh
-        run: |
-          $cmakeArgs = @(
-            '-S', 'engine',
-            '-B', 'engine/build',
-            '-G', 'Ninja',
-            '-DCMAKE_BUILD_TYPE=Release',
-            '-DPRESETER_ENABLE_ASIO=ON'
-          )
-          cmake @cmakeArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build engine/build --target PreseterEngine
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - run: npm ci
-      - run: npm run build
-
-      - name: Empacotar instalador
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win nsis --publish never
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: preseter-windows
-          path: |
-            release/*.exe
-            release/*.exe.blockmap
-            release/latest.yml
-          if-no-files-found: error
-          retention-days: 14
-
   linux:
     name: Linux (AppImage + deb)
     needs: checks
@@ -149,8 +71,8 @@ jobs:
           key: juce-${{ runner.os }}-${{ hashFiles('engine/CMakeLists.txt') }}
           restore-keys: juce-${{ runner.os }}-
 
-      # Mesma limpeza do job do Windows: o cache pode trazer um CMakeCache do
-      # juceaide apontando para um compilador que não existe mais na imagem.
+      # O cache pode trazer um CMakeCache do juceaide apontando para um
+      # compilador que não existe mais na imagem.
       - name: Descartar build antigo do JUCE
         run: rm -rf engine/build/_deps/juce-build
 
@@ -191,7 +113,7 @@ jobs:
 
   release:
     name: Release
-    needs: [windows, linux]
+    needs: [linux]
     # Só publica a partir da main ou de uma tag; branches de teste geram apenas artefatos.
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
@@ -248,11 +170,8 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ steps.tag.outputs.prerelease }}
           files: |
-            dist-release/*.exe
-            dist-release/*.exe.blockmap
             dist-release/*.AppImage
             dist-release/*.deb
-            dist-release/latest.yml
             dist-release/latest-linux.yml
 
       # Mantém o release estável recém-publicado e o anterior; tags de teste nunca são apagadas.

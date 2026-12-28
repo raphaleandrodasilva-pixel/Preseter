@@ -182,6 +182,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   audioRestart: () => ipcRenderer.invoke('audio-restart'),
   audioOpenLog: () => ipcRenderer.invoke('audio-open-log'),
   engineDiagnostics: () => ipcRenderer.invoke('engine-diagnostics'),
+  powerProfileGet: () => ipcRenderer.invoke('power-profile-get'),
+  powerProfileSet: (profile: string) => ipcRenderer.invoke('power-profile-set', profile),
   systemAudioGet: () => ipcRenderer.invoke('system-audio-get'),
   systemAudioSet: (patch: unknown) => ipcRenderer.invoke('system-audio-set', patch),
   openPluginDialog: () => ipcRenderer.invoke('open-plugin-dialog'),
@@ -193,6 +195,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   presetDelete: (presetId: string) => ipcRenderer.invoke('preset-delete', presetId),
   patchExport: (presetId: string) => ipcRenderer.invoke('patch-export', presetId),
   patchImport: () => ipcRenderer.invoke('patch-import'),
+  patchModels: () => ipcRenderer.invoke('patch-models'),
+  patchFromModel: (category: string, name: string, setId?: string) =>
+    ipcRenderer.invoke('patch-from-model', category, name, setId),
+  patchFilePick: () => ipcRenderer.invoke('patch-file-pick'),
+  patchFileImport: (filePath: string, ids: string[], setId?: string) =>
+    ipcRenderer.invoke('patch-file-import', filePath, ids, setId),
   setExport: (setId: string) => ipcRenderer.invoke('set-export', setId),
   setImport: () => ipcRenderer.invoke('set-import'),
   presetFindByProgram: (programNumber: number) =>
@@ -211,6 +219,30 @@ contextBridge.exposeInMainWorld('electronAPI', {
   concertStripsRealign: () => ipcRenderer.invoke('concert-strips-realign'),
   concertRecent: () => ipcRenderer.invoke('concert-recent'),
   concertPrepareCancel: () => ipcRenderer.invoke('concert-prepare-cancel'),
+  /** Pergunta se salva as alterações antes de trocar de concert; false = cancelado. */
+  concertConfirmDiscard: () => ipcRenderer.invoke('concert-confirm-discard'),
+  /** O main pergunta se há um patch em edição com alterações (antes de fechar/trocar). */
+  onUnsavedQuery: (callback: () => Promise<{ draftDirty: boolean; draftName?: string }>) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { token: number }) => {
+      void Promise.resolve()
+        .then(callback)
+        .catch(() => ({ draftDirty: false }))
+        .then((answer) => ipcRenderer.send('unsaved-query-reply', { token: data.token, ...answer }));
+    };
+    ipcRenderer.on('unsaved-query', listener);
+    return () => { ipcRenderer.removeListener('unsaved-query', listener); };
+  },
+  /** O main pede para salvar o patch em edição no concert (opção "Salvar"). */
+  onSaveDraftRequest: (callback: () => Promise<boolean>) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { token: number }) => {
+      void Promise.resolve()
+        .then(callback)
+        .catch(() => false)
+        .then((saved) => ipcRenderer.send('save-draft-reply', { token: data.token, saved }));
+    };
+    ipcRenderer.on('save-draft-request', listener);
+    return () => { ipcRenderer.removeListener('save-draft-request', listener); };
+  },
 
   // === Layout ===
   layoutChange: (layout: any) => ipcRenderer.invoke('layout-change', layout),

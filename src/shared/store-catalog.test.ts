@@ -64,6 +64,13 @@ describe('catálogo da Loja — limpeza', () => {
     }
   });
 
+  it('só oferece plugins para Linux (o app é só Linux)', () => {
+    for (const item of items.filter((entry) => entry.type === 'plugin')) {
+      expect(item.variants.length, item.id).toBeGreaterThan(0);
+      for (const variant of item.variants) expect(variant.os, item.id).toBe('linux');
+    }
+  });
+
   it('traz os itens migrados do catálogo antigo', () => {
     const ids = new Set(items.map((item) => item.id));
     for (const id of [
@@ -71,13 +78,6 @@ describe('catálogo da Loja — limpeza', () => {
       'lux-orchestral-strings',
       'creative-toolbox-piano',
       '1928-vintage-grand-steinway',
-      'sweetcase',
-      'labs-soft-piano',
-      'monastery-grand',
-      'piano-one',
-      'bfd-player',
-      'triaz-player',
-      'shreddage-3-stratus-free',
       'foundations-nylon-guitar',
     ]) {
       expect(ids.has(id), id).toBe(true);

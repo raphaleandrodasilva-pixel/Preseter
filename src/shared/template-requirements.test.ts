@@ -4,7 +4,7 @@ import { templateRequirements } from './template-requirements';
 describe('dependências dos templates', () => {
   it('Full Set pede só as bibliotecas do sampler nativo (instrumentos já portados)', () => {
     const fullset = templateRequirements('fullset');
-    expect(fullset.storeIds).toEqual(['musescore-general', 'sonatina', 'salamander']);
+    expect(fullset.storeIds).toEqual(['musescore-general', 'sonatina', 'salamander', 'archive-sgm-v201']);
     for (const ported of ['sforzando', 'mda', 'dexed', 'surge-xt', 'odin2', 'helm']) {
       expect(fullset.storeIds).not.toContain(ported);
     }

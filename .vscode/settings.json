@@ -1,4 +1,5 @@
 {
     "cmake.sourceDirectory": "${workspaceFolder}/engine",
-    "cmake.buildDirectory": "${workspaceFolder}/engine/build"
+    "cmake.buildDirectory": "${workspaceFolder}/engine/build",
+    "cmake.configureOnOpen": false
 }

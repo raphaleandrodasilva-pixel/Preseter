@@ -357,6 +357,7 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
           label={control.label}
           value={value}
           display={param.text || `${real.toFixed(0)}`}
+          format={range ? (position) => `${(min + position * (max - min)).toFixed(0)}` : undefined}
           onChange={(next) => setNormalized(control.name, next)}
           onReset={() => {
             const fallback = paramOf(control.name)?.defaultValue;

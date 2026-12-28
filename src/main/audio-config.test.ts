@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AudioDeviceSnapshot, AudioStartOptions } from '../shared/types';
-import { audioOptionsMatch, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
+import { audioOptionsMatch, isAudioStalled, normalizeAudioSettings, resolveAudioSettings } from './audio-config';
 
 function snapshot(current: NonNullable<AudioDeviceSnapshot['current']>): AudioDeviceSnapshot {
   return {
@@ -190,3 +190,22 @@ describe('audio configuration matching', () => {
     });
   });
 });
+
+describe('isAudioStalled', () => {
+  const snapshot = (bufferSize: number, running = true) => ({
+    running,
+    current: { type: 'JACK', name: 'Áudio interno', sampleRate: 44100, bufferSize, inputChannels: 2, outputChannels: 2 },
+  }) as unknown as Parameters<typeof isAudioStalled>[0];
+
+  it('buffer 0 com o áudio "rodando" é áudio parado', () => {
+    expect(isAudioStalled(snapshot(0))).toBe(true);
+    expect(isAudioStalled(snapshot(256))).toBe(false);
+    expect(isAudioStalled(snapshot(0, false))).toBe(false);
+    expect(isAudioStalled(null)).toBe(false);
+  });
+
+  it('com buffer 0 as opções nunca "batem" (força reabrir)', () => {
+    expect(audioOptionsMatch(snapshot(0)!, { type: 'JACK', followDevice: true } as never)).toBe(false);
+  });
+});
+

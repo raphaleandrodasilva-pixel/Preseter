@@ -85,10 +85,106 @@ export const useKnobInteraction = (
   return { containerRef, inputRef, onPointerDown, onPointerMove, onPointerUp };
 };
 
+/** Primeiro número de um texto de exibição ("-12.5 dB" → -12.5). */
+export const numberInText = (text: string): number | null => {
+  const match = text.replace(',', '.').match(/[-+]?\d*\.?\d+/);
+  if (!match) return null;
+  const parsed = Number(match[0]);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/**
+ * Valor digitado → posição do knob (0..1). Com o formatador, procura a posição
+ * cujo texto mais se aproxima do número digitado (vale para escalas não
+ * lineares: dB, Hz, ms). Sem ele, o número é a porcentagem do curso.
+ */
+export const knobPositionFor = (
+  typed: number,
+  format?: (normalized: number) => string
+): number => {
+  if (!format) return Math.max(0, Math.min(1, typed / 100));
+  // Vários pontos podem mostrar o mesmo texto (arredondamento): fica com o
+  // meio da faixa que mostra o valor digitado.
+  let bestStart = 0;
+  let bestEnd = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let i = 0; i <= 1000; i += 1) {
+    const position = i / 1000;
+    const shown = numberInText(format(position));
+    if (shown === null) continue;
+    const distance = Math.abs(shown - typed);
+    if (distance < bestDistance - 1e-9) {
+      bestDistance = distance;
+      bestStart = position;
+      bestEnd = position;
+    } else if (Math.abs(distance - bestDistance) <= 1e-9 && bestEnd >= position - 0.0011) {
+      bestEnd = position;
+    }
+  }
+  return Math.round(((bestStart + bestEnd) / 2) * 1000) / 1000;
+};
+
+/** Valor exibido embaixo do knob: um clique abre a digitação do número. */
+const KnobValue: React.FC<{
+  label: string;
+  display: string;
+  value: number;
+  format?: (normalized: number) => string;
+  onChange: (value: number) => void;
+}> = ({ label, display, value, format, onChange }) => {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const start = () => {
+    const shown = format ? numberInText(display) : Math.round(value * 100);
+    setText(shown === null ? '' : String(shown));
+    setEditing(true);
+  };
+  const commit = () => {
+    setEditing(false);
+    const typed = numberInText(text);
+    if (typed !== null) onChange(knobPositionFor(typed, format));
+  };
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        aria-label={`Valor de ${label}`}
+        className="w-16 rounded border px-1 text-center text-[10px] font-semibold text-white outline-none"
+        style={{ background: '#1C1C1E', borderColor: '#0A84FF' }}
+        value={text}
+        placeholder={format ? undefined : '0–100%'}
+        onChange={(event) => setText(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit();
+          if (event.key === 'Escape') setEditing(false);
+        }}
+      />
+    );
+  }
+  return (
+    <span
+      className="cursor-text rounded px-1 text-[10px] font-semibold text-white hover:bg-white/10"
+      role="button"
+      tabIndex={0}
+      title={format ? 'Clique para digitar o valor' : 'Clique para digitar o valor (0–100%)'}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => { event.preventDefault(); event.stopPropagation(); start(); }}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => { if (event.key === 'Enter') start(); }}
+    >
+      {display}
+    </span>
+  );
+};
+
 interface KnobProps {
   label: string;
   value: number;
   display: string;
+  /** Texto de uma posição qualquer (0..1): permite digitar o valor na unidade exibida. */
+  format?: (normalized: number) => string;
   onChange: (value: number) => void;
   /** Volta ao padrão do parâmetro no duplo clique. */
   onReset?: () => void;
@@ -99,7 +195,7 @@ interface KnobProps {
 }
 
 export const Knob: React.FC<KnobProps> = ({
-  label, value, display, onChange, onReset, step = KNOB_WHEEL_STEP, learnKey,
+  label, value, display, format, onChange, onReset, step = KNOB_WHEEL_STEP, learnKey,
 }) => {
   const interaction = useKnobInteraction(value, onChange, step);
   const learnLookup = useContext(MidiLearnContext);
@@ -146,7 +242,7 @@ export const Knob: React.FC<KnobProps> = ({
           className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
         />
       </div>
-      <span className="text-[10px] font-semibold text-white">{display}</span>
+      <KnobValue label={label} display={display} value={value} format={format} onChange={onChange} />
       <span className="text-[9px]" style={{ color: '#8E8E93' }}>{label}</span>
       {learn && (
         <button

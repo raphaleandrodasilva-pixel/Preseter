@@ -235,6 +235,8 @@ export interface ElectronAPI {
   audioOpenLog: () => Promise<boolean>;
   /** Painel de diagnóstico: carga de áudio, memória, vozes e cache do motor. */
   engineDiagnostics: () => Promise<EngineDiagnostics>;
+  powerProfileGet?: () => Promise<{ supported: boolean; profile: string | null; available: string[]; error?: string }>;
+  powerProfileSet?: (profile: string) => Promise<{ supported: boolean; profile: string | null; available: string[]; error?: string }>;
   /** Relógio do servidor JACK/PipeWire (Linux). */
   systemAudioGet: () => Promise<SystemAudioClock>;
   systemAudioSet: (patch: { quantum?: number; rate?: number }) => Promise<SystemAudioClock>;
@@ -247,6 +249,13 @@ export interface ElectronAPI {
   presetDelete: (presetId: string) => Promise<boolean>;
   patchExport: (presetId: string) => Promise<boolean>;
   patchImport: () => Promise<Preset | null>;
+  patchModels?: () => Promise<Array<{ category: string; name: string; layers: string[] }>>;
+  patchFromModel?: (category: string, name: string, setId?: string) => Promise<Preset>;
+  patchFilePick?: () => Promise<{
+    filePath: string;
+    patches: Array<{ id: string; name: string; setName?: string; layers: string[] }>;
+  } | null>;
+  patchFileImport?: (filePath: string, ids: string[], setId?: string) => Promise<Preset[]>;
   setExport: (setId: string) => Promise<boolean>;
   setImport: () => Promise<{ set: PresetSet; patches: Preset[] } | null>;
   presetFindByProgram: (programNumber: number) => Promise<any>;
@@ -261,6 +270,9 @@ export interface ElectronAPI {
   concertOpenRecent: (filePath: string) => Promise<ConcertState>;
   concertSave: (asNew?: boolean) => Promise<ConcertState | null>;
   concertSync: (payload: ConcertSyncPayload) => Promise<{ dirty: boolean }>;
+  concertConfirmDiscard: () => Promise<boolean>;
+  onUnsavedQuery: (callback: () => Promise<{ draftDirty: boolean; draftName?: string }>) => () => void;
+  onSaveDraftRequest: (callback: () => Promise<boolean>) => () => void;
   /** Realinha no motor os channel strips do concert/set (após desfazer/refazer). */
   concertStripsRealign: () => Promise<boolean>;
   concertRecent: () => Promise<RecentConcert[]>;

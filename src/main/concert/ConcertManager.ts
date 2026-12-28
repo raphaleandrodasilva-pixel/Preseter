@@ -4,6 +4,7 @@
  * último patch) em userData.
  */
 
+import { withFreshLayerIds } from '../../shared/layer-ids';
 import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -167,7 +168,7 @@ export class ConcertManager extends EventEmitter {
   duplicatePreset(presetId: string): Preset | null {
     const src = this.file.patches.find((p) => p.id === presetId);
     if (!src) return null;
-    const copy: Preset = { ...src, id: `${src.id}_copy_${Date.now()}`, name: src.name + ' (cópia)', createdAt: Date.now(), updatedAt: Date.now() };
+    const copy: Preset = { ...withFreshLayerIds(src), id: `${src.id}_copy_${Date.now()}`, name: src.name + ' (cópia)', createdAt: Date.now(), updatedAt: Date.now() };
     this.file.patches.push(copy);
     this.emitChanged();
     return copy;

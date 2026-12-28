@@ -3,6 +3,7 @@
 #include "CommandRouter.h"
 #include "Engine.h"
 #include "Output.h"
+#include "RealtimeAudio.h"
 
 #include <iostream>
 #include <memory>
@@ -50,6 +51,7 @@ public:
             }
         }
 #endif
+        preseter::realtime::installSafetyLimits();
         engine = std::make_unique<preseter::Engine>();
         router = std::make_unique<preseter::CommandRouter> (*engine, [] { juce::JUCEApplicationBase::quit(); });
 

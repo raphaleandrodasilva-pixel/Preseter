@@ -25,6 +25,24 @@ export interface DiagnosticsSummary {
 
 const pct = (value: number) => Math.round(value * 1000) / 10;
 
+type RealtimeState = NonNullable<NonNullable<EngineDiagnostics['audio']>['realtime']>;
+
+/** Texto da prioridade da thread de áudio para a tela. */
+export function realtimeLabel(state: RealtimeState | undefined, priority = 0): string {
+  switch (state) {
+    case 'rtkit': return `Tempo real (rtkit, prioridade ${priority})`;
+    case 'limits': return `Tempo real (prioridade ${priority})`;
+    case 'host': return `Tempo real pelo servidor de áudio (prioridade ${priority})`;
+    case 'pending': return 'Pedindo tempo real…';
+    case 'demoted': return 'Rebaixada: o motor passou do limite de CPU contínua';
+    case 'normal': return 'Sem tempo real: o sistema recusou (rtkit ausente?)';
+    default: return '—';
+  }
+}
+
+export const isRealtime = (state: RealtimeState | undefined) =>
+  state === 'rtkit' || state === 'limits' || state === 'host';
+
 /**
  * Resume uma leitura do motor. `previous` e `elapsedMs` vêm da leitura anterior e
  * servem para a CPU do processo e para as falhas novas.
@@ -64,6 +82,10 @@ export function summarizeDiagnostics(
   } else if (audio && audio.load >= LOAD_WARN) {
     if (level === 'ok') level = 'warn';
     reasons.push(`carga média ${loadPct}%`);
+  }
+  if (audio && (audio.realtime === 'normal' || audio.realtime === 'demoted')) {
+    if (level === 'ok') level = 'warn';
+    reasons.push('áudio sem prioridade de tempo real');
   }
   const limiterDb = audio?.limiterReductionDb ?? 0;
   if (limiterDb >= LIMITER_WARN_DB) {

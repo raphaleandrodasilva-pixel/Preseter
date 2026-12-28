@@ -166,7 +166,7 @@ describe('collectConcertPrepareItems', () => {
     ]);
   });
 
-  it('usa o kit padrão quando o patch de bateria não tem arquivo', () => {
+  it('usa o kit do SGM quando o patch de bateria não tem arquivo', () => {
     const plan = collectConcertPrepareItems(
       [
         createPreset({
@@ -186,7 +186,7 @@ describe('collectConcertPrepareItems', () => {
     expect(plan.samplerPrograms).toBe(1);
     expect(plan.items[0]).toMatchObject({
       kind: 'sampler',
-      path: path.join(sounds, 'MuseScore_General', 'MuseScore_General.sf2'),
+      path: path.join(sounds, 'Archive', 'SGM', 'SGM-V2.01.sf2'),
       bank: 128,
       program: 0,
     });

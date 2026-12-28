@@ -46,6 +46,7 @@ function makeSounds (): string {
   const sounds = makeTempDir();
   for (const file of [
     'MuseScore_General/MuseScore_General.sf2',
+    'Archive/SGM/SGM-V2.01.sf2',
     'Sonatina/Sonatina_Symphonic_Orchestra.sf2',
     'Salamander/SalamanderGrandPiano-master/Salamander Grand Piano V3.sfz',
   ]) {

@@ -1,3 +1,4 @@
+import { NumberField } from '../ui/NumberField';
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
   ExternalMidiConfig,
@@ -320,14 +321,13 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
           </label>
           <label className={labelClass} style={labelStyle}>
             Canal (1–16)
-            <input
+            <NumberField
               className={inputClass}
               style={inputStyle}
-              type="number"
               min={1}
               max={16}
               value={channel + 1}
-              onChange={(event) => setChannel(Math.max(0, Math.min(15, Number(event.target.value) - 1)))}
+              onCommit={(value) => setChannel(Math.max(0, Math.min(15, value - 1)))}
             />
           </label>
           <div />
@@ -460,14 +460,13 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
                   <>
                     <label className={labelClass} style={labelStyle}>
                       CC
-                      <input
+                      <NumberField
                         className={inputClass}
                         style={inputStyle}
-                        type="number"
                         min={0}
                         max={127}
                         value={control.cc}
-                        onChange={(event) => patchControl(control.id, { cc: Number(event.target.value) })}
+                        onCommit={(value) => patchControl(control.id, { cc: value })}
                       />
                     </label>
                     <label className={labelClass} style={labelStyle}>
@@ -491,26 +490,24 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
                   <>
                     <label className={labelClass} style={labelStyle}>
                       MSB
-                      <input
+                      <NumberField
                         className={inputClass}
                         style={inputStyle}
-                        type="number"
                         min={0}
                         max={127}
                         value={control.msb}
-                        onChange={(event) => patchControl(control.id, { msb: Number(event.target.value) })}
+                        onCommit={(value) => patchControl(control.id, { msb: value })}
                       />
                     </label>
                     <label className={labelClass} style={labelStyle}>
                       LSB
-                      <input
+                      <NumberField
                         className={inputClass}
                         style={inputStyle}
-                        type="number"
                         min={0}
                         max={127}
                         value={control.lsb}
-                        onChange={(event) => patchControl(control.id, { lsb: Number(event.target.value) })}
+                        onCommit={(value) => patchControl(control.id, { lsb: value })}
                       />
                     </label>
                     <label className={labelClass} style={labelStyle}>
@@ -544,13 +541,12 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
                     </label>
                     <label className={labelClass} style={labelStyle}>
                       Offset do valor
-                      <input
+                      <NumberField
                         className={inputClass}
                         style={inputStyle}
-                        type="number"
                         min={1}
                         value={control.valueOffset}
-                        onChange={(event) => patchControl(control.id, { valueOffset: Number(event.target.value) })}
+                        onCommit={(value) => patchControl(control.id, { valueOffset: value })}
                       />
                     </label>
                     <label className={labelClass} style={labelStyle}>
@@ -574,32 +570,29 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
 
                 <label className={labelClass} style={labelStyle}>
                   Mín.
-                  <input
+                  <NumberField
                     className={inputClass}
                     style={inputStyle}
-                    type="number"
                     value={control.min}
-                    onChange={(event) => patchControl(control.id, { min: Number(event.target.value) })}
+                    onCommit={(value) => patchControl(control.id, { min: value })}
                   />
                 </label>
                 <label className={labelClass} style={labelStyle}>
                   Máx.
-                  <input
+                  <NumberField
                     className={inputClass}
                     style={inputStyle}
-                    type="number"
                     value={control.max}
-                    onChange={(event) => patchControl(control.id, { max: Number(event.target.value) })}
+                    onCommit={(value) => patchControl(control.id, { max: value })}
                   />
                 </label>
                 <label className={labelClass} style={labelStyle}>
                   Padrão
-                  <input
+                  <NumberField
                     className={inputClass}
                     style={inputStyle}
-                    type="number"
                     value={control.default}
-                    onChange={(event) => patchControl(control.id, { default: Number(event.target.value) })}
+                    onCommit={(value) => patchControl(control.id, { default: value })}
                   />
                 </label>
               </div>

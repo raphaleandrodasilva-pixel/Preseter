@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EffectiveStrip, MAX_AUX_BUSES, Preset, SEND_OFF_DB } from '@shared/types';
 import { resolveStrips } from '@shared/concert-strips';
 import { createDefaultKeyboardLayout } from '@shared/default-layout';
@@ -7,8 +7,10 @@ import { firstPlayablePreset } from '@shared/concert-navigation';
 import { AppProvider, useAppContext } from '../context/AppContext';
 import { LanguageLayer } from '../i18n/LanguageLayer';
 import { useSlowScroll } from '../hooks/useSlowScroll';
+import { useRangeWheel } from '../hooks/useRangeWheel';
 import { ConcertShell } from './concert/ConcertShell';
 import { TemplatePicker } from './concert/TemplatePicker';
+import { NewPatchWizard } from './concert/NewPatchWizard';
 import { AboutModal } from './concert/AboutModal';
 import { HelpModal } from './concert/HelpModal';
 import { TemplatePrepareModal } from './concert/TemplatePrepareModal';
@@ -48,12 +50,44 @@ const AppContent: React.FC = () => {
     updateConcertLayout,
     preferences,
     updatePreferences,
+    setDraftUndoHandler,
   } = context;
 
   useSlowScroll(preferences?.scrollSpeed ?? 'slow');
+  useRangeWheel();
 
   const [mode, setMode] = useState<ConcertMode>('edit');
-  const [draft, setDraft] = useState<Preset | null>(null);
+  const [draft, setDraftState] = useState<Preset | null>(null);
+  // Histórico do patch em edição no Layout (Ctrl+Z / Ctrl+Shift+Z). Edições
+  // seguidas (um arrasto) viram um passo só.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const draftPast = useRef<Preset[]>([]);
+  const draftFuture = useRef<Preset[]>([]);
+  const lastDraftEditAt = useRef(0);
+  /** Troca o rascunho sem histórico (patch novo, salvo, descartado). */
+  const setDraft: React.Dispatch<React.SetStateAction<Preset | null>> = useCallback((value) => {
+    draftPast.current = [];
+    draftFuture.current = [];
+    setDraftState(value);
+  }, []);
+  /** Edição do usuário no rascunho: entra no histórico. */
+  const editDraft = useCallback((next: Preset | null) => {
+    const current = draftRef.current;
+    if (current && next && current.id === next.id) {
+      const now = Date.now();
+      if (now - lastDraftEditAt.current > 500) {
+        draftPast.current.push(current);
+        if (draftPast.current.length > 100) draftPast.current.shift();
+      }
+      lastDraftEditAt.current = now;
+      draftFuture.current = [];
+    } else {
+      draftPast.current = [];
+      draftFuture.current = [];
+    }
+    setDraftState(next);
+  }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [armedKey, setArmedKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -90,6 +124,30 @@ const AppContent: React.FC = () => {
     setMode('edit');
   }, [concertRevision]);
 
+  const hasDraft = draft !== null;
+  useEffect(() => {
+    if (mode !== 'layout' || !hasDraft) {
+      setDraftUndoHandler(null);
+      return undefined;
+    }
+    const step = (from: React.MutableRefObject<Preset[]>, to: React.MutableRefObject<Preset[]>) => {
+      const target = from.current.pop();
+      const current = draftRef.current;
+      if (target && current) {
+        to.current.push(current);
+        lastDraftEditAt.current = 0;
+        setDraftState(target);
+      }
+      // No Layout, Desfazer age só no patch em edição (mesmo sem passos).
+      return true;
+    };
+    setDraftUndoHandler({
+      undo: () => step(draftPast, draftFuture),
+      redo: () => step(draftFuture, draftPast),
+    });
+    return () => setDraftUndoHandler(null);
+  }, [mode, hasDraft, setDraftUndoHandler]);
+
   const showToast = (text: string) => {
     setToast(text);
     window.setTimeout(() => setToast(''), 2600);
@@ -124,7 +182,22 @@ const AppContent: React.FC = () => {
     return window.confirm(`Descartar as alterações não salvas do patch “${draft.name}”?`);
   };
 
+  const [wizardSet, setWizardSet] = useState<{ setId?: string } | null>(null);
+
+  /** Novo patch: abre o assistente (modelo pronto, de um arquivo ou vazio). */
   const startNewPatch = (setId?: string) => {
+    if (!concertLoaded) {
+      showToast('Carregando o concert… tente de novo em instantes.');
+      return;
+    }
+    if (!concertActive) {
+      showToast('Crie ou abra um concert antes de adicionar patches.');
+      return;
+    }
+    setWizardSet({ setId });
+  };
+
+  const startEmptyPatch = (setId?: string) => {
     if (!concertLoaded) {
       showToast('Carregando o concert… tente de novo em instantes.');
       return;
@@ -337,6 +410,25 @@ const AppContent: React.FC = () => {
     }
   };
 
+  // O main pergunta antes de fechar/trocar de concert se há patch em edição
+  // com alterações, e pede para salvá-lo quando o usuário escolhe "Salvar".
+  const unsavedRef = useRef<{ isDirty: () => boolean; name: string; save: () => Promise<boolean> }>({
+    isDirty: () => false, name: '', save: async () => false,
+  });
+  unsavedRef.current = { isDirty: isDraftDirty, name: draft?.name ?? '', save: () => saveDraft(null) };
+  useEffect(() => {
+    const offQuery = window.electronAPI.onUnsavedQuery?.(async () => {
+      // Deixa a sincronização do concert (300 ms) chegar ao main antes da resposta.
+      await new Promise((resolve) => window.setTimeout(resolve, 450));
+      return { draftDirty: unsavedRef.current.isDirty(), draftName: unsavedRef.current.name };
+    });
+    const offSave = window.electronAPI.onSaveDraftRequest?.(() => unsavedRef.current.save());
+    return () => {
+      offQuery?.();
+      offSave?.();
+    };
+  }, []);
+
   return (
     <div className="relative flex h-screen w-full flex-col overflow-hidden text-slate-200" style={{ background: '#1C1C1E' }}>
       <LanguageLayer language={preferences?.language ?? 'pt'} />
@@ -361,7 +453,7 @@ const AppContent: React.FC = () => {
           mode={mode}
           onModeChange={setMode}
           draft={draft}
-          onDraftChange={setDraft}
+          onDraftChange={editDraft}
           selectedId={selectedId}
           onSelectedId={setSelectedId}
           armedKey={armedKey}
@@ -378,6 +470,19 @@ const AppContent: React.FC = () => {
           onError={(message) => setError(message || null)}
         />
       </div>
+      {wizardSet && (
+        <NewPatchWizard
+          setName={sets.find((set) => set.id === wizardSet.setId)?.name}
+          onCreateFromModel={(category, name) => context.createPatchFromModel(category, name, wizardSet.setId)}
+          onImportFromFile={(filePath, ids) => context.importPatchesFromFile(filePath, ids, wizardSet.setId)}
+          onCreateEmpty={() => startEmptyPatch(wizardSet.setId)}
+          onDone={(created) => {
+            showToast(created.length === 1 ? `Patch “${created[0].name}” criado.` : `${created.length} patches importados.`);
+            if (created.length === 1) editPreset(created[0]);
+          }}
+          onClose={() => setWizardSet(null)}
+        />
+      )}
       {infoModal === 'about' && <AboutModal onClose={closeInfoModal} />}
       {infoModal === 'help' && <HelpModal onClose={closeInfoModal} />}
       {templatePickerOpen && (

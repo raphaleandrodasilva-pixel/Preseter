@@ -6,6 +6,7 @@ import { MAX_AUX_BUSES, SEND_OFF_DB } from './types';
 /** Bibliotecas que o sampler nativo lê. */
 export type SampleLibrary =
   | 'musescore'
+  | 'sgm'
   | 'sonatina'
   | 'salamander'
   | 'meta-piano'
@@ -200,6 +201,8 @@ export const N = (
 /** Arquivos das bibliotecas, relativos à pasta de sons. */
 export const SAMPLE_LIBRARY_FILES: Record<SampleLibrary, { path: string; name: string }> = {
   musescore: { path: 'MuseScore_General/MuseScore_General.sf2', name: 'MuseScore_General' },
+  /** Baterias do Preseter (requisito do Drums e do kit acústico). */
+  sgm: { path: 'Archive/SGM/SGM-V2.01.sf2', name: 'SGM-V2.01' },
   sonatina: { path: 'Sonatina/Sonatina_Symphonic_Orchestra.sf2', name: 'Sonatina Symphonic Orchestra' },
   salamander: {
     path: 'Salamander/SalamanderGrandPiano-master/Salamander Grand Piano V3.sfz',
@@ -475,7 +478,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
   ['Bateria e Percussão', [
     ['Acoustic Rock Kit', [
       S(-2, 0, 127, 'Kit acústico', {
-        library: 'musescore', bank: 128, program: 0, loop: false, release: 0.05,
+        library: 'sgm', bank: 128, program: 0, loop: false, release: 0.05,
         velocity: 1, polyphony: 32,
       }),
     ], PATCH_FX({

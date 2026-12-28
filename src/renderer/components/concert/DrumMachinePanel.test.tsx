@@ -118,6 +118,7 @@ describe('DrumMachinePanel', () => {
     await screen.findByTestId('step-0-1');
 
     fireEvent.change(screen.getByLabelText('Afinação Bumbo'), { target: { value: '-200' } });
+    fireEvent.blur(screen.getByLabelText('Afinação Bumbo'));
     await waitFor(() => expect(lastSetPayload()?.pattern?.tracks[0].tune).toBe(-200));
 
     fireEvent.change(screen.getByLabelText('Pan Bumbo'), { target: { value: '-50' } });

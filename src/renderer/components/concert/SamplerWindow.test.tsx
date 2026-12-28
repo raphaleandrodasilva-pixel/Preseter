@@ -96,6 +96,35 @@ describe('SamplerWindow', () => {
     );
   });
 
+  it('filtra por banco e ordena pelo número do programa', async () => {
+    vi.mocked(window.electronAPI.samplerInfo).mockResolvedValue({
+      ...info,
+      presetList: [
+        { name: 'Fiddle', bank: 0, program: 110, regions: 1 },
+        { name: 'Violin', bank: 0, program: 40, regions: 1 },
+        { name: 'Violin Slow', bank: 8, program: 40, regions: 1 },
+        { name: 'Standard Kit', bank: 128, program: 0, regions: 1 },
+      ],
+    });
+    renderWindow();
+    const select = await screen.findByLabelText('Banco');
+    expect(screen.getByRole('option', { name: 'Todos os bancos (4 instrumentos)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Banco 128 · bateria (1)' })).toBeInTheDocument();
+
+    // Banco 0 em ordem de programa: Violin (40) antes de Fiddle (110).
+    const names = screen.getAllByText(/^(Violin|Fiddle)$/).map((element) => element.textContent);
+    expect(names.indexOf('Violin')).toBeLessThan(names.indexOf('Fiddle'));
+
+    fireEvent.change(select, { target: { value: '8' } });
+    expect(await screen.findByText('Banco 8 · 1 instrumento(s)')).toBeInTheDocument();
+    expect(screen.queryByText('Fiddle')).not.toBeInTheDocument();
+
+    // O clique carrega o índice original do arquivo, não a posição na lista filtrada.
+    const items = screen.getAllByText('Violin Slow');
+    fireEvent.click(items[items.length - 1]);
+    await waitFor(() => expect(window.electronAPI.vstSetProgram).toHaveBeenCalledWith('patch:layer:0', 2));
+  });
+
   it('aplica o som ao patch pelo botão Usar meu patch', async () => {
     const { onUseInPatch } = renderWindow();
     fireEvent.click(await screen.findByRole('button', { name: 'Usar meu patch' }));

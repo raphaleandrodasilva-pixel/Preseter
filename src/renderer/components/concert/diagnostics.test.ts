@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineDiagnostics } from '@shared/types';
-import { roleLabel, summarizeDiagnostics } from './diagnostics';
+import { isRealtime, realtimeLabel, roleLabel, summarizeDiagnostics } from './diagnostics';
 
 function snapshot(overrides: Partial<EngineDiagnostics> = {}, audio: Partial<NonNullable<EngineDiagnostics['audio']>> = {}): EngineDiagnostics {
   return {
@@ -18,6 +18,22 @@ function snapshot(overrides: Partial<EngineDiagnostics> = {}, audio: Partial<Non
     ...overrides,
   };
 }
+
+describe('prioridade de tempo real', () => {
+  it('avisa quando o áudio roda sem tempo real', () => {
+    const summary = summarizeDiagnostics(snapshot({}, { realtime: 'normal' }), null, 1000);
+    expect(summary.level).toBe('warn');
+    expect(summary.reasons).toContain('áudio sem prioridade de tempo real');
+    expect(summarizeDiagnostics(snapshot({}, { realtime: 'rtkit', realtimePriority: 20 }), null, 1000).level).toBe('ok');
+  });
+
+  it('descreve cada estado', () => {
+    expect(realtimeLabel('rtkit', 20)).toContain('prioridade 20');
+    expect(realtimeLabel('demoted')).toMatch(/Rebaixada/);
+    expect(isRealtime('host')).toBe(true);
+    expect(isRealtime('pending')).toBe(false);
+  });
+});
 
 describe('summarizeDiagnostics', () => {
   it('fica ok com carga baixa e sem falhas', () => {

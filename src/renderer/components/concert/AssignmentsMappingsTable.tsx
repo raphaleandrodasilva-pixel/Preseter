@@ -1,3 +1,4 @@
+import { NumberField } from '../ui/NumberField';
 import React, { useMemo, useState } from 'react';
 import type {
   BusSettings,
@@ -300,17 +301,16 @@ export const AssignmentsMappingsTable: React.FC<AssignmentsMappingsTableProps> =
                 </select>
               </label>
               <label className="text-[11px]" style={{ color: '#9A9AA0' }}>Canal
-                <input className={`${classInput} mt-1`} type="number" min={1} max={16} value={channel} onChange={(event) => setChannel(Number(event.target.value) || 1)} />
+                <NumberField className={`${classInput} mt-1`} min={1} max={16} value={channel} onCommit={(value) => setChannel(value || 1)} />
               </label>
               <label className="text-[11px]" style={{ color: '#9A9AA0' }}>Número
-                <input
+                <NumberField
                   className={`${classInput} mt-1`}
-                  type="number"
                   min={0}
                   max={127}
                   value={number}
                   disabled={sourceType === 'pitch' || sourceType === 'aftertouch'}
-                  onChange={(event) => setNumber(Number(event.target.value) || 0)}
+                  onCommit={(value) => setNumber(value || 0)}
                 />
               </label>
             </div>

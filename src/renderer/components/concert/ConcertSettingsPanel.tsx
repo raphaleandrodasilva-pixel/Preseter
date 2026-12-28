@@ -135,15 +135,12 @@ export const ConcertSettingsPanel: React.FC<ConcertSettingsPanelProps> = ({
             <div className="grid gap-3">
               <label className={classLabel}>
                 Transpose do concert (semitons)
-                <input
+                <NumberField
                   className={classInput}
-                  type="number"
                   min={-24}
                   max={24}
                   value={settings.midi.transpose}
-                  onChange={(e) =>
-                    onChange({ midi: { ...settings.midi, transpose: Math.max(-24, Math.min(24, Number(e.target.value) || 0)) } })
-                  }
+                  onCommit={(value) => onChange({ midi: { ...settings.midi, transpose: Math.max(-24, Math.min(24, value || 0)) } })}
                 />
               </label>
               <label className={classLabel}>
@@ -325,6 +322,7 @@ export const ConcertSettingsPanel: React.FC<ConcertSettingsPanelProps> = ({
                 max={0}
                 step={1}
                 value={settings.metronome.volumeDb}
+                data-default={-12}
                 onChange={(e) => {
                   const value = e.target.value === '' ? -12 : Number(e.target.value);
                   onChange({
