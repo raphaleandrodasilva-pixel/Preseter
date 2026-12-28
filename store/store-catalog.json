@@ -4106,6 +4106,551 @@
           "resolve": "head"
         }
       ]
+    },
+    {
+      "id": "cardinal",
+      "type": "plugin",
+      "name": "Cardinal",
+      "category": "Sintetizadores",
+      "author": "DISTRHO",
+      "description": "Sintetizador modular (VCV Rack) dentro do plugin, com mais de mil módulos.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "github",
+      "license": "GPL-3.0",
+      "licenseKind": "open-source",
+      "page": "https://github.com/DISTRHO/Cardinal/releases",
+      "tags": [
+        "LV2",
+        "VST3",
+        "modular",
+        "VCV"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito e de código aberto. Versão Linux oficial em LV2, VST3 e CLAP.",
+      "format": "LV2",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "LV2",
+          "kind": "manual",
+          "page": "https://github.com/DISTRHO/Cardinal/releases",
+          "approxBytes": 0,
+          "manualReason": "Baixe pela página de releases do GitHub.",
+          "notes": "Baixe o pacote Linux x86_64 e copie o .lv2 para ~/.lv2 (ou o .vst3 para ~/.vst3)."
+        }
+      ]
+    },
+    {
+      "id": "shortcircuit-xt",
+      "type": "plugin",
+      "name": "Shortcircuit XT",
+      "category": "Samples",
+      "author": "Surge Synth Team",
+      "description": "Sampler de código aberto da equipe do Surge (beta).",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "github",
+      "license": "GPL-3.0",
+      "licenseKind": "open-source",
+      "page": "https://github.com/surge-synthesizer/shortcircuit-xt",
+      "tags": [
+        "VST3",
+        "sampler",
+        "Surge"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito, em beta. Linux em VST3 e CLAP.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://github.com/surge-synthesizer/shortcircuit-xt",
+          "approxBytes": 0,
+          "manualReason": "Baixe pela página do projeto no GitHub.",
+          "notes": "Baixe o pacote Linux na página do projeto e instale o VST3 em ~/.vst3."
+        }
+      ]
+    },
+    {
+      "id": "six-sines",
+      "type": "plugin",
+      "name": "Six Sines",
+      "category": "Sintetizadores",
+      "author": "BaconPaul",
+      "description": "Sintetizador FM de seis operadores, leve e com MPE.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "github",
+      "license": "MIT",
+      "licenseKind": "open-source",
+      "page": "https://github.com/baconpaul/six-sines",
+      "tags": [
+        "VST3",
+        "FM",
+        "MPE"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito e de código aberto. Linux em VST3 e CLAP.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://github.com/baconpaul/six-sines",
+          "approxBytes": 0,
+          "manualReason": "Baixe pela página do projeto no GitHub.",
+          "notes": "Baixe o pacote Linux na página de releases e instale o VST3 em ~/.vst3."
+        }
+      ]
+    },
+    {
+      "id": "zebralette-3",
+      "type": "plugin",
+      "name": "Zebralette 3",
+      "category": "Sintetizadores",
+      "author": "u-he",
+      "description": "Versão gratuita do oscilador do Zebra 3.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "Freeware (u-he)",
+      "licenseKind": "freeware",
+      "page": "https://u-he.com/products/zebralette/",
+      "tags": [
+        "VST3",
+        "u-he",
+        "wavetable"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito. As versões Linux da u-he ainda são beta.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://u-he.com/products/zebralette/",
+          "approxBytes": 0,
+          "manualReason": "Baixe pelo site da u-he.",
+          "notes": "Baixe o arquivo Linux (.tar.xz), rode o instalador incluído e escolha VST3."
+        }
+      ]
+    },
+    {
+      "id": "tal-noisemaker",
+      "type": "plugin",
+      "name": "TAL-NoiseMaker",
+      "category": "Sintetizadores",
+      "author": "TAL Software",
+      "description": "Sintetizador analógico virtual clássico, com muitos presets.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "Freeware (TAL)",
+      "licenseKind": "freeware",
+      "page": "https://tal-software.com/products/TAL-NoiseMaker",
+      "tags": [
+        "VST3",
+        "analógico",
+        "lead",
+        "baixo"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito. A TAL oferece build Linux 64 bits (VST3).",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://tal-software.com/products/TAL-NoiseMaker",
+          "approxBytes": 0,
+          "manualReason": "Baixe pelo site da TAL Software.",
+          "notes": "Baixe o zip Linux e copie o .vst3 para ~/.vst3."
+        }
+      ]
+    },
+    {
+      "id": "vaporizer2",
+      "type": "plugin",
+      "name": "Vaporizer2",
+      "category": "Sintetizadores",
+      "author": "VAST Dynamics",
+      "description": "Sintetizador híbrido wavetable/aditivo/subtrativo e sampler.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "github",
+      "license": "GPL-3.0",
+      "licenseKind": "open-source",
+      "page": "https://github.com/VASTDynamics/Vaporizer2",
+      "tags": [
+        "VST3",
+        "LV2",
+        "wavetable",
+        "sampler"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito e de código aberto, com build Linux.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://github.com/VASTDynamics/Vaporizer2",
+          "approxBytes": 0,
+          "manualReason": "Baixe pela página do projeto no GitHub.",
+          "notes": "Baixe o pacote Linux na página de releases e instale o VST3 em ~/.vst3."
+        }
+      ]
+    },
+    {
+      "id": "geonkick",
+      "type": "plugin",
+      "name": "Geonkick",
+      "category": "Baterias",
+      "author": "Quamplex",
+      "description": "Sintetizador de bumbo e percussão eletrônica.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "manual",
+      "license": "GPL-3.0",
+      "licenseKind": "open-source",
+      "page": "https://www.kvraudio.com/product/geonkick-by-quamplex",
+      "tags": [
+        "LV2",
+        "VST3",
+        "bateria",
+        "bumbo"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito e de código aberto. Em várias distros vem pelo gerenciador de pacotes (geonkick).",
+      "format": "LV2",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "LV2",
+          "kind": "manual",
+          "page": "https://www.kvraudio.com/product/geonkick-by-quamplex",
+          "approxBytes": 0,
+          "manualReason": "Instale pelo gerenciador de pacotes da distro ou pela página do projeto.",
+          "notes": "No Ubuntu/Debian: sudo apt install geonkick. Ou baixe pela página do projeto."
+        }
+      ]
+    },
+    {
+      "id": "dragonfly-reverb",
+      "type": "plugin",
+      "name": "Dragonfly Reverb",
+      "category": "Efeitos",
+      "author": "Michael Willis",
+      "description": "Reverbs de sala, hall, placa e câmara, ótimos ao vivo.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "github",
+      "license": "GPL-3.0",
+      "licenseKind": "open-source",
+      "page": "https://github.com/michaelwillis/dragonfly-reverb",
+      "tags": [
+        "LV2",
+        "VST3",
+        "reverb",
+        "efeito"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito e de código aberto. Também no Ubuntu/Debian (dragonfly-reverb-lv2).",
+      "format": "LV2",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "LV2",
+          "kind": "manual",
+          "page": "https://github.com/michaelwillis/dragonfly-reverb",
+          "approxBytes": 0,
+          "manualReason": "Instale pelo gerenciador de pacotes ou pelos releases do GitHub.",
+          "notes": "No Ubuntu/Debian: sudo apt install dragonfly-reverb-lv2. Ou baixe o pacote Linux nos releases."
+        }
+      ]
+    },
+    {
+      "id": "lsp-plugins",
+      "type": "plugin",
+      "name": "LSP Plugins",
+      "category": "Efeitos",
+      "author": "Linux Studio Plugins",
+      "description": "Coleção grande de efeitos: EQ, compressores, reverb por convolução, samplers.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "LGPL-3.0",
+      "licenseKind": "open-source",
+      "page": "https://lsp-plug.in/",
+      "tags": [
+        "LV2",
+        "VST3",
+        "EQ",
+        "compressor",
+        "efeito"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Gratuito e de código aberto, feito para Linux.",
+      "format": "LV2",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "LV2",
+          "kind": "manual",
+          "page": "https://lsp-plug.in/",
+          "approxBytes": 0,
+          "manualReason": "Instale pelo gerenciador de pacotes ou pelo site oficial.",
+          "notes": "No Ubuntu/Debian: sudo apt install lsp-plugins-lv2. Ou baixe pelo site."
+        }
+      ]
+    },
+    {
+      "id": "pianoteq",
+      "type": "plugin",
+      "name": "Pianoteq 9",
+      "category": "Pianos",
+      "author": "Modartt",
+      "description": "Piano por modelagem física (sem samples), leve e muito expressivo. Comercial, com demo grátis.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "Comercial (demo gratuita)",
+      "licenseKind": "restricted",
+      "page": "https://www.modartt.com/pianoteq",
+      "tags": [
+        "LV2",
+        "VST3",
+        "piano",
+        "comercial"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Comercial. A demo gratuita tem algumas teclas desligadas e silencia depois de um tempo. Linux x86 e arm64.",
+      "format": "LV2",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "LV2",
+          "kind": "manual",
+          "page": "https://www.modartt.com/pianoteq",
+          "approxBytes": 0,
+          "manualReason": "Baixe pelo site da Modartt.",
+          "notes": "Baixe a versão de teste Linux, extraia e copie o .lv2 para ~/.lv2 (ou o .vst3 para ~/.vst3)."
+        }
+      ]
+    },
+    {
+      "id": "u-he-diva",
+      "type": "plugin",
+      "name": "Diva",
+      "category": "Sintetizadores",
+      "author": "u-he",
+      "description": "Analógico virtual de referência (Minimoog, Jupiter, Juno...). Comercial, com demo.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "Comercial (demo gratuita)",
+      "licenseKind": "restricted",
+      "page": "https://u-he.com/products/diva/",
+      "tags": [
+        "VST3",
+        "analógico",
+        "u-he",
+        "comercial"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Comercial. As versões Linux da u-he ainda são beta. Pesa na CPU: use buffer maior.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://u-he.com/products/diva/",
+          "approxBytes": 0,
+          "manualReason": "Baixe pelo site da u-he.",
+          "notes": "Baixe o arquivo Linux (.tar.xz), rode o instalador incluído e escolha VST3."
+        }
+      ]
+    },
+    {
+      "id": "u-he-hive",
+      "type": "plugin",
+      "name": "Hive 2",
+      "category": "Sintetizadores",
+      "author": "u-he",
+      "description": "Sintetizador moderno e leve, ótimo para leads e pads. Comercial, com demo.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "Comercial (demo gratuita)",
+      "licenseKind": "restricted",
+      "page": "https://u-he.com/products/hive/",
+      "tags": [
+        "VST3",
+        "wavetable",
+        "u-he",
+        "comercial"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Comercial. As versões Linux da u-he ainda são beta.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://u-he.com/products/hive/",
+          "approxBytes": 0,
+          "manualReason": "Baixe pelo site da u-he.",
+          "notes": "Baixe o arquivo Linux (.tar.xz), rode o instalador incluído e escolha VST3."
+        }
+      ]
+    },
+    {
+      "id": "u-he-repro",
+      "type": "plugin",
+      "name": "Repro",
+      "category": "Sintetizadores",
+      "author": "u-he",
+      "description": "Recriação do Prophet-5 e do Pro-One. Comercial, com demo.",
+      "version": "atual",
+      "tier": "indexed",
+      "source": "official",
+      "license": "Comercial (demo gratuita)",
+      "licenseKind": "restricted",
+      "page": "https://u-he.com/products/repro/",
+      "tags": [
+        "VST3",
+        "analógico",
+        "u-he",
+        "comercial"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Comercial. As versões Linux da u-he ainda são beta.",
+      "format": "VST3",
+      "approxBytes": 0,
+      "variants": [
+        {
+          "os": "linux",
+          "arch": [
+            "x64"
+          ],
+          "format": "VST3",
+          "kind": "manual",
+          "page": "https://u-he.com/products/repro/",
+          "approxBytes": 0,
+          "manualReason": "Baixe pelo site da u-he.",
+          "notes": "Baixe o arquivo Linux (.tar.xz), rode o instalador incluído e escolha VST3."
+        }
+      ]
     }
   ]
 }
