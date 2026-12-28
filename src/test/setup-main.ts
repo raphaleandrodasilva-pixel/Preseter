@@ -63,6 +63,11 @@ vi.mock('electron', async () => {
         { workArea: { x: 0, y: 0, width: 1920, height: 1080 } },
       ]),
     },
+    powerSaveBlocker: {
+      start: vi.fn(() => 1),
+      stop: vi.fn(),
+      isStarted: vi.fn(() => false),
+    },
     powerMonitor: {
       isOnBatteryPower: vi.fn(() => false),
       on: vi.fn(),

@@ -336,7 +336,7 @@ export const CONCERT_TEMPLATES: TemplateSpec[] = [
       // 5. Pads
       { name: 'Pad Quente', setName: 'Pads', withKeyboard: true, layers: [layer('Surge XT', 'Pad quente', { db: -6 })] },
       { name: 'Pad Ambiente', setName: 'Pads', withKeyboard: true, layers: [layer('Odin 2', 'Ataque e release longos', { db: -6 })] },
-      { name: 'Pad de Cordas', setName: 'Pads', withKeyboard: true, layers: [layer('Helm', 'Pad de cordas', { db: -6 })] },
+      { name: 'Pad de Cordas', setName: 'Pads', withKeyboard: true, layers: [layer('Surge XT', 'Pad de cordas', { db: -6 })] },
       { name: 'Pad Brilhante', setName: 'Pads', withKeyboard: true, layers: [layer('Surge XT', 'Filtro aberto', { db: -6 })] },
       { name: 'Pad Escuro', setName: 'Pads', withKeyboard: true, layers: [layer('Odin 2', 'Filtro baixo', { db: -6 })] },
 

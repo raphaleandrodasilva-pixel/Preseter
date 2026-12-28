@@ -31,6 +31,11 @@ export class EngineProcess extends EventEmitter {
     super();
   }
 
+  /** O processo do motor está de pé (sem iniciar um novo). */
+  isRunning(): boolean {
+    return this.child !== null && this.child.exitCode === null && this.child.stdin.writable;
+  }
+
   async request<K extends EngineCommandName>(
     command: K,
     args: EngineCommands[K]['args'],

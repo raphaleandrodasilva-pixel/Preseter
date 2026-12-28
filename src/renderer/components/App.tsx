@@ -57,6 +57,10 @@ const AppContent: React.FC = () => {
   useRangeWheel();
 
   const [mode, setMode] = useState<ConcertMode>('edit');
+  // No Perform o sistema não suspende nem apaga a tela.
+  useEffect(() => {
+    void window.electronAPI.setPerformActive?.(mode === 'perform').catch(() => undefined);
+  }, [mode]);
   const [draft, setDraftState] = useState<Preset | null>(null);
   // Histórico do patch em edição no Layout (Ctrl+Z / Ctrl+Shift+Z). Edições
   // seguidas (um arrasto) viram um passo só.

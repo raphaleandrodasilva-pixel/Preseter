@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, screen, session, Menu, MenuItemConstructorOptions, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, screen, session, Menu, MenuItemConstructorOptions, nativeImage, powerSaveBlocker, shell } from 'electron';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'node:os';
@@ -217,6 +217,8 @@ class MainWindow {
   private readonly crashLoopGuard = new CrashLoopGuard();
   /** true quando o usuário já confirmou o fechamento com alterações pendentes. */
   private closing = false;
+  /** Bloqueio de suspensão/tela apagada enquanto o Perform está aberto. */
+  private sleepBlockerId: number | null = null;
   /** Pedido de cancelamento da geração de .fxp em lote. */
   private fxpCancelRequested = false;
   /** Gravação em andamento; para MP3/FLAC guarda o WAV temporário a converter. */
@@ -372,6 +374,7 @@ class MainWindow {
       }
       this.storeService.dispose();
       this.performanceMode.dispose();
+      this.setPerformActive(false);
       void this.vstManager.shutdown().finally(() => app.quit());
     });
   }
@@ -642,6 +645,13 @@ class MainWindow {
 
     // Perguntar se quer salvar antes de fechar com alterações pendentes
     // (concert ou patch em edição no Layout).
+    // O Electron abre os diálogos do sistema sem dono no X11/XWayland: um clique
+    // no app jogava o seletor de arquivos para trás e parecia que não abriu.
+    // Quando a janela perde o foco (um diálogo abriu), o motor prende os
+    // diálogos soltos a ela.
+    if (process.platform === 'linux') {
+      this.window.on('blur', () => this.attachDialogsSoon());
+    }
     this.window.on('close', (event) => {
       if (this.closing) return;
       event.preventDefault();
@@ -1550,6 +1560,8 @@ class MainWindow {
     ipcMain.handle('system-audio-get', () => readPipewireClock());
     // Perfil de energia da CPU (performance evita picos de latência ao vivo).
     ipcMain.handle('power-profile-get', () => readPowerProfile());
+    // No palco o sistema não pode suspender nem apagar a tela no meio da música.
+    ipcMain.handle('perform-active', (_event, active: boolean) => this.setPerformActive(active === true));
     ipcMain.handle('power-profile-set', (_event, profile: string) => setPowerProfile(String(profile)));
     ipcMain.handle('system-audio-set', async (_event, patch: { quantum?: number; rate?: number }) => {
       const clock = await applyPipewireClock(patch ?? {});
@@ -1860,6 +1872,32 @@ class MainWindow {
       patch: preset,
     }, null, 2)}\n`, 'utf8');
     return true;
+  }
+
+  private attachDialogsSoon(): void {
+    const window = this.window;
+    if (!window || window.isDestroyed()) return;
+    const handle = window.getNativeWindowHandle();
+    const parent = handle.length >= 8 ? Number(handle.readBigUInt64LE()) : handle.length >= 4 ? handle.readUInt32LE() : 0;
+    if (!parent) return;
+    // O diálogo do GTK aparece alguns instantes depois do blur.
+    for (const delay of [150, 500, 1200]) {
+      setTimeout(() => {
+        if (!this.vstManager.isEngineRunning()) return;
+        void this.vstManager.attachDialogs(process.pid, parent).catch(() => 0);
+      }, delay);
+    }
+  }
+
+  /** Liga/desliga o bloqueio de suspensão e de tela apagada (modo Perform). */
+  private setPerformActive(active: boolean): boolean {
+    if (active && this.sleepBlockerId === null) {
+      this.sleepBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+    } else if (!active && this.sleepBlockerId !== null) {
+      if (powerSaveBlocker.isStarted(this.sleepBlockerId)) powerSaveBlocker.stop(this.sleepBlockerId);
+      this.sleepBlockerId = null;
+    }
+    return this.sleepBlockerId !== null;
   }
 
   /** Posição do patch novo: fim do set escolhido (ou da lista sem set). */

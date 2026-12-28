@@ -28,7 +28,7 @@ afterAll(() => {
 
 describe('main process IPC wiring', () => {
   it('registers the complete renderer contract', () => {
-    expect(handlers.size).toBe(147);
+    expect(handlers.size).toBe(148);
     for (const channel of [
       'patch-models',
       'patch-from-model',
@@ -138,6 +138,17 @@ describe('main process IPC wiring', () => {
     await expect(call('patch-from-model', 'Nada', 'Nada')).rejects.toThrow(/Modelo não encontrado/);
     // Limpa para não mudar o que o Program Change 0 encontra nos testes seguintes.
     await call('preset-delete', created.id);
+  });
+
+  it('blocks sleep and screen blanking only while Perform is open', async () => {
+    const { powerSaveBlocker } = await import('electron');
+    expect(call('perform-active', true)).toBe(true);
+    expect(call('perform-active', true)).toBe(true);
+    expect(powerSaveBlocker.start).toHaveBeenCalledTimes(1);
+    expect(powerSaveBlocker.start).toHaveBeenCalledWith('prevent-display-sleep');
+    vi.mocked(powerSaveBlocker.isStarted).mockReturnValue(true);
+    expect(call('perform-active', false)).toBe(false);
+    expect(powerSaveBlocker.stop).toHaveBeenCalledWith(1);
   });
 
   it('validates and acknowledges MIDI program changes', async () => {

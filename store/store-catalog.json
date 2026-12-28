@@ -155,7 +155,7 @@
       "name": "Helm 0.9.0",
       "category": "Sintetizadores",
       "author": "Matt Tytel",
-      "description": "Sintetizador semi-modular para pads de cordas.",
+      "description": "Sintetizador semi-modular para pads de cordas. Instável no Preseter: prefira o Vital.",
       "version": "0.9.0",
       "tier": "verified",
       "source": "official",
@@ -168,12 +168,12 @@
         "pads",
         "cordas"
       ],
-      "essential": true,
+      "essential": false,
       "defaultSelected": false,
       "thumbnail": {
         "kind": "generated"
       },
-      "notes": "O app extrai o MSI sem pedir administrador e copia o VST3.",
+      "notes": "Instável: nos testes do Preseter o Helm corrompe a memória do motor ao ser recarregado e pode derrubar o som. Para pads, use o Vital ou os sintetizadores nativos.",
       "format": "VST3",
       "approxBytes": 18000000,
       "variants": [
@@ -193,7 +193,7 @@
             "Helm.lv2",
             "helm.vst3"
           ],
-          "notes": "Instalador .deb com LV2/VST2/standalone. O Preseter carrega o LV2 em /usr/lib/lv2.",
+          "notes": "Instável no Preseter (ver aviso). Instalador .deb com LV2/VST2/standalone. O Preseter carrega o LV2 em /usr/lib/lv2.",
           "resolve": "head"
         }
       ]

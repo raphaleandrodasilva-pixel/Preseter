@@ -183,6 +183,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   audioOpenLog: () => ipcRenderer.invoke('audio-open-log'),
   engineDiagnostics: () => ipcRenderer.invoke('engine-diagnostics'),
   powerProfileGet: () => ipcRenderer.invoke('power-profile-get'),
+  setPerformActive: (active: boolean) => ipcRenderer.invoke('perform-active', active),
   powerProfileSet: (profile: string) => ipcRenderer.invoke('power-profile-set', profile),
   systemAudioGet: () => ipcRenderer.invoke('system-audio-get'),
   systemAudioSet: (patch: unknown) => ipcRenderer.invoke('system-audio-set', patch),

@@ -413,6 +413,16 @@ export class VstManager extends EventEmitter {
     return this.engine.request('processStats', {});
   }
 
+  isEngineRunning(): boolean {
+    return this.engine.isRunning?.() ?? false;
+  }
+
+  /** Prende diálogos soltos do app à janela principal (X11/XWayland). */
+  async attachDialogs(pid: number, parent: number): Promise<number> {
+    const result = await this.engine.request('attachDialogs', { pid, parent }, 2000);
+    return Number(result?.attached ?? 0);
+  }
+
   /** Painel de diagnóstico (Configurações > Áudio). */
   async diagnostics(): Promise<EngineDiagnostics> {
     return this.engine.request('diagnostics', {});

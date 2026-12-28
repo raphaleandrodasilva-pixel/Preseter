@@ -222,6 +222,8 @@ export interface EngineCommands {
   };
   /** Painel de diagnóstico: áudio, memória, vozes e cache numa leitura (zera o pico de carga). */
   diagnostics: { args: {}; result: EngineDiagnostics };
+  /** Prende diálogos soltos do processo `pid` à janela X11 `parent`. */
+  attachDialogs: { args: { pid: number; parent: number }; result: { attached: number } };
   /** Marca um layer como "patch aquecido": continua montado (staged) após as caudas. */
   keepLayerMounted: { args: { layerId: string; on?: boolean }; result: { ok: boolean } };
   /** P10: interpolação dos samplers nativos (linear = padrão). */

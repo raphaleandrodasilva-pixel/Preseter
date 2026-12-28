@@ -1,4 +1,5 @@
 ﻿#include "CommandRouter.h"
+#include "DialogParent.h"
 
 #include "Output.h"
 
@@ -63,6 +64,13 @@ void CommandRouter::handleLine (const juce::String& line)
     if (cmd == "ping")
     {
         ok (id, Obj().set ("pong", true));
+        return;
+    }
+
+    if (cmd == "attachDialogs")
+    {
+        ok (id, Obj().set ("attached", attachDialogsToParent ((long) (juce::int64) message["pid"],
+                                                              (unsigned long) (juce::int64) message["parent"])));
         return;
     }
 

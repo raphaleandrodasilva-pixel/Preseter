@@ -133,6 +133,7 @@ target_sources(PreseterEngine PRIVATE
     src/Engine.cpp
     src/CommandRouter.cpp
     src/RealtimeAudio.cpp
+    src/DialogParent.cpp
     src/native/NativeProcessor.cpp
     src/native/SetBfreeOrganProcessor.cpp
     src/native/Synth2Dsp.cpp
