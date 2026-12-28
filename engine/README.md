@@ -11,7 +11,7 @@ app pode reiniciá-lo.
 ```
 Electron (UI) ⇄ main (Node) ⇄ stdin/stdout JSON ⇄ preseter-engine (JUCE)
                                                    ├─ scan / load de VST3
-                                                   ├─ áudio (WASAPI/ASIO, ALSA/JACK)
+                                                   ├─ áudio (ALSA/JACK/PipeWire)
                                                    └─ MIDI de entrada
 ```
 
@@ -52,68 +52,7 @@ aparece em `layers` e `plugin`.
 
 Precisa de CMake ≥ 3.22 e um compilador C++17. O JUCE é baixado sozinho.
 
-### Windows (Visual Studio 2022)
-
-```powershell
-cmake -S engine -B engine/build -G "Visual Studio 17 2022"
-cmake --build engine/build --config Release
-```
-
-Executável: `engine/build/PreseterEngine_artefacts/Release/PreseterEngine.exe`
-
-O app Electron inicia esse executável ao escanear/carregar plugins. Ao carregar
-um instrumento, o app abre automaticamente o dispositivo de áudio padrão
-(2 saídas). Na aba **Áudio** das configurações, é possível escolher driver,
-dispositivo de entrada/saída, taxa de amostragem e buffer, iniciar/parar o áudio
-e salvar essas preferências para a próxima abertura. O carregamento falha com
-uma mensagem explícita se o dispositivo/driver não aceitar a configuração.
-Notas e mensagens MIDI são filtradas pela faixa de cada layer e encaminhadas a
-todos os instrumentos correspondentes; MIDI externo também passa pelo mesmo
-filtro.
-
-Para empacotar a versão Windows do Electron, compile primeiro o executável no
-caminho acima; o `electron-builder` o copia para `resources/engine/`.
-
-Latência baixa no Windows pode exigir **ASIO**. O driver só aparece nas
-configurações se o engine tiver sido compilado com o suporte ASIO. Ele não vem
-ligado por padrão porque o SDK da Steinberg precisa ser obtido por você (e tem
-licença própria). Com o SDK instalado localmente:
-
-```powershell
-cmake -S engine -B engine/build -G "Visual Studio 17 2022" `
-  -DPRESETER_ENABLE_ASIO=ON `
-  -DPRESETER_ASIO_SDK_DIR="C:\SDKs\asio-sdk"
-cmake --build engine/build --config Release
-```
-
-O diretório informado deve conter `common/` do ASIO SDK. O SDK é obtido,
-licenciado e mantido localmente; não é incluído no Git nem no instalador do
-Preseter. A interface mostra separadamente se o backend foi compilado e se
-encontrou um driver ASIO instalado. Sem suporte ASIO, os drivers disponíveis
-(por exemplo, WASAPI) continuam listados normalmente.
-
-### VST2 (opcional)
-
-O VST2 não é incluído por padrão. Para habilitar, use um SDK VST2 local:
-
-```powershell
-git clone https://github.com/R-Tur/VST_SDK_2.4.git engine/vst2-sdk
-cmake -S engine -B engine/build -G "Visual Studio 17 2022" `
-  -DPRESETER_VST2_SDK_DIR="$PWD/engine/vst2-sdk"
-cmake --build engine/build --config Release
-```
-
-O diretório precisa conter `pluginterfaces/vst2.x/aeffect.h`. Sem
-`PRESETER_VST2_SDK_DIR`, o engine compila somente com VST3. O SDK é
-proprietário/descontinuado pela Steinberg: mantenha-o local e não o inclua no
-instalador. Plugins VST2 32-bit não carregam no engine 64-bit.
-
-O **LV2** já é habilitado pelo JUCE 8 (`JUCE_PLUGINHOST_LV2=1`). No Windows ele
-procura `%APPDATA%\LV2` e `%COMMONPROGRAMFILES%\LV2`; no Linux, `~/.lv2`,
-`/usr/lib/lv2` e `/usr/local/lib/lv2`. Pastas extras podem ser adicionadas pela
-interface.
-
-### Linux (Ubuntu/Debian)
+### Ubuntu/Debian
 
 ```bash
 sudo apt install build-essential cmake ninja-build pkg-config \
@@ -127,6 +66,36 @@ Executável: `engine/build/PreseterEngine_artefacts/Release/PreseterEngine`
 
 Para usar JACK, instale `libjack-jackd2-dev` e passe `-DPRESETER_ENABLE_JACK=ON`.
 
+O app Electron inicia esse executável ao escanear/carregar plugins. Ao carregar
+um instrumento, o app abre automaticamente o dispositivo de áudio padrão
+(2 saídas). Na aba **Áudio** das configurações, é possível escolher driver,
+dispositivo de entrada/saída, taxa de amostragem e buffer, iniciar/parar o áudio
+e salvar essas preferências para a próxima abertura. O carregamento falha com
+uma mensagem explícita se o dispositivo/driver não aceitar a configuração.
+Notas e mensagens MIDI são filtradas pela faixa de cada layer e encaminhadas a
+todos os instrumentos correspondentes; MIDI externo também passa pelo mesmo
+filtro.
+
+### VST2 (opcional)
+
+O VST2 não é incluído por padrão. Para habilitar, use um SDK VST2 local:
+
+```bash
+git clone https://github.com/R-Tur/VST_SDK_2.4.git engine/vst2-sdk
+cmake -S engine -B engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DPRESETER_VST2_SDK_DIR="$PWD/engine/vst2-sdk"
+cmake --build engine/build --parallel
+```
+
+O diretório precisa conter `pluginterfaces/vst2.x/aeffect.h`. Sem
+`PRESETER_VST2_SDK_DIR`, o engine compila somente com VST3. O SDK é
+proprietário/descontinuado pela Steinberg: mantenha-o local e não o inclua no
+instalador. Plugins VST2 32-bit não carregam no engine 64-bit.
+
+O **LV2** já é habilitado pelo JUCE 8 (`JUCE_PLUGINHOST_LV2=1`). Ele procura
+`~/.lv2`, `/usr/lib/lv2` e `/usr/local/lib/lv2`. Pastas extras podem ser adicionadas pela
+interface.
+
 ## Testar
 
 Com o motor compilado, na raiz do projeto:
@@ -138,8 +107,6 @@ node scripts/engine-synth2-smoke.js                  # Preseter Synth2: parâmet
 ```
 
 Veja as opções no topo de `scripts/engine-smoke.js`.
-Para verificar uma compilação com ASIO, use `node scripts/engine-smoke.js --require-asio`;
-esse teste valida o backend, não a instalação de um driver ASIO.
 
 Na interface, crie/edite um patch e use **Adicionar**, **Remover** e **Copiar**
 no painel **Layers**. Os limites de cada layer podem ser digitados em notas MIDI
@@ -250,8 +217,7 @@ Os tipos TypeScript equivalentes estão em `src/shared/engine-protocol.ts`.
 
 ### Arquivos que o motor cria
 
-Em `…/Preseter/engine/` dentro da pasta de dados do usuário (`%APPDATA%` no
-Windows, `~/.config` no Linux): `known-plugins.xml` (lista do scan) e
+Em `…/Preseter/engine/` dentro da pasta de dados do usuário (`~/.config`): `known-plugins.xml` (lista do scan) e
 `scan-deadman.txt` (usado para pular plugins que travam durante o scan).
 
 ## Limitações conhecidas

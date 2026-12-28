@@ -247,7 +247,7 @@ Revisar:
 
 Corrigir inconsistências entre documentação e dependências reais.
 
-Melhorar CI para compilação C++, verificação TypeScript, testes automatizados e builds Windows/Linux.
+Melhorar CI para compilação C++, verificação TypeScript, testes automatizados e builds Linux.
 
 ## 11. Priorização
 

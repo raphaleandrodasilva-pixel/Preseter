@@ -1,6 +1,6 @@
 import { withFreshLayerIds } from '../../../shared/layer-ids';
 import { PEDAL_OUTPUT_CC, passesMidiThru } from '../../../shared/pedal-cc';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   ArpSettings,
   BusMixUpdate,
@@ -182,12 +182,55 @@ const FixedCanvas: React.FC<{
   focusY?: number;
   /** Muda quando o alvo muda (patch/elemento), para rolar de novo só nesse caso. */
   focusKey?: string;
-}> = ({ children, zoom = 'fit', scrollable = false, onScaleChange, focusY, focusKey }) => {
+  /** Roda do mouse no canvas: +1 aproxima, -1 afasta. */
+  onWheelZoom?: (direction: 1 | -1, currentScale: number) => void;
+}> = ({ children, zoom = 'fit', scrollable = false, onScaleChange, focusY, focusKey, onWheelZoom }) => {
   const ref = useRef<HTMLDivElement>(null);
   const onScaleChangeRef = useRef(onScaleChange);
   onScaleChangeRef.current = onScaleChange;
+  const onWheelZoomRef = useRef(onWheelZoom);
+  onWheelZoomRef.current = onWheelZoom;
   const lastFocus = useRef<string | null>(null);
   const [fit, setFit] = useState({ scale: 1, left: 8, top: 8, contentW: 0, contentH: 0 });
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  /** Ponto do layout que estava sob o mouse, para mantê-lo no lugar após o zoom. */
+  const wheelAnchor = useRef<{ lx: number; ly: number; ox: number; oy: number } | null>(null);
+
+  // Roda do mouse dá zoom. Sobre um controle a roda continua mudando o valor
+  // dele (o controle chama preventDefault); com Ctrl dá zoom em qualquer lugar.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      const handler = onWheelZoomRef.current;
+      if (!handler || event.deltaY === 0) return;
+      if (event.defaultPrevented && !event.ctrlKey) return;
+      event.preventDefault();
+      const current = fitRef.current;
+      const rect = el.getBoundingClientRect();
+      const ox = event.clientX - rect.left;
+      const oy = event.clientY - rect.top;
+      wheelAnchor.current = {
+        lx: (ox + el.scrollLeft - current.left) / current.scale,
+        ly: (oy + el.scrollTop - current.top) / current.scale,
+        ox,
+        oy,
+      };
+      handler(event.deltaY < 0 ? 1 : -1, current.scale);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const anchor = wheelAnchor.current;
+    if (!el || !anchor) return;
+    wheelAnchor.current = null;
+    el.scrollLeft = Math.max(0, fit.left + anchor.lx * fit.scale - anchor.ox);
+    el.scrollTop = Math.max(0, fit.top + anchor.ly * fit.scale - anchor.oy);
+  }, [fit]);
 
   useEffect(() => {
     const el = ref.current;
@@ -3764,6 +3807,13 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
                 zoom={mode === 'edit' ? editZoom : 'fit'}
                 scrollable={mode === 'edit'}
                 onScaleChange={mode === 'edit' ? setEditScale : undefined}
+                onWheelZoom={mode === 'edit'
+                  ? (direction, currentScale) => setEditZoom((previous) => {
+                    const base = typeof previous === 'number' ? previous : currentScale;
+                    const next = Math.round((base + direction * EDIT_ZOOM_STEP) * 100) / 100;
+                    return Math.max(EDIT_ZOOM_MIN, Math.min(EDIT_ZOOM_MAX, next));
+                  })
+                  : undefined}
                 focusY={editFocusElement ? editFocusElement.y + editFocusElement.height / 2 : undefined}
                 focusKey={editFocusElement
                   ? `${(draft ?? currentPreset)?.id ?? 'patch'}:${editFocusElement.id}`

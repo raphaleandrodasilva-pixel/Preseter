@@ -36,7 +36,6 @@ describe('Créditos', () => {
       'FFTW',
       'LV2 SDK',
       'VST3 SDK',
-      'ASIO SDK',
       'MuseScore_General',
       'Sonatina Symphonic Orchestra',
       'Salamander Grand Piano',

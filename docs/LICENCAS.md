@@ -48,7 +48,6 @@ lista aparece na janela **Ajuda → Sobre** (fonte: `src/shared/credits.ts`).
 | FFTW | GPL-2.0-or-later | Dentro do Guitarix |
 | LV2 SDK: lilv, serd, sord, sratom | ISC | Hospedagem de plugins LV2 |
 | VST3 SDK (Steinberg) | GPL-3.0 / licença Steinberg | Hospedagem de plugins VST3 |
-| ASIO SDK (Steinberg) | Licença ASIO (GPL-compatível) | Driver ASIO no Windows |
 | Element (Kushview) | GPL-3.0-or-later | Referência de arquitetura de áudio (não distribuído) |
 
 ## Bibliotecas de som
@@ -86,14 +85,13 @@ Usadas para construir o Preseter; **não** fazem parte do binário distribuído.
 | Vitest | MIT | Testes |
 | Tailwind CSS | MIT | Estilos |
 | electron-builder | MIT | Instaladores |
-| CMake, Ninja, MSVC e GCC | Licenças próprias | Compilação do motor |
+| CMake, Ninja e GCC | Licenças próprias | Compilação do motor |
 | Rust (rustc/cargo) | MIT ou Apache-2.0 | Compilação do OpenWurli |
 
 ## Onde estão os textos completos
 
-- Instalador Windows: `resources/licenses/` (setBfree, MDA, OpenWurli, Oxo Synth2, calfNXT,
+- AppImage/deb: `resources/licenses/` (setBfree, MDA, OpenWurli, Oxo Synth2, calfNXT,
   Guitarix, ZynAddSubFX, mxml, rtosc) e `LICENSE.electron.txt` / `LICENSES.chromium.html` na
   raiz da instalação.
-- AppImage/deb: o mesmo conteúdo em `resources/licenses/`.
 - Repositório: `engine/third_party/*/UPSTREAM.md` e `vendor/*/UPSTREAM.md` apontam para o
   projeto original, o commit usado e as alterações do porte.

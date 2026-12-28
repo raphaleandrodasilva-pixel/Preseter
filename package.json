@@ -1,6 +1,6 @@
 {
   "name": "preseter",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Aplicativo de performance ao vivo estilo Mainstage e Gig Performer - controle de presets MIDI e carregamento de VST",
   "main": "dist/main/index.js",
   "scripts": {
@@ -87,105 +87,6 @@
       "!scripts/**/*",
       "!src/**/*"
     ],
-    "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico",
-      "artifactName": "Preseter-Setup-${version}.${ext}",
-      "extraResources": [
-        {
-          "from": "engine/build/PreseterEngine_artefacts/Release/PreseterEngine.exe",
-          "to": "engine/PreseterEngine.exe"
-        },
-        {
-          "from": "engine/third_party/setbfree/COPYING",
-          "to": "licenses/setbfree-COPYING.txt"
-        },
-        {
-          "from": "engine/third_party/setbfree/UPSTREAM.md",
-          "to": "licenses/setbfree-UPSTREAM.md"
-        },
-        {
-          "from": "engine/third_party/mda-epiano/LICENSE",
-          "to": "licenses/mda-epiano-LICENSE.txt"
-        },
-        {
-          "from": "engine/third_party/mda-epiano/UPSTREAM.md",
-          "to": "licenses/mda-epiano-UPSTREAM.md"
-        },
-        {
-          "from": "engine/third_party/openwurli/LICENSE",
-          "to": "licenses/openwurli-LICENSE.txt"
-        },
-        {
-          "from": "engine/third_party/openwurli/UPSTREAM.md",
-          "to": "licenses/openwurli-UPSTREAM.md"
-        },
-        {
-          "from": "engine/third_party/oxo-synth2/LICENSE",
-          "to": "licenses/oxo-synth2-LICENSE.txt"
-        },
-        {
-          "from": "engine/third_party/oxo-synth2/UPSTREAM.md",
-          "to": "licenses/oxo-synth2-UPSTREAM.md"
-        },
-        {
-          "from": "presets/synth2",
-          "to": "synth2-presets"
-        },
-        {
-          "from": "build/icon.png",
-          "to": "icon.png"
-        },
-        {
-          "from": "node_modules/ffmpeg-static/ffmpeg.exe",
-          "to": "ffmpeg/ffmpeg.exe"
-        },
-        {
-          "from": "vendor/calfnxt/plugins",
-          "to": "plugins/calfnxt"
-        },
-        {
-          "from": "vendor/calfnxt/COPYING.txt",
-          "to": "licenses/calfnxt-COPYING.txt"
-        },
-        {
-          "from": "vendor/calfnxt/UPSTREAM.md",
-          "to": "licenses/calfnxt-UPSTREAM.md"
-        },
-        {
-          "from": "vendor/guitarix/plugins-win",
-          "to": "plugins/guitarix"
-        },
-        {
-          "from": "vendor/guitarix/COPYING.txt",
-          "to": "licenses/guitarix-COPYING.txt"
-        },
-        {
-          "from": "vendor/guitarix/UPSTREAM.md",
-          "to": "licenses/guitarix-UPSTREAM.md"
-        },
-        {
-          "from": "vendor/zyn/banks",
-          "to": "zyn/banks"
-        },
-        {
-          "from": "engine/third_party/zyn/COPYING",
-          "to": "licenses/zyn-COPYING.txt"
-        },
-        {
-          "from": "engine/third_party/zyn/UPSTREAM.md",
-          "to": "licenses/zyn-UPSTREAM.md"
-        },
-        {
-          "from": "engine/third_party/zyn/rtosc/LICENSE",
-          "to": "licenses/zyn-rtosc-LICENSE.txt"
-        },
-        {
-          "from": "engine/third_party/zyn/mxml/LICENSE",
-          "to": "licenses/zyn-mxml-LICENSE.txt"
-        }
-      ]
-    },
     "linux": {
       "target": [
         "AppImage",
@@ -342,6 +243,8 @@
       ]
     },
     "deb": {
+      "afterInstall": "build/linux/after-install.sh",
+      "afterRemove": "build/linux/after-remove.sh",
       "maintainer": "Preseter Team <raphaleandrodasilva@gmail.com>",
       "recommends": [
         "libjack-jackd2-0",
@@ -349,10 +252,6 @@
         "libgtk-3-0",
         "libwebkit2gtk-4.1-0"
       ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
     }
   }
 }
