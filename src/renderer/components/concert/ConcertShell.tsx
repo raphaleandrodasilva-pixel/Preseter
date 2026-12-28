@@ -366,11 +366,12 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
   const [editZoom, setEditZoom] = useState<CanvasZoom>(() => {
     try {
       const raw = localStorage.getItem(EDIT_ZOOM_KEY);
-      if (raw === 'fit-width') return 'fit-width';
+      // "Ajustar" mostra o layout inteiro (antes só a largura).
+      if (raw === 'fit' || raw === 'fit-width') return 'fit';
       const parsed = raw ? Number(raw) : NaN;
       if (Number.isFinite(parsed)) return Math.max(EDIT_ZOOM_MIN, Math.min(EDIT_ZOOM_MAX, parsed));
     } catch { /* ignora */ }
-    return 'fit-width';
+    return 'fit';
   });
   const [editScale, setEditScale] = useState(0.9);
 
@@ -3653,12 +3654,12 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
                   <button
                     type="button"
                     className="rounded px-2 py-0.5 text-[10px] font-semibold"
-                    style={editZoom === 'fit-width'
+                    style={editZoom === 'fit'
                       ? { background: '#0A84FF', color: '#FFFFFF' }
                       : { background: '#3A3A3C', color: '#E5E5EA' }}
-                    aria-pressed={editZoom === 'fit-width'}
-                    title="Ajustar o canvas à largura disponível"
-                    onClick={() => setEditZoom('fit-width')}
+                    aria-pressed={editZoom === 'fit'}
+                    title="Mostrar o layout inteiro na janela"
+                    onClick={() => setEditZoom('fit')}
                   >
                     Ajustar
                   </button>
