@@ -6,8 +6,10 @@ import * as path from 'path';
 import { createInterface } from 'readline';
 import type { EngineCommandName, EngineCommands } from '../../shared/engine-protocol';
 import { ensurePipewireClientConfig } from './pipewire-config';
+import { validateEngineResult } from '../../shared/engine-validate';
 
 type PendingRequest = {
+  command: string;
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
   timeout: NodeJS.Timeout;
@@ -16,6 +18,26 @@ type PendingRequest = {
 export class EngineProcess extends EventEmitter {
   private child: ChildProcessWithoutNullStreams | null = null;
   private pending = new Map<number, PendingRequest>();
+  /** Problemas de formato já avisados (cada um aparece uma vez por sessão). */
+  private reportedProblems = new Set<string>();
+  /** Respostas com formato inesperado nesta sessão (vai para o diagnóstico). */
+  invalidResults = 0;
+
+  /** Só avisa: a validação nunca bloqueia a resposta (ver shared/engine-validate.ts). */
+  private reportInvalidResult(command: string, result: unknown): void {
+    let problems: string[];
+    try {
+      problems = validateEngineResult(command, result);
+    } catch {
+      return;
+    }
+    if (problems.length === 0) return;
+    this.invalidResults += 1;
+    const key = `${command}:${problems.join('|')}`;
+    if (this.reportedProblems.has(key) || this.reportedProblems.size > 200) return;
+    this.reportedProblems.add(key);
+    console.warn(`[Preseter] Resposta do motor fora do formato esperado (${command}): ${problems.slice(0, 5).join('; ')}`);
+  }
   private nextId = 1;
   private startup: Promise<void> | null = null;
   private stopping: Promise<void> | null = null;
@@ -55,6 +77,7 @@ export class EngineProcess extends EventEmitter {
       }, timeoutMs);
 
       this.pending.set(id, {
+        command,
         resolve: (result) => resolve(result as EngineCommands[K]['result']),
         reject,
         timeout,
@@ -200,7 +223,10 @@ export class EngineProcess extends EventEmitter {
         if (!pending) return;
         clearTimeout(pending.timeout);
         this.pending.delete(id);
-        if (message.ok === true) pending.resolve(message.result);
+        if (message.ok === true) {
+          this.reportInvalidResult(pending.command, message.result);
+          pending.resolve(message.result);
+        }
         else pending.reject(new Error(typeof message.error === 'string' ? message.error : 'Erro sem detalhe retornado pelo engine.'));
       });
 
