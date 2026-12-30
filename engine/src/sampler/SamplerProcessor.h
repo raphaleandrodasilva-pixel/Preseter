@@ -79,8 +79,30 @@ public:
      */
     void setStereoPlayback (bool enabled) noexcept { stereoPlayback.store (enabled); }
     bool isStereoPlayback() const noexcept { return stereoPlayback.load(); }
+    /** Faixa do pitch bend em semitons (padrão ±2). */
+    void setPitchBendRangeSemitones (float semitones) noexcept
+    {
+        pitchBendRangeSemitones.store (juce::jlimit (0.0f, 24.0f, semitones));
+    }
+    /** Profundidade do vibrato pelo CC1 (modulação) em cents; 0 = sem vibrato do CC1. */
+    void setModWheelVibratoCents (float cents) noexcept
+    {
+        modWheelVibratoCents.store (juce::jlimit (0.0f, 200.0f, cents));
+    }
+    /** Vibrato fixo (cents) e taxa (Hz) — usado pelo Preseter SGM. */
+    void setBaseVibrato (float cents, float rateHz) noexcept
+    {
+        baseVibratoCents.store (juce::jlimit (0.0f, 200.0f, cents));
+        vibratoRateHz.store (juce::jlimit (0.1f, 30.0f, rateHz));
+    }
     /** Corta todas as vozes na hora (panic). */
     void panicNow() noexcept;
+    /**
+     * Modo SFZ completo (Preseter Piano): toca as regiões condicionadas a CC
+     * (on_locc/locc), os disparos de release (trigger=release, com rt_decay) e
+     * lorand/hirand. Desligado (padrão), o Sampler toca como sempre tocou.
+     */
+    void setExtendedSfz (bool enabled) noexcept { extendedSfz.store (enabled); }
 
 private:
     /** Teste offline do roubo de voz (test/sampler-voices). */
@@ -137,11 +159,22 @@ private:
         juce::uint32 order = 0;
         /** SF2 `exclusiveClass` da região (0 = sem choke). */
         int exclusiveClass = 0;
+        /** Disparo de release ou de CC: toca até o fim e não responde a note-off. */
+        bool oneShot = false;
     };
 
     void handleMidi (const juce::MidiMessage& message);
     void killAll() noexcept;
     void startNote (int note, int channel, float velocity);
+    /** Começa uma voz para a região `r` (comum a nota, release e disparo por CC). */
+    void startRegionVoice (int r, int note, int channel, float velocity, float extraGain,
+                           juce::uint32 orderBeforeNote, bool oneShot);
+    /** Condições de CC da região (modo SFZ completo). */
+    bool regionCcAllowed (const sampler::Region& region) const noexcept;
+    float regionCcGain (const sampler::Region& region) const noexcept;
+    void fireReleaseTriggers (int note, int channel);
+    void fireCcTriggers (int cc, int previous, int value);
+    void trackController (const juce::MidiMessage& message);
     void releaseNote (int note, int channel);
     void releaseAll (bool sustainedOnly);
     void syncParameters();
@@ -174,6 +207,10 @@ private:
     // Controles de expressão (só na thread de áudio).
     float pitchBendSemitones = 0.0f;
     float modWheel = 0.0f;
+    std::atomic<float> pitchBendRangeSemitones { 2.0f };
+    std::atomic<float> modWheelVibratoCents { 40.0f };
+    std::atomic<float> baseVibratoCents { 0.0f };
+    std::atomic<float> vibratoRateHz { 5.5f };
     float expression = 1.0f;
     float expressionSmoothed = 1.0f;
     /** CC7 e CC11 já na curva (valor²); `expression` é o produto dos dois. */
@@ -185,6 +222,15 @@ private:
     std::atomic<bool> loopsEnabled { true };
     std::atomic<bool> hermiteInterpolation { false };
     std::atomic<bool> stereoPlayback { true };
+    std::atomic<bool> extendedSfz { false };
+    /** Estado do modo SFZ completo (só a thread de áudio mexe). */
+    int ccState[128] {};
+    float noteVelocity[128] {};
+    juce::int64 noteOnClock[128] {};
+    int noteChannel[128] {};
+    bool pendingRelease[128] {};
+    juce::int64 sampleClock = 0;
+    juce::Random random;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SamplerProcessor)
 };

@@ -135,6 +135,8 @@ target_sources(PreseterEngine PRIVATE
     src/RealtimeAudio.cpp
     src/DialogParent.cpp
     src/native/NativeProcessor.cpp
+    src/native/SgmProcessor.cpp
+    src/native/PianoProcessor.cpp
     src/native/SetBfreeOrganProcessor.cpp
     src/native/Synth2Dsp.cpp
     src/native/WurliProcessor.cpp

@@ -5,6 +5,8 @@
 #include "MdaFactories.h"
 #include "DexedFactory.h"
 #include "ZynFactory.h"
+#include "SgmProcessor.h"
+#include "PianoProcessor.h"
 
 #include "EngineCore/InitPatch.hpp"
 #include "EngineCore/ParamFormat.hpp"
@@ -128,7 +130,7 @@ constexpr double kReedDecay[4] = { 0.99972, 0.99910, 0.9978, 0.9955 };
 juce::String kindName (NativeKind kind)
 {
     if (kind == NativeKind::organ) return "Preseter Organ";
-    if (kind == NativeKind::tines) return "Preseter Tines";
+    if (kind == NativeKind::tines) return "Preseter Rhodes";
     if (kind == NativeKind::mdaPiano) return "Preseter Piano";
     if (kind == NativeKind::mdaDx10) return "Preseter DX10";
     if (kind == NativeKind::mdaJx10) return "Preseter JX10";
@@ -136,6 +138,7 @@ juce::String kindName (NativeKind kind)
     if (kind == NativeKind::zyn) return "Preseter Zyn";
     if (kind == NativeKind::synth2) return "Preseter Synth2";
     if (kind == NativeKind::drums) return "Preseter Drums";
+    if (kind == NativeKind::sgm) return "Preseter SGM";
     return "Preseter Wurly";
 }
 
@@ -148,6 +151,7 @@ juce::String kindId (NativeKind kind)
     if (kind == NativeKind::mdaJx10) return "preseter.jx";
     if (kind == NativeKind::synth2) return "preseter.synth2";
     if (kind == NativeKind::drums) return "preseter.drums";
+    if (kind == NativeKind::sgm) return "preseter.sgm";
     return "preseter.reeds";
 }
 } // namespace
@@ -164,6 +168,7 @@ std::unique_ptr<NativeProcessor> createNativeProcessor (const juce::String& id)
     if (id == "preseter.zyn") return std::make_unique<NativeProcessor> (NativeKind::zyn, id, kindName (NativeKind::zyn));
     if (id == "preseter.synth2") return std::make_unique<NativeProcessor> (NativeKind::synth2, id, kindName (NativeKind::synth2));
     if (id == "preseter.drums") return std::make_unique<NativeProcessor> (NativeKind::drums, id, kindName (NativeKind::drums));
+    if (id == "preseter.sgm") return std::make_unique<NativeProcessor> (NativeKind::sgm, id, kindName (NativeKind::sgm));
     return nullptr;
 }
 
@@ -222,7 +227,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout NativeProcessor::createLayou
     if (kind == NativeKind::drums)
         return layout;
 
-    if (kind == NativeKind::zyn)
+    if (kind == NativeKind::zyn || kind == NativeKind::sgm)
         return layout;
 
     const auto add = [&layout] (const char* id, const char* name, float minimum, float maximum,
@@ -230,6 +235,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout NativeProcessor::createLayou
     {
         layout.add (std::make_unique<AudioParameterFloat> (
             ParameterID { id, 1 }, name, NormalisableRange<float> (minimum, maximum, step), defaultValue));
+    };
+
+    // Wurlitzer 200A (OpenWurli): no Preseter Rhodes os nomes levam "Wurli " na
+    // frente (o tines já tem "Volume"); no Wurly antigo ficam como sempre.
+    const auto addWurly = [&layout] (const juce::String& prefix)
+    {
+        const auto addNamed = [&layout, &prefix] (const char* id, const char* name, float minimum, float maximum,
+                                                  float step, float defaultValue)
+        {
+            layout.add (std::make_unique<AudioParameterFloat> (
+                ParameterID { id, 1 }, prefix + name, NormalisableRange<float> (minimum, maximum, step), defaultValue));
+        };
+        addNamed ("wurly_volume", "Volume", 0.0f, 100.0f, 1.0f, 80.0f);
+        addNamed ("wurly_tremolo", "Tremolo Depth", 0.0f, 100.0f, 1.0f, 50.0f);
+        addNamed ("wurly_speaker", "Speaker Character", 0.0f, 100.0f, 1.0f, 0.0f);
+        addNamed ("wurly_mlp", "MLP Corrections", 0.0f, 1.0f, 1.0f, 0.0f);
+        addNamed ("wurly_hammer", "Hammer Contact", 0.5f, 2.0f, 0.01f, 1.0f);
+        addNamed ("wurly_damper", "Damper", 0.25f, 4.0f, 0.01f, 1.0f);
+        addNamed ("wurly_reed_trim", "Reed Bar Trim", 0.0f, 25000.0f, 10.0f, 17200.0f);
+        addNamed ("wurly_noise", "Noise", 0.0f, 1.0f, 1.0f, 0.0f);
+        addNamed ("wurly_noise_gain", "Noise Gain", 0.0f, 100.0f, 1.0f, 0.0f);
     };
 
     if (kind == NativeKind::organ)
@@ -284,19 +310,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout NativeProcessor::createLayou
         add ("tines_fine", "Fine Tuning", -50.0f, 50.0f, 0.1f, 0.0f);
         add ("tines_random", "Random Tuning", 0.0f, 1.0f, 0.01f, 0.0f);
         add ("tines_overdrive", "Overdrive", 0.0f, 100.0f, 0.1f, 0.0f);
+
+        // Preseter Rhodes (30/12): o Wurly entrou aqui como segundo modelo. Os
+        // parâmetros novos vão depois dos 14 do tines, para os índices (e os
+        // mapeamentos MIDI dos patches salvos) continuarem os mesmos.
+        add ("rhodes_model", "Model", 0.0f, 1.0f, 1.0f, 0.0f);
+        addWurly ("Wurli ");
     }
     else
     {
-        // Wurlitzer 200A (OpenWurli).
-        add ("wurly_volume", "Volume", 0.0f, 100.0f, 1.0f, 80.0f);
-        add ("wurly_tremolo", "Tremolo Depth", 0.0f, 100.0f, 1.0f, 50.0f);
-        add ("wurly_speaker", "Speaker Character", 0.0f, 100.0f, 1.0f, 0.0f);
-        add ("wurly_mlp", "MLP Corrections", 0.0f, 1.0f, 1.0f, 0.0f);
-        add ("wurly_hammer", "Hammer Contact", 0.5f, 2.0f, 0.01f, 1.0f);
-        add ("wurly_damper", "Damper", 0.25f, 4.0f, 0.01f, 1.0f);
-        add ("wurly_reed_trim", "Reed Bar Trim", 0.0f, 25000.0f, 10.0f, 17200.0f);
-        add ("wurly_noise", "Noise", 0.0f, 1.0f, 1.0f, 0.0f);
-        add ("wurly_noise_gain", "Noise Gain", 0.0f, 100.0f, 1.0f, 0.0f);
+        // Wurlitzer 200A (OpenWurli). Mantido para os patches antigos do Preseter Wurly.
+        addWurly ("");
     }
 
     return layout;
@@ -315,11 +339,16 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
     if (kind == NativeKind::organ)
         setBfree = std::make_unique<SetBfreeOrgan>();
     else if (kind == NativeKind::tines)
+    {
+        // Preseter Rhodes: tines (MDA ePiano) e Wurlitzer (OpenWurli) no mesmo layer.
         mdaEPiano = std::make_unique<MdaEPianoDsp>();
+        wurli = std::make_unique<WurliProcessor>();
+    }
     else if (kind == NativeKind::reeds)
         wurli = std::make_unique<WurliProcessor>();
     else if (kind == NativeKind::mdaPiano)
-        delegatedProcessor = createMdaPiano();
+        // Preseter Piano: Salamander Grand Piano V3 (o mda Piano saiu em 30/12).
+        delegatedProcessor = std::make_unique<PianoProcessor>();
     else if (kind == NativeKind::mdaDx10)
         delegatedProcessor = createMdaDx10();
     else if (kind == NativeKind::mdaJx10)
@@ -334,6 +363,10 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
     {
         drumKit = std::make_unique<drums::DrumKitEngine>();
         drumSequencer = std::make_unique<drums::DrumSequencer>();
+    }
+    else if (kind == NativeKind::sgm)
+    {
+        delegatedProcessor = std::make_unique<SgmProcessor>();
     }
 
     applyProgram (0);
@@ -384,7 +417,13 @@ void NativeProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
     {
         if (mdaEPiano != nullptr)
             mdaEPiano->prepare (sampleRate);
+        if (wurli != nullptr)
+            wurli->prepare (sampleRate, samplesPerBlock);
         lastTinesModulation = -1.0f;
+        lastRhodesModel = -1;
+        rhodesEnvelope = 0.0f;
+        rhodesAttack = (float) (1.0 - std::exp (-1.0 / (0.0015 * sampleRate)));
+        rhodesRelease = (float) (1.0 - std::exp (-1.0 / (0.120 * sampleRate)));
         return;
     }
 
@@ -453,6 +492,18 @@ int NativeProcessor::getActiveVoices() const noexcept
         return drumKit != nullptr ? drumKit->getActiveVoices() : 0;
     if (kind == NativeKind::synth2)
         return synth2 != nullptr ? synth2->activeVoices() : 0;
+    if (kind == NativeKind::sgm)
+    {
+        if (auto* sgm = dynamic_cast<SgmProcessor*> (delegatedProcessor.get()))
+            return sgm->getActiveVoices();
+        return 0;
+    }
+    if (kind == NativeKind::mdaPiano)
+    {
+        if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
+            return piano->getActiveVoices();
+        return 0;
+    }
 
     // Os portes do MDA inicializam o contador de vozes em prepareToPlay/reset
     // (o construtor do JX10 não o inicializa). Antes disso o valor é lixo.
@@ -460,9 +511,7 @@ int NativeProcessor::getActiveVoices() const noexcept
         return 0;
 
     int voices = 0;
-    if (kind == NativeKind::mdaPiano)
-        voices = mdaPianoActiveVoices (delegatedProcessor.get());
-    else if (kind == NativeKind::mdaDx10)
+    if (kind == NativeKind::mdaDx10)
         voices = mdaDxActiveVoices (delegatedProcessor.get());
     else if (kind == NativeKind::mdaJx10)
         voices = mdaJxActiveVoices (delegatedProcessor.get());
@@ -577,6 +626,7 @@ bool NativeProcessor::handlesMidiVolumeFor (NativeKind kind) noexcept
         case NativeKind::mdaDx10:
         case NativeKind::mdaJx10:
         case NativeKind::zyn:
+        case NativeKind::sgm:
             return false;
         default:
             return true;
@@ -613,6 +663,62 @@ void NativeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     else
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
             buffer.applyGainRamp (channel, 0, buffer.getNumSamples(), start, end);
+}
+
+void NativeProcessor::controlRhodesPeaks (juce::AudioBuffer<float>& buffer) noexcept
+{
+    // Medido em 30/12 (acorde de 5 notas, velocity 127): pico de 2,2 antes,
+    // com o limitador de saída cortando 7,8 dB. Corte fixo de 4 dB e
+    // compressão 5:1 acima de -8 dBFS só nos picos.
+    constexpr float kTrim = 0.631f;        // -4 dB
+    constexpr float kThreshold = 0.4f;     // -8 dBFS
+    constexpr float kSlope = 1.0f - 1.0f / 5.0f;
+    const int channels = juce::jmin (2, buffer.getNumChannels());
+    const int samples = buffer.getNumSamples();
+    if (channels <= 0 || samples <= 0 || rhodesAttack <= 0.0f)
+        return;
+    auto* left = buffer.getWritePointer (0);
+    auto* right = channels > 1 ? buffer.getWritePointer (1) : nullptr;
+    for (int i = 0; i < samples; ++i)
+    {
+        float l = left[i] * kTrim;
+        float r = right != nullptr ? right[i] * kTrim : l;
+        const float level = juce::jmax (std::abs (l), std::abs (r));
+        rhodesEnvelope += (level - rhodesEnvelope) * (level > rhodesEnvelope ? rhodesAttack : rhodesRelease);
+        float gain = 1.0f;
+        if (rhodesEnvelope > kThreshold)
+        {
+            const float overDb = juce::Decibels::gainToDecibels (rhodesEnvelope / kThreshold);
+            gain = juce::Decibels::decibelsToGain (-overDb * kSlope);
+        }
+        left[i] = l * gain;
+        if (right != nullptr)
+            right[i] = r * gain;
+    }
+}
+
+void NativeProcessor::renderWurli (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    if (wurli == nullptr)
+    {
+        buffer.clear();
+        midi.clear();
+        return;
+    }
+
+    WurliParameters wurly;
+    wurly.volume = parameter ("wurly_volume") / 100.0f;
+    wurly.tremolo = parameter ("wurly_tremolo") / 100.0f;
+    wurly.speaker = parameter ("wurly_speaker") / 100.0f;
+    wurly.mlp = parameter ("wurly_mlp") > 0.5f;
+    wurly.hammer = parameter ("wurly_hammer");
+    wurly.damper = parameter ("wurly_damper");
+    wurly.reedTrim = parameter ("wurly_reed_trim");
+    wurly.noise = parameter ("wurly_noise") > 0.5f;
+    wurly.noiseGain = parameter ("wurly_noise_gain") / 100.0f;
+
+    wurli->setParameters (wurly);
+    wurli->process (buffer, midi);
 }
 
 void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -754,6 +860,26 @@ void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             return;
         }
 
+        // Preseter Rhodes: o modelo escolhe o motor. Na troca, o que parou de
+        // tocar é zerado (nada de nota presa ao voltar para ele).
+        const int model = parameter ("rhodes_model") >= 0.5f && wurli != nullptr ? 1 : 0;
+        if (model != lastRhodesModel)
+        {
+            if (lastRhodesModel == 0)
+                mdaEPiano->reset();
+            else if (lastRhodesModel == 1 && wurli != nullptr)
+                wurli->reset();
+            lastRhodesModel = model;
+        }
+
+        if (model == 1)
+        {
+            renderWurli (buffer, midi);
+            // O mesmo ganho que o Preseter Wurly tinha (levelTrimDb: +4 dB).
+            buffer.applyGain (juce::Decibels::decibelsToGain (4.0f));
+            return;
+        }
+
         MdaEPianoParameters mda;
         mda.decay = parameter ("tines_decay");
         mda.release = parameter ("tines_release");
@@ -780,32 +906,16 @@ void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         mdaEPiano->process (buffer, midi);
 
         buffer.applyGain (parameter ("tines_gain"));
+        controlRhodesPeaks (buffer);
         return;
     }
 
     if (kind == NativeKind::reeds)
     {
-        if (wurli == nullptr)
-        {
-            midi.clear();
-            return;
-        }
-
-        WurliParameters wurly;
-        wurly.volume = parameter ("wurly_volume") / 100.0f;
-        wurly.tremolo = parameter ("wurly_tremolo") / 100.0f;
-        wurly.speaker = parameter ("wurly_speaker") / 100.0f;
-        wurly.mlp = parameter ("wurly_mlp") > 0.5f;
-        wurly.hammer = parameter ("wurly_hammer");
-        wurly.damper = parameter ("wurly_damper");
-        wurly.reedTrim = parameter ("wurly_reed_trim");
-        wurly.noise = parameter ("wurly_noise") > 0.5f;
-        wurly.noiseGain = parameter ("wurly_noise_gain") / 100.0f;
-
-        wurli->setParameters (wurly);
-        wurli->process (buffer, midi);
+        renderWurli (buffer, midi);
         return;
     }
+
 
     if (kind == NativeKind::organ)
     {
@@ -1226,7 +1336,7 @@ int NativeProcessor::getNumPrograms()
         return synth2Programs.empty() ? 1 : (int) synth2Programs.size();
     if (kind == NativeKind::drums) return 1; // D2: "Kit vazio"; os kits entram na D3/D8.
     if (kind == NativeKind::organ) return 8;
-    if (kind == NativeKind::tines) return 4;
+    if (kind == NativeKind::tines) return 8; // Preseter Rhodes: 4 Rhodes + 4 Wurlitzer
     return 4;
 }
 
@@ -1363,6 +1473,15 @@ void NativeProcessor::applyProgram (int index)
             { 50.0f, 50.0f,  50.0f,  30.0f, 0.50f, 0.65f, 25.0f, 100.0f, 16.0f, 0.0f, 0.146f, 50.0f }, // Bark (Bright)
         };
 
+        // 4..7: os programas do Wurlitzer (os mesmos do Preseter Wurly).
+        if (currentProgram >= 4)
+        {
+            setParameterValue ("rhodes_model", 1.0f);
+            applyWurliProgram (currentProgram - 4);
+            return;
+        }
+        setParameterValue ("rhodes_model", 0.0f);
+
         const auto& program = programs[juce::jlimit (0, 3, currentProgram)];
         setParameterValue ("tines_gain", 0.8f);
         setParameterValue ("tines_volume", 0.8f);
@@ -1381,6 +1500,11 @@ void NativeProcessor::applyProgram (int index)
         return;
     }
 
+    applyWurliProgram (currentProgram);
+}
+
+void NativeProcessor::applyWurliProgram (int index)
+{
     struct Program
     {
         float volume, tremolo, speaker, mlp, hammer, damper, reedTrim, noise, noiseGain;
@@ -1393,7 +1517,7 @@ void NativeProcessor::applyProgram (int index)
         { 90.0f, 25.0f,  50.0f, 0.0f, 1.0f, 1.0f, 17200.0f, 0.0f, 0.0f }, // Bark
     };
 
-    const auto& program = programs[juce::jlimit (0, 3, currentProgram)];
+    const auto& program = programs[juce::jlimit (0, 3, index)];
     setParameterValue ("wurly_volume", program.volume);
     setParameterValue ("wurly_tremolo", program.tremolo);
     setParameterValue ("wurly_speaker", program.speaker);
@@ -1426,11 +1550,13 @@ const juce::String NativeProcessor::getProgramName (int index)
     }
     if (kind == NativeKind::tines)
     {
-        static const char* names[] = { "Suitcase", "Stage", "Mellow", "Bark" };
-        return juce::isPositiveAndBelow (index, 4) ? names[index] : juce::String();
+        static const char* names[] = { "Rhodes Suitcase", "Rhodes Stage", "Rhodes Mellow", "Rhodes Bark",
+                                       "Wurli Clássico", "Wurli Suitcase", "Wurli Stage", "Wurli Bark" };
+        return juce::isPositiveAndBelow (index, 8) ? juce::String::fromUTF8 (names[index]) : juce::String();
     }
+    // Os nomes têm acento: converte como UTF-8 (senão chega "ClÃ¡ssico" na tela).
     static const char* names[] = { "Clássico", "Suitcase", "Stage", "Bark" };
-    return juce::isPositiveAndBelow (index, 4) ? names[index] : juce::String();
+    return juce::isPositiveAndBelow (index, 4) ? juce::String::fromUTF8 (names[index]) : juce::String();
 }
 
 void NativeProcessor::changeProgramName (int index, const juce::String& newName)
@@ -1621,6 +1747,43 @@ void NativeProcessor::clearDrumPadSource (int pad)
 juce::String NativeProcessor::describeDrumKit() const
 {
     return drumKit != nullptr ? drumKit->describe() : juce::String();
+}
+
+bool NativeProcessor::loadSgmFile (const juce::File& file, juce::String& error)
+{
+    if (kind != NativeKind::sgm)
+    {
+        error = "Este instrumento nao e um Preseter SGM.";
+        return false;
+    }
+    if (auto* sgm = dynamic_cast<SgmProcessor*> (delegatedProcessor.get()))
+        return sgm->loadSgmFile (file, error);
+    error = "Preseter SGM indisponivel.";
+    return false;
+}
+
+bool NativeProcessor::loadPianoLibrary (const juce::File& file, juce::String& error)
+{
+    if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
+        return piano->loadLibrary (file, error);
+    error = "Este instrumento nao e o Preseter Piano.";
+    return false;
+}
+
+juce::var NativeProcessor::describePiano() const
+{
+    if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
+        return piano->describeLibrary();
+    return {};
+}
+
+juce::var NativeProcessor::describeSgm() const
+{
+    if (kind != NativeKind::sgm)
+        return {};
+    if (auto* sgm = dynamic_cast<SgmProcessor*> (delegatedProcessor.get()))
+        return sgm->describeSgm();
+    return {};
 }
 
 bool NativeProcessor::reloadDexedBank()
@@ -1877,7 +2040,7 @@ juce::var NativeProcessor::describeDrums() const
         auto* padObject = new juce::DynamicObject();
         padObject->setProperty ("index", p);
         padObject->setProperty ("note", drums::DrumKitEngine::kFirstPadNote + p);
-        padObject->setProperty ("name", drums::DrumKitEngine::padName (p));
+        padObject->setProperty ("name", juce::String::fromUTF8 (drums::DrumKitEngine::padName (p)));
         padObject->setProperty ("levelDb", drumKit != nullptr ? drumKit->getPadLevelDb (p) : 0.0f);
         padObject->setProperty ("muted", drumKit != nullptr && drumKit->getPadMuted (p));
         padObject->setProperty ("solo", drumKit != nullptr && drumKit->getPadSolo (p));

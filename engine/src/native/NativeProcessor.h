@@ -36,7 +36,8 @@ enum class NativeKind
     dexed,
     zyn,
     synth2,
-    drums
+    drums,
+    sgm
 };
 
 class NativeProcessor;
@@ -95,6 +96,12 @@ public:
 
     void applyProgram (int index);
 
+    /** Programas do Wurlitzer (0..3): Preseter Wurly e o modelo Wurlitzer do Rhodes. */
+
+    void applyWurliProgram (int index);
+
+    void renderWurli (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
+
     /** Synth2: carrega um patch .sy1 (texto). Chamar na thread de mensagem. */
     bool loadSynth2Patch (const juce::String& text, const juce::String& name = {});
     /** Synth2: carrega os programas de fábrica (.sy1) de uma pasta. */
@@ -110,6 +117,14 @@ public:
     void clearDrumPadSource (int pad);
     /** Preseter Drums: descrição do kit carregado (para logs/interface). */
     juce::String describeDrumKit() const;
+
+    /** Preseter SGM: carrega a biblioteca MuseScore_General (SF2). */
+    bool loadSgmFile (const juce::File& file, juce::String& error);
+    /** Preseter SGM: estado da biblioteca/programa para a interface. */
+    juce::var describeSgm() const;
+    /** Preseter Piano: carrega o Salamander Grand Piano (SFZ). */
+    bool loadPianoLibrary (const juce::File& file, juce::String& error);
+    juce::var describePiano() const;
 
     /** Preseter Dexed: relê os cartuchos .syx do disco. */
     bool reloadDexedBank();
@@ -250,6 +265,18 @@ private:
     float organOutputGain = 1.0f;
     float modWheel = -1.0f;
     float lastTinesModulation = -1.0f;
+    /** Preseter Rhodes: modelo tocando no último bloco (0 Rhodes/tines, 1 Wurlitzer). */
+    int lastRhodesModel = -1;
+    /**
+     * Rhodes (tines): controle de picos. Os ataques do MDA ePiano em acordes
+     * fortes passavam de 2x o fundo de escala e o limitador de saída cortava
+     * até 8 dB de uma vez (soava como clip). Compressor de pico com os canais
+     * ligados, ataque de 1,5 ms e volta de 120 ms, mais um corte fixo de nível.
+     */
+    float rhodesEnvelope = 0.0f;
+    float rhodesAttack = 0.0f;
+    float rhodesRelease = 0.0f;
+    void controlRhodesPeaks (juce::AudioBuffer<float>& buffer) noexcept;
     float tremoloDepthSmoothed = 0.0f;
     bool tremoloDepthInitialized = false;
     juce::AudioBuffer<float> organScratch;

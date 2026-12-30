@@ -1241,18 +1241,35 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
             return;
         }
 
-        // Regiões condicionadas a CC ainda não são avaliadas: ignorar evita
-        // disparar pedal/hammer/resonance fora de hora.
+        // Regiões condicionadas a CC (pedal, martelo, ressonância): lidas e
+        // marcadas; o Sampler comum continua sem tocá-las e o modo SFZ completo
+        // (Preseter Piano) avalia as condições.
+        std::map<int, Region::CcRange> gates;
+        Region::CcRange onCc;
+        int ampCc = -1;
+        float ampCcAmount = 0.0f;
         for (const auto& entry : ops.values)
         {
             const auto& key = entry.first;
-            if (key.startsWith ("on_locc") || key.startsWith ("on_hicc")
-                || key.startsWith ("locc") || key.startsWith ("hicc"))
+            const auto number = [&] (int prefix) { return key.substring (prefix).getIntValue(); };
+            const auto value = juce::jlimit (0, 127, (int) parseNumber (entry.second, 0));
+            if (key.startsWith ("on_locc"))      { onCc.cc = number (7); onCc.lo = value; }
+            else if (key.startsWith ("on_hicc")) { onCc.cc = number (7); onCc.hi = value; }
+            else if (key.startsWith ("locc"))    { auto& g = gates[number (4)]; g.cc = number (4); g.lo = value; }
+            else if (key.startsWith ("hicc"))    { auto& g = gates[number (4)]; g.cc = number (4); g.hi = value; }
+            else if (key.startsWith ("amplitude_oncc"))
             {
-                ++ccSkip;
-                return;
+                const int cc = number (14);
+                if (cc != 7 && cc != 10)
+                {
+                    ampCc = cc;
+                    ampCcAmount = (float) parseNumber (entry.second, 0);
+                }
             }
         }
+        const bool ccConditional = onCc.cc >= 0 || ! gates.empty();
+        if (ccConditional)
+            ++ccSkip;
 
         // Keyswitch: sem teclas de troca, toca só a variante padrão ($NATURAL).
         if (ops.has ("sw_last"))
@@ -1384,6 +1401,15 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
         region.group = (int) parseNumber (ops.get ("group", "0"), 0);
         region.offBy = (int) parseNumber (ops.get ("off_by", "0"), 0);
         region.rtDecay = (float) parseNumber (ops.get ("rt_decay", "0"), 0);
+        region.ccConditional = ccConditional;
+        for (const auto& gate : gates)
+            if (region.ccGateCount < (int) region.ccGates.size())
+                region.ccGates[(size_t) region.ccGateCount++] = gate.second;
+        region.onCc = onCc;
+        region.ampCc = ampCc;
+        region.ampCcAmount = ampCcAmount;
+        region.randLow = (float) parseNumber (ops.get ("lorand", "0"), 0);
+        region.randHigh = (float) parseNumber (ops.get ("hirand", "1"), 1);
 
         parsed.push_back (region);
     };

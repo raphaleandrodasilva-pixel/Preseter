@@ -305,7 +305,8 @@ void CommandRouter::handleLine (const juce::String& line)
         if (key == "preseter.organ" || key == "preseter.tines" || key == "preseter.reeds"
             || key == "preseter.piano" || key == "preseter.dx" || key == "preseter.jx"
             || key == "preseter.dexed" || key == "preseter.zyn"
-            || key == "preseter.synth2" || key == "preseter.drums")
+            || key == "preseter.synth2" || key == "preseter.drums"
+            || key == "preseter.sgm")
         {
             engine.loadNative (key, layerId, minNote, maxNote, message,
                                [this, id] (juce::var result, juce::String error)
@@ -516,7 +517,8 @@ void CommandRouter::handleLine (const juce::String& line)
         if (key == "preseter.organ" || key == "preseter.tines" || key == "preseter.reeds"
             || key == "preseter.piano" || key == "preseter.dx" || key == "preseter.jx"
             || key == "preseter.dexed" || key == "preseter.zyn"
-            || key == "preseter.synth2" || key == "preseter.drums")
+            || key == "preseter.synth2" || key == "preseter.drums"
+            || key == "preseter.sgm")
         {
             engine.loadNative (key, layerId, minNote, maxNote, message,
                                [this, id] (juce::var result, juce::String error)
@@ -917,13 +919,13 @@ void CommandRouter::handleLine (const juce::String& line)
                                                                    message["path"].toString(),
                                                                    result));
             if (result.isVoid())
-                fail (id, "O layer informado não é um Preseter Zyn.");
+                fail (id, juce::String::fromUTF8 ("O layer informado não é um Preseter Zyn."));
             else
                 ok (id, result); // inclui ok=false e o perfil quando a carga falha
             return;
         }
 
-        fail (id, "Ação de diagnóstico inválida. Use programs, stats, reset ou loadPath.");
+        fail (id, juce::String::fromUTF8 ("Ação de diagnóstico inválida. Use programs, stats, reset ou loadPath."));
         return;
     }
 

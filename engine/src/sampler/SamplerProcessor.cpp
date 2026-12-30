@@ -116,7 +116,7 @@ public:
             return juce::String (juce::roundToInt (physical)) + " ct";
         if (parameterName == "Filtro")
             return juce::String (juce::roundToInt (physical)) + " Hz";
-        if (parameterName == "Ressonância" || parameterName == "Sustain" || parameterName == "Velocity")
+        if (parameterName == juce::String::fromUTF8 ("Ressonância") || parameterName == "Sustain" || parameterName == "Velocity")
             return juce::String (juce::roundToInt (physical * 100.0f)) + "%";
         return juce::String (physical, 2);
     }
@@ -255,7 +255,7 @@ float SamplerProcessor::Svf::process (float input) noexcept
 // Processor
 // ---------------------------------------------------------------------------
 SamplerProcessor::SamplerProcessor()
-    : juce::AudioProcessor (BusesProperties().withOutput ("Saída", juce::AudioChannelSet::stereo(), true))
+    : juce::AudioProcessor (BusesProperties().withOutput (juce::String::fromUTF8 ("Saída"), juce::AudioChannelSet::stereo(), true))
 {
     for (auto& value : values)
         value.store (0.0f);
@@ -272,7 +272,7 @@ SamplerProcessor::SamplerProcessor()
     add (ParamIndex::sustain, "Sustain", 0.0f, 1.0f, 1.0f, "");
     add (ParamIndex::release, "Release", 0.0f, 5.0f, 0.0f, "s");
     add (ParamIndex::cutoff, "Filtro", 100.0f, 20000.0f, 20000.0f, "Hz");
-    add (ParamIndex::resonance, "Ressonância", 0.0f, 1.0f, 0.0f, "");
+    add (ParamIndex::resonance, juce::String::fromUTF8 ("Ressonância"), 0.0f, 1.0f, 0.0f, "");
     add (ParamIndex::velocity, "Velocity", 0.0f, 1.0f, 1.0f, "");
     add (ParamIndex::transpose, "Transpose", -24.0f, 24.0f, 0.0f, "st");
     add (ParamIndex::fineTune, "Fine tune", -100.0f, 100.0f, 0.0f, "ct");
@@ -399,7 +399,7 @@ juce::String SamplerProcessor::describe() const
     if (instrument == nullptr)
         return "Nenhum sample carregado";
     return instrument->getFormat() + " · " + instrument->getName()
-         + " · " + juce::String (instrument->getRegionCount()) + " regiões"
+         + " · " + juce::String (instrument->getRegionCount()) + juce::String::fromUTF8 (" regiões")
          + " · " + juce::String (instrument->getSampleCount()) + " samples";
 }
 
@@ -409,10 +409,13 @@ juce::var SamplerProcessor::describeRegions() const
         return {};
 
     juce::Array<juce::var> list;
-    const int count = juce::jmin (512, (int) instrument->getRegions().size());
-    for (int i = 0; i < count; ++i)
+    // Regiões condicionadas a CC (pedal, ruídos) não entram no mapa de zonas.
+    for (const auto& region : instrument->getRegions())
     {
-        const auto& region = instrument->getRegions()[(size_t) i];
+        if (list.size() >= 512)
+            break;
+        if (region.ccConditional)
+            continue;
         list.add (juce::var (new juce::DynamicObject()));
         auto* item = list.getReference (list.size() - 1).getDynamicObject();
         item->setProperty ("keyLow", region.keyLow);
@@ -581,23 +584,30 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
 
     const auto& regions = instrument->getRegions();
     const int velocityValue = juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f));
-    const float transposeValue = values[ParamIndex::transpose].load();
-    const float fine = values[ParamIndex::fineTune].load();
-    const float attackAdd = values[ParamIndex::attack].load();
-    const float decayAdd = values[ParamIndex::decay].load();
-    const float sustainScale = values[ParamIndex::sustain].load();
-    const float releaseAdd = values[ParamIndex::release].load();
-    const float cutoffCap = values[ParamIndex::cutoff].load();
-    const float resonanceAdd = values[ParamIndex::resonance].load();
-    const float velTrackScale = values[ParamIndex::velocity].load();
-    const float outputGain = juce::Decibels::decibelsToGain (values[ParamIndex::outputGain].load());
+    const bool extended = extendedSfz.load();
     /** Vozes antigas a esta chamada (o choke não corta o que esta nota começar). */
     const juce::uint32 orderBeforeNote = voiceOrder;
+    const float roll = random.nextFloat();
+
+    if (note >= 0 && note < 128)
+    {
+        noteVelocity[note] = velocity;
+        noteOnClock[note] = sampleClock;
+        noteChannel[note] = channel;
+        pendingRelease[note] = false;
+    }
 
     for (int r = 0; r < (int) regions.size(); ++r)
     {
         const auto& region = regions[(size_t) r];
         if (region.releaseTrigger)
+            continue;
+        if (region.ccConditional)
+        {
+            if (! extended || region.onCc.cc >= 0 || ! regionCcAllowed (region))
+                continue;
+        }
+        if (extended && (roll < region.randLow || roll >= region.randHigh))
             continue;
         if (note < region.keyLow || note > region.keyHigh)
             continue;
@@ -610,70 +620,184 @@ void SamplerProcessor::startNote (int note, int channel, float velocity)
         if (region.sample < 0)
             continue;
 
-        // SF2 exclusiveClass: um chimbal fechado corta o aberto (e vice-versa).
-        // Fade de 6 ms para não estalar; só corta vozes começadas antes desta nota.
-        if (region.exclusiveClass > 0)
-        {
-            for (auto& other : voices)
-                if (other.active && other.exclusiveClass == region.exclusiveClass
-                    && other.order <= orderBeforeNote && other.envelope.isActive())
-                    other.envelope.noteOff (0.006f, currentSampleRate);
-        }
-
-        const int index = findFreeVoice();
-        auto& voice = voices[(size_t) index];
-
-        voice.active = true;
-        voice.note = note;
-        voice.channel = channel;
-        voice.regionIndex = r;
-        voice.position = (double) region.start;
-        voice.sustained = false;
-        voice.stolen = false;
-        voice.order = ++voiceOrder;
-        voice.exclusiveClass = region.exclusiveClass;
-
-        const double semitones = (double) (note - region.rootKey) * (region.scaleTuning / 100.0)
-                               + (double) transposeValue
-                               + (region.tuneCents + (double) fine) / 100.0;
-        voice.ratio = std::pow (2.0, semitones / 12.0)
-                    * (region.sampleRate > 0.0 ? region.sampleRate / currentSampleRate : 1.0);
-
-        const float velocityCurve = std::pow (juce::jlimit (0.0f, 1.0f, velocity), 1.6f);
-        const float velTrack = juce::jlimit (0.0f, 1.0f, region.velTrack * velTrackScale);
-        const float velGain = (1.0f - velTrack) + velTrack * velocityCurve;
-
-        voice.gain = region.gain * velGain
-                   * velocityCrossfadeGain (region, (float) velocityValue)
-                   * outputGain;
-        const float pan = juce::jlimit (-1.0f, 1.0f, region.pan);
-        const float angle = (pan + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
-        voice.gainLeft = std::cos (angle);
-        voice.gainRight = std::sin (angle);
-
-        voice.cutoff = juce::jlimit (100.0f, 20000.0f, juce::jmin (region.cutoff, cutoffCap));
-        voice.resonance = juce::jlimit (0.0f, 1.0f, region.resonance + resonanceAdd);
-        voice.filter.reset();
-        voice.filterRight.reset();
-        voice.filter.set (voice.cutoff, 0.707f + voice.resonance * 9.0f, currentSampleRate);
-        voice.filterRight = voice.filter;
-
-        voice.envelope.start (region.attack + attackAdd,
-                              region.decay + decayAdd,
-                              juce::jlimit (0.0f, 1.0f, region.sustain * sustainScale),
-                              region.release + releaseAdd,
-                              currentSampleRate);
+        startRegionVoice (r, note, channel, velocity,
+                          region.ccConditional ? regionCcGain (region) : 1.0f,
+                          orderBeforeNote, false);
     }
+}
+
+bool SamplerProcessor::regionCcAllowed (const sampler::Region& region) const noexcept
+{
+    for (int i = 0; i < region.ccGateCount; ++i)
+    {
+        const auto& gate = region.ccGates[(size_t) i];
+        if (gate.cc >= 0 && gate.cc < 128 && ! gate.contains (ccState[gate.cc]))
+            return false;
+    }
+    return true;
+}
+
+float SamplerProcessor::regionCcGain (const sampler::Region& region) const noexcept
+{
+    if (region.ampCc < 0 || region.ampCc >= 128)
+        return 1.0f;
+    return juce::jmax (0.0f, region.ampCcAmount / 100.0f * (float) ccState[region.ampCc] / 127.0f);
+}
+
+void SamplerProcessor::fireReleaseTriggers (int note, int channel)
+{
+    if (instrument == nullptr || note < 0 || note >= 128)
+        return;
+    const auto& regions = instrument->getRegions();
+    const float velocity = noteVelocity[note];
+    const int velocityValue = juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f));
+    const double heldSeconds = (double) (sampleClock - noteOnClock[note]) / juce::jmax (1.0, currentSampleRate);
+    const juce::uint32 orderBefore = voiceOrder;
+    const float roll = random.nextFloat();
+
+    for (int r = 0; r < (int) regions.size(); ++r)
+    {
+        const auto& region = regions[(size_t) r];
+        if (! region.releaseTrigger || region.sample < 0)
+            continue;
+        if (region.ccConditional && (region.onCc.cc >= 0 || ! regionCcAllowed (region)))
+            continue;
+        if (roll < region.randLow || roll >= region.randHigh)
+            continue;
+        if (note < region.keyLow || note > region.keyHigh)
+            continue;
+        if (velocityValue < region.velLow || velocityValue > region.velHigh)
+            continue;
+        if (channel > 0 && (channel < region.chanLow || channel > region.chanHigh))
+            continue;
+
+        // rt_decay: dB perdidos por segundo de nota segurada.
+        const float decayDb = region.rtDecay * (float) heldSeconds;
+        if (decayDb > 60.0f)
+            continue;
+        const float gain = juce::Decibels::decibelsToGain (-decayDb)
+                         * (region.ccConditional ? regionCcGain (region) : 1.0f);
+        if (gain <= 0.0f)
+            continue;
+        startRegionVoice (r, note, channel, velocity, gain, orderBefore, true);
+    }
+}
+
+void SamplerProcessor::fireCcTriggers (int cc, int previous, int value)
+{
+    if (instrument == nullptr)
+        return;
+    const auto& regions = instrument->getRegions();
+    const juce::uint32 orderBefore = voiceOrder;
+    const float roll = random.nextFloat();
+    for (int r = 0; r < (int) regions.size(); ++r)
+    {
+        const auto& region = regions[(size_t) r];
+        if (region.onCc.cc != cc || region.sample < 0)
+            continue;
+        if (! region.onCc.contains (value) || region.onCc.contains (previous))
+            continue;
+        if (! regionCcAllowed (region))
+            continue;
+        if (roll < region.randLow || roll >= region.randHigh)
+            continue;
+        startRegionVoice (r, region.rootKey, 0, 0.8f, regionCcGain (region), orderBefore, true);
+    }
+}
+
+void SamplerProcessor::startRegionVoice (int r, int note, int channel, float velocity, float extraGain,
+                                         juce::uint32 orderBeforeNote, bool oneShot)
+{
+    const auto& regions = instrument->getRegions();
+    const auto& region = regions[(size_t) r];
+    const int velocityValue = juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f));
+    const float transposeValue = values[ParamIndex::transpose].load();
+    const float fine = values[ParamIndex::fineTune].load();
+    const float attackAdd = values[ParamIndex::attack].load();
+    const float decayAdd = values[ParamIndex::decay].load();
+    const float sustainScale = values[ParamIndex::sustain].load();
+    const float releaseAdd = values[ParamIndex::release].load();
+    const float cutoffCap = values[ParamIndex::cutoff].load();
+    const float resonanceAdd = values[ParamIndex::resonance].load();
+    const float velTrackScale = values[ParamIndex::velocity].load();
+    const float outputGain = juce::Decibels::decibelsToGain (values[ParamIndex::outputGain].load());
+
+    // SF2 exclusiveClass: um chimbal fechado corta o aberto (e vice-versa).
+    // Fade de 6 ms para não estalar; só corta vozes começadas antes desta nota.
+    if (region.exclusiveClass > 0)
+    {
+        for (auto& other : voices)
+            if (other.active && other.exclusiveClass == region.exclusiveClass
+                && other.order <= orderBeforeNote && other.envelope.isActive())
+                other.envelope.noteOff (0.006f, currentSampleRate);
+    }
+
+    const int index = findFreeVoice();
+    auto& voice = voices[(size_t) index];
+
+    voice.active = true;
+    voice.note = note;
+    voice.channel = channel;
+    voice.regionIndex = r;
+    voice.position = (double) region.start;
+    voice.sustained = false;
+    voice.stolen = false;
+    voice.oneShot = oneShot;
+    voice.order = ++voiceOrder;
+    voice.exclusiveClass = region.exclusiveClass;
+
+    const double semitones = (double) (note - region.rootKey) * (region.scaleTuning / 100.0)
+                           + (double) transposeValue
+                           + (region.tuneCents + (double) fine) / 100.0;
+    voice.ratio = std::pow (2.0, semitones / 12.0)
+                * (region.sampleRate > 0.0 ? region.sampleRate / currentSampleRate : 1.0);
+
+    const float velocityCurve = std::pow (juce::jlimit (0.0f, 1.0f, velocity), 1.6f);
+    const float velTrack = juce::jlimit (0.0f, 1.0f, region.velTrack * velTrackScale);
+    const float velGain = (1.0f - velTrack) + velTrack * velocityCurve;
+
+    voice.gain = region.gain * velGain
+               * velocityCrossfadeGain (region, (float) velocityValue)
+               * outputGain * extraGain;
+    const float pan = juce::jlimit (-1.0f, 1.0f, region.pan);
+    const float angle = (pan + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
+    voice.gainLeft = std::cos (angle);
+    voice.gainRight = std::sin (angle);
+
+    voice.cutoff = juce::jlimit (100.0f, 20000.0f, juce::jmin (region.cutoff, cutoffCap));
+    voice.resonance = juce::jlimit (0.0f, 1.0f, region.resonance + resonanceAdd);
+    voice.filter.reset();
+    voice.filterRight.reset();
+    voice.filter.set (voice.cutoff, 0.707f + voice.resonance * 9.0f, currentSampleRate);
+    voice.filterRight = voice.filter;
+
+    // Disparos de release/CC são one-shot: sem o release extra do usuário
+    // (eles tocam até o fim do sample).
+    voice.envelope.start (region.attack + (oneShot ? 0.0f : attackAdd),
+                          region.decay + (oneShot ? 0.0f : decayAdd),
+                          juce::jlimit (0.0f, 1.0f, oneShot ? region.sustain : region.sustain * sustainScale),
+                          region.release + (oneShot ? 0.0f : releaseAdd),
+                          currentSampleRate);
 }
 
 void SamplerProcessor::releaseNote (int note, int channel)
 {
     if (instrument == nullptr)
         return;
+    // Modo SFZ completo: o abafador cai ao soltar a tecla (ou, com o pedal
+    // pressionado, só quando o pedal subir) e dispara as regiões de release.
+    if (extendedSfz.load() && note >= 0 && note < 128)
+    {
+        if (sustainPedal)
+            pendingRelease[note] = true;
+        else
+            fireReleaseTriggers (note, channel);
+    }
     for (auto& voice : voices)
     {
         // Voz roubada já está no fade curto; um note-off não pode alongá-lo.
-        if (! voice.active || voice.stolen || voice.note != note)
+        // Disparos one-shot (release/CC) tocam até o fim.
+        if (! voice.active || voice.stolen || voice.oneShot || voice.note != note)
             continue;
         if (channel > 0 && voice.channel != channel)
             continue;
@@ -725,6 +849,7 @@ void SamplerProcessor::killAll() noexcept
     }
     activeVoices.store (0);
     sustainPedal = false;
+    std::fill (std::begin (pendingRelease), std::end (pendingRelease), false);
     pitchBendSemitones = 0.0f;
     modWheel = 0.0f;
     expressionCc = 1.0f;
@@ -735,6 +860,18 @@ void SamplerProcessor::killAll() noexcept
 void SamplerProcessor::panicNow() noexcept
 {
     killAll();
+}
+
+void SamplerProcessor::trackController (const juce::MidiMessage& message)
+{
+    const int cc = message.getControllerNumber();
+    if (cc < 0 || cc >= 128)
+        return;
+    const int previous = ccState[cc];
+    const int value = message.getControllerValue();
+    ccState[cc] = value;
+    if (extendedSfz.load() && previous != value)
+        fireCcTriggers (cc, previous, value);
 }
 
 void SamplerProcessor::handleMidi (const juce::MidiMessage& message)
@@ -751,20 +888,32 @@ void SamplerProcessor::handleMidi (const juce::MidiMessage& message)
         releaseAll (false);
     }
     else if (message.isSustainPedalOn())
+    {
+        trackController (message);
         sustainPedal = true;
+    }
     else if (message.isSustainPedalOff())
     {
+        trackController (message);
         sustainPedal = false;
         releaseAll (true);
+        if (extendedSfz.load())
+            for (int n = 0; n < 128; ++n)
+                if (pendingRelease[n])
+                {
+                    pendingRelease[n] = false;
+                    fireReleaseTriggers (n, noteChannel[n]);
+                }
     }
     else if (message.isPitchWheel())
     {
-        // Faixa padrão de ±2 semitons.
         const int offset = message.getPitchWheelValue() - 8192;
-        pitchBendSemitones = 2.0f * (float) offset / (offset < 0 ? 8192.0f : 8191.0f);
+        pitchBendSemitones = pitchBendRangeSemitones.load() * (float) offset
+                           / (offset < 0 ? 8192.0f : 8191.0f);
     }
     else if (message.isController())
     {
+        trackController (message);
         const float value = (float) message.getControllerValue() / 127.0f;
         switch (message.getControllerNumber())
         {
@@ -806,6 +955,7 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
     midi.clear();
 
     const int numSamples = audio.getNumSamples();
+    sampleClock += juce::jmax (0, numSamples);
     if (instrument == nullptr)
     {
         activeVoices.store (0);
@@ -824,10 +974,14 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
     auto* left = audio.getWritePointer (0);
     auto* right = numChannels > 1 ? audio.getWritePointer (1) : left;
 
-    // Pitch bend e vibrato (mod wheel) por bloco; expressão em rampa, sem cliques.
-    const double vibratoCents = (double) modWheel * 40.0 * std::sin (vibratoPhase);
+    // Pitch bend e vibrato (mod wheel + vibrato fixo do SGM) por bloco;
+    // expressão em rampa, sem cliques.
+    const double vibratoDepth = (double) modWheel * (double) modWheelVibratoCents.load()
+                              + (double) baseVibratoCents.load();
+    const double vibratoCents = vibratoDepth * std::sin (vibratoPhase);
     vibratoPhase = std::fmod (vibratoPhase
-                                  + juce::MathConstants<double>::twoPi * 5.5 * numSamples / currentSampleRate,
+                                  + juce::MathConstants<double>::twoPi * (double) vibratoRateHz.load()
+                                        * numSamples / currentSampleRate,
                               juce::MathConstants<double>::twoPi);
     const double pitchFactor = std::pow (2.0, ((double) pitchBendSemitones + vibratoCents / 100.0) / 12.0);
     const float expressionStart = expressionSmoothed;
@@ -993,7 +1147,7 @@ void SamplerProcessor::getStateInformation (juce::MemoryBlock& destData)
     object->setProperty ("fineTune", (double) values[ParamIndex::fineTune].load());
     object->setProperty ("polyphony", (double) values[ParamIndex::polyphony].load());
     object->setProperty ("gain", (double) values[ParamIndex::outputGain].load());
-    object->setProperty ("format", instrument->getFormat());
+    object->setProperty ("format", instrument != nullptr ? instrument->getFormat() : juce::String());
     object->setProperty ("loop", loopsEnabled.load());
 
     const auto text = juce::JSON::toString (state);

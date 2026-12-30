@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <map>
 #include <memory>
 #include <set>
@@ -93,6 +94,31 @@ struct Region
     int offBy = 0;
     float rtDecay = 0.0f;
     juce::String label;
+
+    /** Faixa de um CC (SFZ loccN/hiccN e on_loccN/on_hiccN). `cc < 0` = sem condição. */
+    struct CcRange
+    {
+        int cc = -1;
+        int lo = 0;
+        int hi = 127;
+        bool contains (int value) const noexcept { return value >= lo && value <= hi; }
+    };
+    /**
+     * Regiões condicionadas a CC (pedal, ruído de martelo, ressonância do
+     * Salamander). Só tocam no modo SFZ completo (`SamplerProcessor::setExtendedSfz`);
+     * no Sampler comum continuam ignoradas, como sempre foram.
+     */
+    bool ccConditional = false;
+    std::array<CcRange, 3> ccGates {};
+    int ccGateCount = 0;
+    /** Disparo por CC (on_locc/on_hicc): a região toca quando o CC entra na faixa. */
+    CcRange onCc {};
+    /** amplitude_onccN (fora CC7/CC10): ganho = amount/100 · cc/127. */
+    int ampCc = -1;
+    float ampCcAmount = 0.0f;
+    /** lorand/hirand: alternância aleatória entre regiões. */
+    float randLow = 0.0f;
+    float randHigh = 1.0f;
 };
 
 /**

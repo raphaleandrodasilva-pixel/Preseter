@@ -262,7 +262,7 @@ juce::String DrumKitEngine::describe() const
         return "Nenhum kit carregado";
     return source->getFormat() + " · " + source->getName()
          + " · banco " + juce::String (bank) + " / programa " + juce::String (program)
-         + " · " + juce::String (source->getRegionCount()) + " regiões";
+         + " · " + juce::String (source->getRegionCount()) + juce::String::fromUTF8 (" regiões");
 }
 
 int DrumKitEngine::padForNote (int note) noexcept

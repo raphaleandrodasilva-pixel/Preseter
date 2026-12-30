@@ -2809,7 +2809,7 @@ juce::var Engine::describeDevices (bool rescan)
         .set ("jackSupported", jackBackendAvailable)
         .set ("jackAvailable", jackBackendAvailable && jackAvailable)
         .set ("jackUnavailableReason", ! jackBackendAvailable
-            ? juce::String ("JACK não foi compilado neste engine. Instale libjack-jackd2-dev e recompile com PRESETER_ENABLE_JACK=ON.")
+            ? juce::String::fromUTF8 ("JACK não foi compilado neste engine. Instale libjack-jackd2-dev e recompile com PRESETER_ENABLE_JACK=ON.")
             : (jackAvailable
                 ? juce::String()
                 : juce::String ("JACK compilado, mas nenhum servidor JACK/PipeWire foi encontrado. Inicie o jackd ou o pipewire-jack.")));
@@ -3820,6 +3820,28 @@ void Engine::loadNative (const juce::String& nativeId, const juce::String& reque
         if (nativeId == "preseter.zyn")
             processor->setZynBankDirs (options.getProperty ("zynBankDir", "").toString(),
                                        options.getProperty ("zynUserDir", "").toString());
+
+        if (nativeId == "preseter.piano")
+        {
+            const auto pianoPath = options.getProperty ("samplePath", "").toString();
+            if (pianoPath.isNotEmpty())
+            {
+                juce::String pianoError;
+                processor->loadPianoLibrary (juce::File (pianoPath), pianoError);
+            }
+        }
+
+        if (nativeId == "preseter.sgm")
+        {
+            auto sgmPath = options.getProperty ("samplePath", "").toString();
+            if (sgmPath.isEmpty())
+                sgmPath = options.getProperty ("sgmPath", "").toString();
+            if (sgmPath.isNotEmpty())
+            {
+                juce::String sgmError;
+                processor->loadSgmFile (juce::File (sgmPath), sgmError);
+            }
+        }
 
         const int program = (int) options.getProperty ("programIndex", 0);
         processor->setCurrentProgram (program);
@@ -5103,8 +5125,8 @@ juce::var Engine::describeLoadedPlugin (const juce::String& requestedLayerId) co
         const int nativeProgramCount = layer.native->getNumPrograms();
         for (int programIndex = 0; programIndex < nativeProgramCount; ++programIndex)
             programNames.add (layer.native->getProgramName (programIndex));
-        return Obj()
-            .set ("layerId", layer.id)
+        auto result = Obj();
+        result.set ("layerId", layer.id)
             .set ("id", layer.native->getStableId())
             .set ("name", layer.native->getName())
             .set ("manufacturer", "Preseter")
@@ -5124,6 +5146,27 @@ juce::var Engine::describeLoadedPlugin (const juce::String& requestedLayerId) co
             .set ("programCount", nativeProgramCount)
             .set ("programNames", juce::var (programNames))
             .set ("patchName", layer.native->getSynth2PatchName());
+        if (layer.native->getStableId() == "preseter.piano")
+        {
+            const auto piano = layer.native->describePiano();
+            if (auto* object = piano.getDynamicObject())
+            {
+                result.set ("pianoLoaded", object->getProperty ("loaded"));
+                result.set ("pianoPath", object->getProperty ("path"));
+                result.set ("pianoError", object->getProperty ("error"));
+            }
+        }
+        if (layer.native->getStableId() == "preseter.sgm")
+        {
+            const auto sgm = layer.native->describeSgm();
+            if (auto* object = sgm.getDynamicObject())
+            {
+                result.set ("sgmLoaded", object->getProperty ("loaded"));
+                result.set ("sgmPath", object->getProperty ("path"));
+                result.set ("sgmError", object->getProperty ("error"));
+            }
+        }
+        return result;
     }
 
     auto* plugin = getPlugin (layerId);

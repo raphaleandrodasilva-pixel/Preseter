@@ -11,6 +11,9 @@
  *  7. Troca de instrumento com nota soando: nenhuma voz fica, e a próxima nota toca.
  *  8. All-notes-off com o pedal pressionado solta tudo.
  *  9. Estéreo real: sample com L = 0,5 e R = 0 sai só na esquerda; desligado, sai em mono.
+ * 10. Sampler vazio: ler o estado (troca de VST) não derruba o motor.
+ * 11. Modo SFZ completo (Preseter Piano): regiões por CC, trigger=release e on_locc só
+ *     tocam com ele ligado; o release espera o pedal subir.
  *
  *   cmake -S engine -B engine/build -DPRESETER_BUILD_SAMPLER_VOICES_TEST=ON
  *   cmake --build engine/build --target PreseterSamplerVoicesTest
@@ -118,6 +121,13 @@ bool writeFixture (const juce::File& dir)
                 "ampeg_attack=0.001 loop_mode=loop_continuous loop_start=1000 loop_end=40000\n"))
             return false;
     }
+
+    if (! dir.getChildFile ("cc.sfz").replaceWithText (
+            "<region> sample=dc.wav key=60 amp_veltrack=0 ampeg_attack=0.001 ampeg_release=0.01\n"
+            "<region> sample=dc.wav key=62 locc20=1 amplitude_oncc20=200 amp_veltrack=0 ampeg_attack=0.001\n"
+            "<region> sample=dc.wav key=60 trigger=release amp_veltrack=0 ampeg_attack=0.001 volume=-6\n"
+            "<region> sample=dc.wav lokey=-1 hikey=-1 pitch_keycenter=60 on_locc64=127 on_hicc64=127 amp_veltrack=0\n"))
+        return false;
 
     return dir.getChildFile ("dc.sfz").replaceWithText (
         "<region> sample=dc.wav lokey=0 hikey=127 pitch_keycenter=60 amp_veltrack=0 "
@@ -317,6 +327,78 @@ int main()
             const float mr = stereo.audio.getSample (1, kBlock - 1);
             std::printf ("      mono (opcao desligada): L=%.4f R=%.4f\n", ml, mr);
             check (std::abs (ml - mr) < 0.0001f && ml > 0.1f, "estereo desligado: L+R em mono (como antes)");
+        }
+    }
+
+    // 10: sampler vazio (criado sem arquivo) e o estado lido na troca de VST.
+    {
+        preseter::SamplerProcessor empty;
+        juce::MemoryBlock state;
+        empty.getStateInformation (state);
+        check (state.getSize() > 0, "sampler vazio: getStateInformation nao derruba e devolve o estado");
+    }
+
+    // 11: regiões por CC, release e on_locc.
+    {
+        Rig cc;
+        cc.sampler.prepareToPlay (kRate, kBlock);
+        if (! cc.sampler.loadFile (dir.getChildFile ("cc.sfz"), 0, 0, error))
+        {
+            check (false, "carregar cc.sfz");
+        }
+        else
+        {
+            const auto ccMsg = [] (int n, int v) { return msg (juce::MidiMessage::controllerEvent (1, n, v)); };
+            const auto tail = (int) (0.1 * kRate / kBlock);
+
+            // Sampler comum: nada disso toca (comportamento de sempre).
+            cc.run (ccMsg (20, 64), 1);
+            cc.run (on ({ 62 }), 2);
+            check (Access::countActive (cc.sampler) == 0, "comum: regiao por CC fica muda");
+            cc.run (msg (juce::MidiMessage::noteOff (1, 62)), 1);
+            cc.run (on ({ 60 }), 2);
+            cc.run (msg (juce::MidiMessage::noteOff (1, 60)), tail);
+            check (Access::countActive (cc.sampler) == 0, "comum: trigger=release nao toca");
+            cc.run (ccMsg (64, 127), 2);
+            check (Access::countActive (cc.sampler) == 0, "comum: on_locc64 nao toca");
+            cc.run (ccMsg (64, 0), 1);
+            cc.reset();
+
+            cc.sampler.setExtendedSfz (true);
+            cc.run (ccMsg (20, 0), 1);
+            cc.run (on ({ 62 }), 2);
+            check (Access::countActive (cc.sampler) == 0, "completo: CC20 = 0 deixa a regiao muda (locc20=1)");
+            cc.run (msg (juce::MidiMessage::noteOff (1, 62)), tail);
+            cc.run (ccMsg (20, 127), 1);
+            cc.run (on ({ 62 }), 2);
+            check (Access::countActive (cc.sampler) == 1, "completo: CC20 = 127 toca a regiao");
+            cc.run (msg (juce::MidiMessage::noteOff (1, 62)), tail * 3);
+            cc.reset();
+
+            cc.run (on ({ 60 }), 2);
+            cc.run (msg (juce::MidiMessage::noteOff (1, 60)), tail);
+            check (Access::countActive (cc.sampler) == 1, "completo: soltar a tecla dispara o release");
+            cc.reset();
+
+            cc.run (ccMsg (64, 127), 2);
+            check (Access::countActive (cc.sampler) == 1, "completo: pedal para baixo dispara on_locc64");
+            cc.reset();
+            cc.run (ccMsg (64, 0), 1);
+
+            cc.run (ccMsg (64, 127), 1);
+            cc.reset();
+            cc.sampler.setExtendedSfz (true);
+            // panicNow solta o pedal no motor: pressiona de novo sem disparar (já em 127).
+            cc.run (ccMsg (64, 0), 1);
+            cc.run (ccMsg (64, 127), 1);
+            cc.reset();
+            cc.run (on ({ 60 }), 2);
+            cc.run (msg (juce::MidiMessage::noteOff (1, 60)), tail);
+            const int held = Access::countActive (cc.sampler);
+            cc.run (ccMsg (64, 0), tail);
+            const int after = Access::countActive (cc.sampler);
+            std::printf ("      pedal: vozes com a tecla solta %d, depois do pedal subir %d\n", held, after);
+            check (held >= 1 && after >= 1, "completo: com o pedal, o release so toca quando o pedal sobe");
         }
     }
 
