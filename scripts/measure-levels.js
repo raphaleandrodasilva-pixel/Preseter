@@ -14,6 +14,8 @@
  *   nativos. Plugins de terceiros tocam só o programa que abrem por padrão.
  *
  *   --only=8,10,29 mede só esses programas (um instrumento por vez).
+ *   --velocity=127 toca forte (padrão 100). A coluna "limitador" mostra
+ *   quanto o limitador de segurança (-1 dBFS) precisou cortar: 0 = sem clip.
  *   sampler:<arquivo> mede o sampler nativo com um SF2/SFZ (programa 0).
  *
  *   PRESETER_ENGINE escolhe o executável do motor (padrão: build Release).
@@ -29,11 +31,15 @@ const option = (name, fallback) => {
   const found = args.find((arg) => arg.startsWith(`--${name}=`));
   return found ? found.slice(name.length + 3) : fallback;
 };
-const NATIVE = ['preseter.organ', 'preseter.tines', 'preseter.reeds', 'preseter.piano', 'preseter.dx',
-  'preseter.jx', 'preseter.dexed', 'preseter.zyn', 'preseter.synth2'];
+const NATIVE = ['preseter.organ', 'preseter.tines', 'preseter.piano', 'preseter.dx',
+  'preseter.jx', 'preseter.dexed', 'preseter.zyn', 'preseter.synth2', 'preseter.sgm'];
+/** Bibliotecas do Piano e do SGM (PRESETER_SOUNDS muda a pasta; padrão ~/PreseterSons). */
+const SOUNDS = process.env.PRESETER_SOUNDS || path.join(os.homedir(), 'PreseterSons');
 const positional = args.filter((arg) => !arg.startsWith('--'));
 const plugins = positional.length ? positional.join(',').split(',').map((item) => item.trim()).filter(Boolean) : NATIVE;
 const maxPrograms = Number(option('programs', '8'));
+/** --velocity=N (padrão 100; use 127 para tocar forte). */
+const VELOCITY = Math.max(1, Math.min(127, Number(option('velocity', '100'))));
 const out = option('out', fs.mkdtempSync(path.join(os.tmpdir(), 'preseter-levels-')));
 fs.mkdirSync(out, { recursive: true });
 
@@ -122,7 +128,9 @@ const median = (values) => {
     const layerId = `levels-${summary.length}`;
     const extra = plugin === 'preseter.synth2' ? { factoryPatches: path.join(resources, 'synth2-presets') }
       : plugin === 'preseter.zyn' ? { zynBankDir: path.join(resources, 'zyn', 'banks'), zynUserDir: path.join(out, 'zyn-user') }
-        : {};
+        : plugin === 'preseter.piano' ? { samplePath: path.join(SOUNDS, 'Salamander/SalamanderGrandPiano-master/Salamander Grand Piano V3.sfz') }
+          : plugin === 'preseter.sgm' ? { samplePath: path.join(SOUNDS, 'Archive/SGM/SGM-V2.01.sf2') }
+            : {};
     let info;
     try {
       info = await request('load', samplerFile
@@ -141,6 +149,7 @@ const median = (values) => {
       : count <= maxPrograms ? [...Array(count).keys()]
         : [...Array(maxPrograms).keys()].map((index) => Math.round(index * (count - 1) / (maxPrograms - 1)));
     const levels = [];
+    let worstLimiter = 0;
     // Alguns plugins abrem vazios (Numa Player): --program=N escolhe o programa
     // antes de medir. Eles também carregam samples em segundo plano depois disso.
     if (external) {
@@ -155,24 +164,27 @@ const median = (values) => {
       if (!external) { try { await request('setProgram', { layerId, index: program }); } catch { /* sem programas */ } }
       await sleep(500);
       const file = path.join(out, `${summary.length}-${program}.wav`);
+      await request('diagnostics'); // zera o pico do limitador
       await request('recordStart', { path: file });
-      for (const note of chord) await request('noteOn', { note, velocity: 100 });
+      for (const note of chord) await request('noteOn', { note, velocity: VELOCITY });
       await sleep(2500);
       for (const note of chord) await request('noteOff', { note });
       await sleep(600);
       await request('recordStop');
       const { rmsDb, peak } = analyse(file);
+      const limiterDb = (await request('diagnostics')).audio?.limiterReductionDb ?? 0;
+      worstLimiter = Math.max(worstLimiter, limiterDb);
       levels.push(rmsDb);
       const name = (names[program] || info.name || '').slice(0, 28);
-      console.log(`${(info.name || plugin).padEnd(18)} ${String(program).padStart(4)} ${name.padEnd(28)} RMS ${rmsDb.toFixed(1).padStart(6)} dBFS  pico ${peak.toFixed(2)}`);
+      console.log(`${(info.name || plugin).padEnd(18)} ${String(program).padStart(4)} ${name.padEnd(28)} RMS ${rmsDb.toFixed(1).padStart(6)} dBFS  pico ${peak.toFixed(2)}  limitador ${limiterDb > 0.05 ? `-${limiterDb.toFixed(1)} dB` : '0'}`);
     }
     await request('unload', { layerId }).catch(() => null);
     const audible = levels.filter((value) => value > -60);
-    if (audible.length) summary.push({ name: info.name || plugin, median: median(audible), min: Math.min(...audible), max: Math.max(...audible) });
+    if (audible.length) summary.push({ name: info.name || plugin, median: median(audible), min: Math.min(...audible), max: Math.max(...audible), limiter: worstLimiter });
   }
   console.log('\nMediana por instrumento (programas acima de -60 dBFS):');
   for (const item of summary) {
-    console.log(`  ${item.name.padEnd(18)} ${item.median.toFixed(1).padStart(6)} dBFS  (faixa ${item.min.toFixed(1)} a ${item.max.toFixed(1)})`);
+    console.log(`  ${item.name.padEnd(18)} ${item.median.toFixed(1).padStart(6)} dBFS  (faixa ${item.min.toFixed(1)} a ${item.max.toFixed(1)})  pior limitador ${item.limiter > 0.05 ? `-${item.limiter.toFixed(1)} dB` : '0'}`);
   }
   console.log(`\nWAVs em ${out}`);
   child.stdin.end();

@@ -273,6 +273,12 @@ private:
      * até 8 dB de uma vez (soava como clip). Compressor de pico com os canais
      * ligados, ataque de 1,5 ms e volta de 120 ms, mais um corte fixo de nível.
      */
+    /** Controle de pico na saída (todos os nativos, menos Rhodes e Drums). */
+    void controlOutputPeaks (juce::AudioBuffer<float>& buffer) noexcept;
+    float peakEnvelope = 0.0f;
+    float peakAttack = 0.0f;
+    float peakRelease = 0.0f;
+    bool usesOutputPeakControl = false;
     float rhodesEnvelope = 0.0f;
     float rhodesAttack = 0.0f;
     float rhodesRelease = 0.0f;

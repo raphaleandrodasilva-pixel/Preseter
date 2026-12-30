@@ -336,6 +336,7 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
     delegatedMidi.ensureSize (4096);
     levelTrimGain = juce::Decibels::decibelsToGain (levelTrimDb (kind));
     handlesMidiVolume = handlesMidiVolumeFor (kind);
+    usesOutputPeakControl = kind != NativeKind::tines && kind != NativeKind::drums;
     if (kind == NativeKind::organ)
         setBfree = std::make_unique<SetBfreeOrgan>();
     else if (kind == NativeKind::tines)
@@ -387,6 +388,9 @@ void NativeProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
 
     preparedBlock = samplesPerBlock;
     preparedRate = sampleRate;
+    peakEnvelope = 0.0f;
+    peakAttack = (float) (1.0 - std::exp (-1.0 / (0.0005 * sampleRate)));
+    peakRelease = (float) (1.0 - std::exp (-1.0 / (0.120 * sampleRate)));
 
     // D2/D3: Preseter Drums — prepara o motor de pads (o kit é carregado na
     // thread de mensagem, em `loadDrumKit`).
@@ -656,13 +660,50 @@ void NativeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const float start = midiVolumeCurrent * levelTrimGain;
     const float end = midiVolumeTarget * levelTrimGain;
     midiVolumeCurrent = midiVolumeTarget;
-    if (start == 1.0f && end == 1.0f)
+    if (start != 1.0f || end != 1.0f)
+    {
+        if (start == end)
+            buffer.applyGain (end);
+        else
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                buffer.applyGainRamp (channel, 0, buffer.getNumSamples(), start, end);
+    }
+    if (usesOutputPeakControl)
+        controlOutputPeaks (buffer);
+}
+
+void NativeProcessor::controlOutputPeaks (juce::AudioBuffer<float>& buffer) noexcept
+{
+    // Medido em 30/12 (acorde de 5 notas, velocity 100, scripts/measure-levels.js):
+    // o limitador de saída cortava até 9 dB no Piano, 14 dB num preset do Zyn e
+    // 2 a 4 dB no DX10, Synth2 e SGM. Compressão 5:1 só acima de -8 dBFS, com
+    // ataque de 1,5 ms: o som normal (RMS perto de -20 dBFS) não muda; os picos
+    // chegam ao limitador já domados, sem bombear.
+    constexpr float kThreshold = 0.4f;     // -8 dBFS
+    constexpr float kSlope = 1.0f - 1.0f / 5.0f;
+    const int channels = juce::jmin (2, buffer.getNumChannels());
+    const int samples = buffer.getNumSamples();
+    if (channels <= 0 || samples <= 0 || peakAttack <= 0.0f)
         return;
-    if (start == end)
-        buffer.applyGain (end);
-    else
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-            buffer.applyGainRamp (channel, 0, buffer.getNumSamples(), start, end);
+    auto* left = buffer.getWritePointer (0);
+    auto* right = channels > 1 ? buffer.getWritePointer (1) : nullptr;
+    for (int i = 0; i < samples; ++i)
+    {
+        const float l = left[i];
+        const float r = right != nullptr ? right[i] : l;
+        const float level = juce::jmax (std::abs (l), std::abs (r));
+        peakEnvelope += (level - peakEnvelope) * (level > peakEnvelope ? peakAttack : peakRelease);
+        if (peakEnvelope <= kThreshold)
+            continue;
+        const float overDb = juce::Decibels::gainToDecibels (peakEnvelope / kThreshold);
+        const float gain = juce::Decibels::decibelsToGain (-overDb * kSlope);
+        left[i] = l * gain;
+        if (right != nullptr)
+            right[i] = r * gain;
+    }
+    // Silêncio/denormais não podem prender o envelope.
+    if (! std::isfinite (peakEnvelope))
+        peakEnvelope = 0.0f;
 }
 
 void NativeProcessor::controlRhodesPeaks (juce::AudioBuffer<float>& buffer) noexcept
