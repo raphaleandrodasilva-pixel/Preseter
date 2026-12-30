@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-28T16:19:00.000Z",
+  "updatedAt": "2026-12-30T16:30:00.000Z",
   "source": "https://github.com/raphaleandrodasilva-pixel/Preseter",
   "items": [
     {
@@ -128,7 +128,7 @@
       "thumbnail": {
         "kind": "generated"
       },
-      "notes": "O release win64 oficial é um build de desenvolvimento; baixe o VST3 pela página do projeto.",
+      "notes": "Instale pelos pacotes oficiais do repositório SFZTools/openSUSE.",
       "format": "VST3",
       "approxBytes": 8000000,
       "variants": [
@@ -204,7 +204,7 @@
       "name": "Odin 2.4.1",
       "category": "Sintetizadores",
       "author": "TheWaveWarden",
-      "description": "Sintetizador para pads e leads (instalador separado).",
+      "description": "Sintetizador para pads e leads.",
       "version": "2.4.1",
       "tier": "verified",
       "source": "github",
@@ -222,7 +222,7 @@
       "thumbnail": {
         "kind": "generated"
       },
-      "notes": "O app baixa e abre o instalador; siga as telas (pode pedir administrador).",
+      "notes": "ZIP oficial com VST3 para Linux.",
       "format": "VST3",
       "approxBytes": 30000000,
       "variants": [
@@ -627,7 +627,7 @@
       "thumbnail": {
         "kind": "generated"
       },
-      "notes": "Presets e wavetables vão para %APPDATA%\\TetraOP.",
+      "notes": "Presets e wavetables vão para ~/.config/TetraOP.",
       "format": "VST3",
       "approxBytes": 7143966,
       "variants": [
@@ -2721,7 +2721,7 @@
       "thumbnail": {
         "kind": "generated"
       },
-      "notes": "O download oficial pede nome/e-mail. Disponível para Windows, macOS e Linux.",
+      "notes": "O download oficial pede nome/e-mail. Escolha a versão Linux e instale o VST3.",
       "format": "VST3",
       "approxBytes": 0,
       "variants": [

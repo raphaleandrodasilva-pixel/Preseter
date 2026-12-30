@@ -844,6 +844,9 @@ export class StoreService {
   ): StoreItemView {
     const base: StoreItemView = {
       ...description.item,
+      // A observação da versão deste sistema vence a geral do item (a geral
+      // pode falar de outro sistema, ex.: pastas do Windows).
+      notes: description.variant?.notes ?? description.item.notes,
       thumbnail: this.imageFor(description.item),
       variant: description.variant,
       compatible: description.compatible,

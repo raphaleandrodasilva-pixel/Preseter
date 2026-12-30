@@ -859,7 +859,7 @@
       "essential": false,
       "defaultSelected": false,
       "thumbnail": { "kind": "generated" },
-      "notes": "O download oficial pede nome/e-mail. Disponível para Windows, macOS e Linux.",
+      "notes": "O download oficial pede nome/e-mail. Escolha a versão Linux e instale o VST3.",
       "format": "VST3",
       "approxBytes": 0,
       "variants": [
