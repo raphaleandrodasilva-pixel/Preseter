@@ -86,6 +86,14 @@ export interface EngineLoadedPlugin {
   programNames?: string[];
   /** Preseter Synth2: nome do patch .sy1 carregado. */
   patchName?: string;
+  /** Preseter SGM: biblioteca carregada / caminho / erro. */
+  sgmLoaded?: boolean;
+  sgmPath?: string;
+  sgmError?: string;
+  /** Preseter Piano: Salamander carregado / caminho / erro. */
+  pianoLoaded?: boolean;
+  pianoPath?: string;
+  pianoError?: string;
 }
 
 export interface EngineParameter {

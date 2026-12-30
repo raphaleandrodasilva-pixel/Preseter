@@ -9,11 +9,12 @@ export type NativeProgramInstrument = 'organ' | 'tines' | 'reeds' | 'piano' | 'd
 
 /** Ordem do `NativeProcessor::getProgramName`. */
 const ORGAN = ['Jazz', 'Gospel', 'Rock', 'Combo', 'Rock limpo', 'Balada', 'Blues', 'Igreja'];
-const TINES = ['Suitcase', 'Stage', 'Mellow', 'Bark'];
-const REEDS = ['Clássico', 'Suitcase', 'Stage', 'Bark'];
+/** Preseter Rhodes: 4 Rhodes (tines) + 4 Wurlitzer. */
+const TINES = ['Rhodes Suitcase', 'Rhodes Stage', 'Rhodes Mellow', 'Rhodes Bark', 'Wurli Clássico', 'Wurli Suitcase', 'Wurli Stage', 'Wurli Bark'];
 
-/** mda Piano, DX10 e JX10 (engine/third_party/mda-*). */
-const PIANO = ['mda Piano', 'Plain Piano', 'Compressed Piano', 'Dance Piano', 'Concert Piano', 'Dark Piano', 'School Piano', 'Broken Piano'];
+/** Preseter Piano (Salamander, engine/src/native/PianoProcessor.cpp). */
+const PIANO = ['Concert Grand', 'Brilhante', 'Suave', 'Estúdio', 'Sala de concerto', 'Íntimo'];
+/** mda DX10 e JX10 (engine/third_party/mda-*). */
 const DX10 = [
   'Bright E.Piano', 'Jazz E.Piano', 'E.Piano Pad', 'Fuzzy E.Piano', 'Soft Chimes', 'Harpsichord', 'Funk Clav', 'Sitar',
   'Chiff Organ', 'Tinkle', 'Space Pad', 'Koto', 'Harp', 'Jazz Guitar', 'Steel Drum', 'Log Drum',
@@ -45,7 +46,7 @@ export interface NativeProgram {
 /** Nome e plugin de cada instrumento nativo com programas. */
 export const NATIVE_PROGRAM_PLUGINS: Record<NativeProgramInstrument | 'zyn', { id: string; name: string; short: string }> = {
   organ: { id: 'preseter.organ', name: 'Preseter Organ', short: 'Organ' },
-  tines: { id: 'preseter.tines', name: 'Preseter Tines', short: 'Tines' },
+  tines: { id: 'preseter.tines', name: 'Preseter Rhodes', short: 'Rhodes' },
   reeds: { id: 'preseter.reeds', name: 'Preseter Wurly', short: 'Wurly' },
   piano: { id: 'preseter.piano', name: 'Preseter Piano', short: 'Piano' },
   dx: { id: 'preseter.dx', name: 'Preseter DX10', short: 'DX10' },
@@ -74,7 +75,6 @@ export function staticNativePrograms (): NativeProgram[] {
 
   add('organ', ORGAN, () => 'Organ');
   add('tines', TINES, () => 'E-Piano');
-  add('reeds', REEDS, () => 'E-Piano');
   add('piano', PIANO, () => 'Piano');
   add('dx', DX10, (name) => categorizePreset(name, 'E-Piano'));
   add('jx', JX10, (name) => categorizePreset(name, 'Synth Lead'));

@@ -85,6 +85,18 @@ export interface VstPluginInfo {
   programNames?: string[];
   /** Preseter Synth2: nome do patch .sy1 carregado. */
   patchName?: string;
+  /** Preseter SGM: a biblioteca MuseScore_General foi carregada? */
+  sgmLoaded?: boolean;
+  /** Preseter SGM: caminho do SF2 configurado. */
+  sgmPath?: string;
+  /** Preseter SGM: erro de carga (biblioteca ausente etc.). */
+  sgmError?: string;
+  /** Preseter Piano: o Salamander Grand Piano foi carregado? */
+  pianoLoaded?: boolean;
+  /** Preseter Piano: caminho do SFZ do Salamander. */
+  pianoPath?: string;
+  /** Preseter Piano: erro de carga (Salamander ausente etc.). */
+  pianoError?: string;
 }
 
 /** De onde veio um preset de VST exibido nos Timbres. */
@@ -1071,6 +1083,11 @@ export interface AppPreferences {
   computerKeyboardMidi: boolean;
   /** Mantém o processador no máximo (só na tomada) e prioriza o áudio. */
   performanceMode: boolean;
+  /**
+   * Visual das janelas dos instrumentos nativos: 'modern' (padrão, cartões e
+   * azul elétrico) ou 'classic' (o visual de antes do redesign).
+   */
+  instrumentTheme?: InstrumentTheme;
   /** Mostra a escolha de templates ao abrir o app. Desligado = abre pronto para criar patch. */
   showTemplatesOnStartup: boolean;
   /**
@@ -1086,6 +1103,8 @@ export interface AppPreferences {
    */
   scanPluginsOnStartup: boolean;
 }
+
+export type InstrumentTheme = 'modern' | 'classic';
 
 // Configuração de layout da interface
 export interface LayoutConfig {

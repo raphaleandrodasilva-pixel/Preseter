@@ -14,6 +14,18 @@ describe('catálogo de instrumentos nativos', () => {
     expect(nativeInstrumentInfo('preseter.drums')?.name).toBe('Preseter Drums');
   });
 
+  it('inclui o Preseter SGM com id preseter.sgm', () => {
+    expect(isNativeInstrumentId('preseter.sgm')).toBe(true);
+    expect(nativeInstrumentInfo('preseter.sgm')).toMatchObject({ name: 'Preseter SGM' });
+    expect(nativeInstrumentEntry('preseter.sgm')).toMatchObject({
+      id: 'preseter.sgm',
+      name: 'Preseter SGM',
+      path: 'preseter.sgm',
+      isInstrument: true,
+      format: 'Native',
+    });
+  });
+
   it('monta a entrada de catálogo do Drums como instrumento nativo', () => {
     expect(nativeInstrumentEntry('preseter.drums')).toMatchObject({
       id: 'preseter.drums',

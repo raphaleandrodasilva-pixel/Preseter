@@ -290,7 +290,7 @@ export const COLLECTION_SETS: CollectionSet[] = [
       d: { preset: 'echo', db: -22 },
     })],
     ['Wurlitzer EP', [
-      N('reeds', -3, 0, 127, 'Wurly', 0),
+      N('tines', -3, 0, 127, 'Wurlitzer', 4),
     ], PATCH_FX({
       inserts: [FX('calfNXT Pulsator', 'slow')],
       r: { preset: 'plate', db: -16 },

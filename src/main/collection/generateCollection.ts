@@ -87,7 +87,7 @@ export const NATIVE_INSTRUMENT_NAMES: Record<
   string
 > = {
   organ: 'Preseter Organ',
-  tines: 'Preseter Tines',
+  tines: 'Preseter Rhodes',
   reeds: 'Preseter Wurly',
   piano: 'Preseter Piano',
   dx: 'Preseter DX10',

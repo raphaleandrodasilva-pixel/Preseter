@@ -37,10 +37,10 @@ const group = (category: string, rows: Row[]): PreseterSound[] =>
 
 export const PRESETER_SOUNDS: PreseterSound[] = [
   ...group('Piano', [
-    ['Stage Grand', 'piano', 4, [FX('EQ', 'piano'), FX('Compressor', 'piano')], -14],
-    ['Dark Ballad Piano', 'piano', 5, [FX('EQ', 'piano'), FX('Compressor', 'piano')], -12],
+    ['Stage Grand', 'piano', 1, [FX('EQ', 'piano'), FX('Compressor', 'piano')], -14],
+    ['Dark Ballad Piano', 'piano', 2, [FX('EQ', 'piano'), FX('Compressor', 'piano')], -12],
     ['Dance Piano', 'piano', 3, [FX('Compressor', 'bus'), FX('EQ', 'presence')], -18, -26],
-    ['School Upright', 'piano', 6, [FX('EQ', 'piano'), FX('Chorus', 'subtle')], -18],
+    ['School Upright', 'piano', 5, [FX('EQ', 'piano'), FX('Chorus', 'subtle')], -18],
     ['FM Grand', 'dexed', 989, [FX('EQ', 'piano'), FX('Compressor', 'piano')], -14],
     ['Synth Piano', 'zyn', 'SynthPiano · 0065-Synth Piano 1', [FX('Chorus', 'subtle'), FX('EQ', 'teclas')], -16, -24],
     ['Analog Piano', 'zyn', 'SynthPiano · 0033-Analog Piano 1', [FX('Chorus', 'vintage')], -16, -24],
@@ -51,9 +51,9 @@ export const PRESETER_SOUNDS: PreseterSound[] = [
     ['Stage Tines', 'tines', 1, [FX('EQ', 'teclas'), FX('Pulsator', 'classic')], -18],
     ['Mellow Tines', 'tines', 2, [FX('EQ', 'teclas'), FX('Chorus', 'vintage')], -16, -24],
     ['Bark Tines Drive', 'tines', 3, [FX('Harmonics', 'default'), FX('Compressor', 'bus'), FX('Phaser', 'slow')], -20],
-    ['Wurly Classic', 'reeds', 0, [FX('EQ', 'teclas'), FX('Pulsator', 'slow')], -16, -24],
-    ['Wurly Suitcase', 'reeds', 1, [FX('Chorus', 'vintage'), FX('Compressor', 'default')], -18],
-    ['Wurly Bark', 'reeds', 3, [FX('Harmonics', 'default'), FX('Compressor', 'bus')], -20],
+    ['Wurly Classic', 'tines', 4, [FX('EQ', 'teclas'), FX('Pulsator', 'slow')], -16, -24],
+    ['Wurly Suitcase', 'tines', 5, [FX('Chorus', 'vintage'), FX('Compressor', 'default')], -18],
+    ['Wurly Bark', 'tines', 7, [FX('Harmonics', 'default'), FX('Compressor', 'bus')], -20],
     ['DX Bright EP', 'dx', 0, [FX('Chorus', 'subtle'), FX('EQ', 'teclas')], -16, -24],
     ['DX Jazz EP', 'dx', 1, [FX('EQ', 'teclas')], -16],
     ['Eighties FM Piano', 'dexed', 87, [FX('Chorus', 'subtle'), FX('EQ', 'teclas')], -16, -22],

@@ -1203,6 +1203,24 @@ export class VstManager extends EventEmitter {
       patchName: 'patchName' in plugin && typeof plugin.patchName === 'string'
         ? plugin.patchName
         : undefined,
+      sgmLoaded: 'sgmLoaded' in plugin && typeof plugin.sgmLoaded === 'boolean'
+        ? plugin.sgmLoaded
+        : undefined,
+      sgmPath: 'sgmPath' in plugin && typeof plugin.sgmPath === 'string'
+        ? plugin.sgmPath
+        : undefined,
+      sgmError: 'sgmError' in plugin && typeof plugin.sgmError === 'string'
+        ? plugin.sgmError
+        : undefined,
+      pianoLoaded: 'pianoLoaded' in plugin && typeof plugin.pianoLoaded === 'boolean'
+        ? plugin.pianoLoaded
+        : undefined,
+      pianoPath: 'pianoPath' in plugin && typeof plugin.pianoPath === 'string'
+        ? plugin.pianoPath
+        : undefined,
+      pianoError: 'pianoError' in plugin && typeof plugin.pianoError === 'string'
+        ? plugin.pianoError
+        : undefined,
     };
   }
 

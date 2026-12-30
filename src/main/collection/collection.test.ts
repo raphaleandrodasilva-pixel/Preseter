@@ -565,9 +565,11 @@ describe('buildCollectionConcert', () => {
       });
 
       const wurlitzer = file.patches.find((patch) => patch.name === 'Wurlitzer EP');
+      // O Wurlitzer agora é o modelo Wurli do Preseter Rhodes (programas 4–7).
       expect(wurlitzer?.plugins?.[0]).toMatchObject({
-        pluginId: 'preseter.reeds',
-        path: 'preseter.reeds',
+        pluginId: 'preseter.tines',
+        path: 'preseter.tines',
+        programIndex: 4,
       });
 
       const organ = file.patches.find((patch) => patch.name === 'Hammond Gospel');

@@ -235,7 +235,13 @@ export function resolveConcertSnapshot (
   };
   const sampleProblem = (layer: PresetPluginAssignment): string | null => {
     const isDrums = layer.pluginId === 'preseter.drums';
-    const relative = layer.samplePath || (isDrums ? defaultDrumKit(environment.soundsFolder).path : '');
+    const isSgm = layer.pluginId === 'preseter.sgm';
+    const isPiano = layer.pluginId === 'preseter.piano';
+    const relative = layer.samplePath
+      || (isDrums ? defaultDrumKit(environment.soundsFolder).path
+        : isSgm ? SAMPLE_LIBRARY_FILES.sgm.path
+          : isPiano ? SAMPLE_LIBRARY_FILES.salamander.path
+            : '');
     if (!relative || existsSync(path.join(environment.soundsFolder, relative))) return null;
     const label = Object.values(SAMPLE_LIBRARY_FILES).find((item) => item.path === relative)?.name
       ?? path.basename(relative);

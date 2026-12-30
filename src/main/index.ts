@@ -97,6 +97,7 @@ import { normalizeAudioInput } from '../shared/audio-input';
 import { isNativeInstrumentId } from '../shared/native-instruments';
 import { validateProgramNumber, DEFAULT_MIDI_CHANNEL, CONCERT_FILE_EXTENSION } from '../shared/constants';
 import { defaultDrumKit } from './drum-kit';
+import { SAMPLE_LIBRARY_FILES } from '../shared/collection-presets';
 import { buildModelPatch, listPatchModels, patchForConcert, readPatchesFromFile, summarizeFilePatches, type FilePatchSummary } from './concert/patch-wizard';
 
 /**
@@ -993,6 +994,13 @@ class MainWindow {
         options.samplePath = path.join(this.soundsFolder(), defaultDrumKit(this.soundsFolder()).path);
         options.kitBank = 128;
         options.kitProgram = 0;
+      }
+      if (pluginPath === 'preseter.sgm' && !options.samplePath) {
+        options.samplePath = path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.sgm.path);
+      }
+      // O Preseter Piano toca o Salamander Grand Piano da pasta de sons.
+      if (pluginPath === 'preseter.piano' && !options.samplePath) {
+        options.samplePath = path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.salamander.path);
       }
       // Todo layer novo entra direto no Master do Patch (Output 1 interno).
       const loaded = await this.vstManager.loadPlugin(pluginPath, layerId, minNote, maxNote, pinned === true, options);
@@ -2124,6 +2132,8 @@ class MainWindow {
       const nativeSampler = isNativeSamplerAssignment(assignment);
       const nativeInstrument = isNativeInstrumentId(assignment.pluginId);
       const nativeDrums = assignment.pluginId === 'preseter.drums';
+      const nativeSgm = assignment.pluginId === 'preseter.sgm';
+      const nativePiano = assignment.pluginId === 'preseter.piano';
       const drumSettings = assignment.drums;
       const samplePath = assignment.samplePath
         ? (path.isAbsolute(assignment.samplePath)
@@ -2163,6 +2173,12 @@ class MainWindow {
                         kitBank: 128,
                         kitProgram: drumSettings?.kitProgram ?? 0,
                       }
+                    : {}),
+                  ...(nativeSgm
+                    ? { samplePath: path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.sgm.path) }
+                    : {}),
+                  ...(nativePiano
+                    ? { samplePath: path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.salamander.path) }
                     : {}),
                 }
               : (options.allowAdopt === false ? { noAdopt: true } : {})
@@ -4367,6 +4383,7 @@ class MainWindow {
       computerKeyboardMidi: false,
       performanceMode: false,
       showTemplatesOnStartup: true,
+      instrumentTheme: 'modern',
       scanPluginsOnStartup: false,
       samplerInterpolation: 'linear',
       language: DEFAULT_LANGUAGE,
@@ -4412,6 +4429,7 @@ class MainWindow {
         computerKeyboardMidi: saved.computerKeyboardMidi === true,
         performanceMode: saved.performanceMode === true,
         showTemplatesOnStartup: saved.showTemplatesOnStartup !== false,
+        instrumentTheme: saved.instrumentTheme === 'classic' ? 'classic' : 'modern',
         scanPluginsOnStartup: saved.scanPluginsOnStartup === true,
         samplerInterpolation: saved.samplerInterpolation === 'hermite' ? 'hermite' : 'linear',
         language: normalizeLanguage(saved.language),
