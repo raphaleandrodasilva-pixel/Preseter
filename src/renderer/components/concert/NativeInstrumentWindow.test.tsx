@@ -484,6 +484,14 @@ describe('NativeInstrumentWindow — Preseter SGM', () => {
     for (const [name, value] of Object.entries(GLOBAL_DEFAULTS)) {
       push(name, name === 'Mode' ? (options.mode ?? 0) : value);
     }
+    // Arpejador/gate por parte (no fim da lista, como no motor).
+    for (const letter of LETTERS) {
+      push(`${letter} Arp Mode`, 0);
+      push(`${letter} Arp Rate`, 0.6);
+      push(`${letter} Arp Octaves`, 0);
+      push(`${letter} Arp Gate`, 0.5);
+      push(`${letter} Arp Hold`, 0);
+    }
     return list;
   }
 
@@ -585,16 +593,29 @@ describe('NativeInstrumentWindow — Preseter SGM', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Loja' }));
   }, 20000);
 
-  it('visual novo: 4 partes, Smart Knobs e teclado no modo Performance', async () => {
+  it('visual novo: janela única com 4 partes, arpejador e FX gerais no modo Performance', async () => {
     vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
     const params = buildSgmParams({ mode: 1, enabled: [true, true, true, true] });
     renderWindowWith(params);
 
     // Os parâmetros chegam depois do primeiro desenho (modo Programa = 1 parte).
-    expect(await screen.findByText('PART 4:', {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.getByText('PART 1:')).toBeInTheDocument();
-    expect(screen.getByText('Smart Knobs')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Som da parte D', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByLabelText('Som da parte A')).toBeInTheDocument();
+    expect(screen.getByText('Editar parte')).toBeInTheDocument();
+    expect(screen.getByText('FX 1 · Reverb')).toBeInTheDocument();
+    expect(screen.getByText('FX 2 · Delay')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Teclado do instrumento' })).toBeInTheDocument();
+
+    // ARP da parte B: liga o gate (último modo) e escolhe 1/8.
+    fireEvent.click(screen.getAllByRole('tab', { name: 'ARP' })[1]);
+    fireEvent.change(screen.getByLabelText('Arpejador da parte B'), { target: { value: '6' } });
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith(
+      'patch:layer:0', String(paramIndex(params, 'B Arp Mode')), 1,
+    ));
+    fireEvent.change(screen.getByLabelText('Divisão do arpejador da parte B'), { target: { value: '1' } });
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith(
+      'patch:layer:0', String(paramIndex(params, 'B Arp Rate')), 0.2,
+    ));
 
     const otherPiano = SGM_PROGRAMS.findIndex((item, index) => item.family === 'piano' && !item.variation && index !== PROG_PIANO);
     fireEvent.change(screen.getByLabelText('Som da parte B'), { target: { value: String(otherPiano) } });

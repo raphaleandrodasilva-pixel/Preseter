@@ -16,6 +16,8 @@ import {
 } from '@shared/sgm-programs';
 import {
   SGM_PERFORMANCES,
+  SGM_ARP_MODES,
+  SGM_ARP_RATES,
   SGM_PERFORMANCE_CATEGORIES,
   type SgmPerformance,
 } from '@shared/sgm-performances';
@@ -23,7 +25,7 @@ import { Wheel } from '../stage/KeyboardControl';
 import { useMidiWheels } from '../../hooks/useMidiWheels';
 import { InlineNumber, parseNumericText } from '../ui/InlineNumber';
 import { ChoiceButton, InstrumentSkinContext, Knob } from './native-controls';
-import { PiHSlider, PiPanel, PiShell, PiTabBar, type PiPage } from './instrument-ui';
+import { PiHSlider, PiPanel, PiShell, type PiPage } from './instrument-ui';
 import { MidiLearnContext } from './midi-learn';
 
 interface SgmPanelProps {
@@ -312,7 +314,7 @@ export const SgmPanel: React.FC<SgmPanelProps> = ({
   const [selectedPart, setSelectedPart] = useState(0);
   const [generalView, setGeneralView] = useState(false);
   const [modernPage, setModernPage] = useState('main');
-  const [modernTab, setModernTab] = useState('layers');
+  const [rowTabs, setRowTabs] = useState<Record<number, 'play' | 'arp' | 'mod'>>({});
 
   const effectivePart = performanceMode ? selectedPart : 0;
   const partLetter = PART_LETTERS[effectivePart];
@@ -745,275 +747,359 @@ export const SgmPanel: React.FC<SgmPanelProps> = ({
     );
   }
 
-  const partRow = (part: number) => {
+  const partRowTab = (part: number) => rowTabs[part] ?? 'play';
+  const setPartRowTab = (part: number, tab: 'play' | 'arp' | 'mod') =>
+    setRowTabs((current) => ({ ...current, [part]: tab }));
+
+  /** Knob de um parâmetro de som de uma parte qualquer (padrão = o do programa da parte). */
+  const partSoundKnob = (part: number, key: string, label?: string) => {
+    const def = SGM_CONTROLS[key];
+    if (!def || def.kind === 'choice') return null;
+    const engineParam = partSoundParam(part, def.param);
+    const defaults = sgmProgramDefaults(programOfPart(valueOf, part));
+    const fallback = defaults[def.param] ?? SGM_NEUTRAL_DEFAULTS[def.param] ?? 0;
+    const normalized = clamp01(valueOf(engineParam, fallback));
+    return (
+      <Knob
+        key={`${part}-${key}`}
+        label={label ?? def.label}
+        ariaLabel={`${label ?? def.label} da parte ${PART_LETTERS[part]}`}
+        learnKey={engineParam}
+        value={normalized}
+        display={def.display(normalized)}
+        format={def.display}
+        onChange={(value) => void setNamed(engineParam, value)}
+        onReset={() => void setNamed(engineParam, fallback)}
+      />
+    );
+  };
+
+  const arpParam = (part: number, suffix: string) => `${PART_LETTERS[part]} Arp ${suffix}`;
+  const arpIndex = (part: number, suffix: string, count: number, fallback: number) =>
+    Math.round(clamp01(valueOf(arpParam(part, suffix), fallback)) * (count - 1));
+  const setArpIndex = (part: number, suffix: string, count: number, index: number) =>
+    void setNamed(arpParam(part, suffix), clampRange(index, 0, count - 1) / (count - 1));
+
+  const playPanel = (part: number) => {
+    const letter = PART_LETTERS[part];
+    const defs = partLayerControls(part);
+    const transpose = Math.round(defs.transpose.toReal(clamp01(valueOf(defs.transpose.param, defs.transpose.toNormalized(0)))));
+    const setTranspose = (semitones: number) => void setNamed(defs.transpose.param, defs.transpose.toNormalized(clampRange(semitones, -24, 24)));
+    return (
+      <div className="flex items-end gap-2">
+        <div className="flex flex-col items-center gap-1.5">
+          <span className="pi-ctl-label">Transpose</span>
+          <div className="flex items-center gap-1">
+            <button type="button" className="pi-seg !px-1.5" aria-label={`Parte ${letter}: uma oitava abaixo`} onClick={() => setTranspose(transpose - 12)}>−</button>
+            <span className="pi-valuebox !min-w-[44px] text-center" title="Semitons (± oitava nos botões; duplo clique zera)" onDoubleClick={() => setTranspose(0)}>
+              {transpose % 12 === 0 ? `${transpose > 0 ? '+' : ''}${transpose / 12} oct` : `${transpose > 0 ? '+' : ''}${transpose} st`}
+            </span>
+            <button type="button" className="pi-seg !px-1.5" aria-label={`Parte ${letter}: uma oitava acima`} onClick={() => setTranspose(transpose + 12)}>+</button>
+          </div>
+        </div>
+        {partSoundKnob(part, 'Fine')}
+        {knobOf(defs.keyLow, 0)}
+        {knobOf(defs.keyHigh, 127)}
+        {partSoundKnob(part, 'Bend Range', 'PB Range')}
+      </div>
+    );
+  };
+
+  const arpPanel = (part: number) => {
+    const letter = PART_LETTERS[part];
+    const mode = arpIndex(part, 'Mode', SGM_ARP_MODES.length, 0);
+    const rate = arpIndex(part, 'Rate', SGM_ARP_RATES.length, 0.6);
+    const octaves = arpIndex(part, 'Octaves', 4, 0) + 1;
+    const hold = valueOf(arpParam(part, 'Hold'), 0) >= 0.5;
+    const gate = clamp01(valueOf(arpParam(part, 'Gate'), 0.5));
+    const gateText = (n: number) => `${Math.round((0.1 + 0.9 * clamp01(n)) * 100)}%`;
+    return (
+      <div className="flex items-end gap-2.5">
+        <label className="flex flex-col gap-1.5">
+          <span className="pi-ctl-label">Arp / Gate</span>
+          <select
+            aria-label={`Arpejador da parte ${letter}`}
+            className="pi-select !min-w-[96px]"
+            value={mode}
+            onChange={(event) => setArpIndex(part, 'Mode', SGM_ARP_MODES.length, Number(event.target.value))}
+          >
+            {SGM_ARP_MODES.map((name, index) => <option key={name} value={index}>{name}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="pi-ctl-label">Rate</span>
+          <select
+            aria-label={`Divisão do arpejador da parte ${letter}`}
+            className="pi-select !min-w-[72px]"
+            value={rate}
+            onChange={(event) => setArpIndex(part, 'Rate', SGM_ARP_RATES.length, Number(event.target.value))}
+          >
+            {SGM_ARP_RATES.map((name, index) => <option key={name} value={index}>{name}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-col gap-1.5">
+          <span className="pi-ctl-label">Oitavas</span>
+          <div className="flex gap-0.5" role="group" aria-label={`Oitavas do arpejador da parte ${letter}`}>
+            {[1, 2, 3, 4].map((count) => (
+              <button key={count} type="button" className="pi-seg !px-2" aria-pressed={octaves === count} disabled={mode === SGM_ARP_MODES.length - 1} onClick={() => setArpIndex(part, 'Octaves', 4, count - 1)}>{count}</button>
+            ))}
+          </div>
+        </div>
+        <Knob
+          label="Gate"
+          ariaLabel={`Duração das notas do arpejador da parte ${letter}`}
+          learnKey={arpParam(part, 'Gate')}
+          value={gate}
+          display={gateText(gate)}
+          format={gateText}
+          onChange={(value) => void setNamed(arpParam(part, 'Gate'), value)}
+          onReset={() => void setNamed(arpParam(part, 'Gate'), 0.5)}
+        />
+        <button
+          type="button"
+          className="pi-seg mb-1"
+          aria-pressed={hold}
+          title="Hold: o arpejo continua depois de soltar as teclas; um novo acorde substitui o anterior"
+          onClick={() => void setNamed(arpParam(part, 'Hold'), hold ? 0 : 1)}
+        >
+          Hold
+        </button>
+      </div>
+    );
+  };
+
+  const modPanel = (part: number) => {
+    const info = SGM_PROGRAMS[programOfPart(valueOf, part)] ?? SGM_PROGRAMS[0];
+    const family = info.family;
+    const third = family === 'organ' ? 'Leslie' : (family === 'leads' || family === 'pads' || family === 'fx' || family === 'brass') ? 'Cutoff' : 'Drive';
+    return (
+      <div className="flex items-end gap-2">
+        {partSoundKnob(part, 'Vibrato')}
+        {partSoundKnob(part, 'Tremolo')}
+        {partSoundKnob(part, third)}
+        {partSoundKnob(part, 'Velocity', 'Vel. Sens')}
+        <div className="mb-1 flex flex-col gap-0.5">
+          <span className="pi-ctl-label">Roda de modulação</span>
+          <span className="pi-note">→ {modDestination(family)}</span>
+        </div>
+      </div>
+    );
+  };
+
+  const xpandPartRow = (part: number) => {
     const letter = PART_LETTERS[part];
     const programIndex = performanceMode ? programOfPart(valueOf, part) : Math.max(0, Math.min(PROGRAM_COUNT - 1, program));
     const info = SGM_PROGRAMS[programIndex] ?? SGM_PROGRAMS[0];
+    if (!performanceMode && part > 0) {
+      return (
+        <section key={letter} className="pi-panel pi-sgm-row pi-sgm-row-off flex items-center gap-3">
+          <span className="pi-sgm-letter">{letter}</span>
+          <span className="pi-note min-w-0 flex-1">Modo Programa toca só a parte A.</span>
+          <button type="button" className="pi-btn" onClick={() => { void setNamed('Mode', 1); setBrowserTab('performances'); }}>
+            Usar as 4 partes (Performance)
+          </button>
+        </section>
+      );
+    }
     const enabled = performanceMode ? valueOf(partLayerParam(part, 'Enabled'), part === 0 ? 1 : 0) >= 0.5 : true;
     const solo = valueOf(partLayerParam(part, 'Solo'), 0) >= 0.5;
-    const selected = effectivePart === part && !generalView;
+    const selected = effectivePart === part;
+    const arpOn = arpIndex(part, 'Mode', SGM_ARP_MODES.length, 0) > 0;
     const choose = (index: number) => {
       if (performanceMode) void setPartProgram(part, index);
       else void onProgramChange(index);
     };
-    const layerDefs = partLayerControls(part);
-    const volume = layerDefs.volume;
-    const volNorm = clamp01(valueOf(volume.param, volume.toNormalized(0)));
-    const transpose = Math.round(layerDefs.transpose.toReal(clamp01(valueOf(layerDefs.transpose.param, layerDefs.transpose.toNormalized(0)))));
-    const setTranspose = (semitones: number) => void setNamed(layerDefs.transpose.param, layerDefs.transpose.toNormalized(clampRange(semitones, -24, 24)));
+    const defs = partLayerControls(part);
+    const volNorm = clamp01(valueOf(defs.volume.param, defs.volume.toNormalized(0)));
+    const tab = partRowTab(part);
     return (
       <section
         key={letter}
-        className="pi-panel pi-sgm-part"
+        className="pi-panel pi-sgm-row"
         data-selected={selected ? 'true' : undefined}
-        style={enabled ? undefined : { opacity: 0.62 }}
-        onPointerDown={() => { if (performanceMode) { setSelectedPart(part); setGeneralView(false); } }}
+        data-off={enabled ? undefined : 'true'}
+        onPointerDown={() => { if (performanceMode) setSelectedPart(part); }}
       >
-        <div className="mb-2 flex items-baseline gap-2">
-          <span className="text-[13px] font-bold" style={{ color: 'var(--pi-accent)' }}>PART {part + 1}:</span>
-          <span className="truncate text-[15px] font-semibold" style={{ color: '#ececee' }}>{info.name}</span>
-          {!performanceMode && <span className="pi-note ml-auto">Modo Programa · 1 parte</span>}
-        </div>
-        <div className="grid grid-cols-[46px_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)_62px_104px_auto] items-end gap-x-3">
+        <div className="flex flex-col items-center gap-1.5 self-center">
+          <span className="pi-sgm-letter" style={{ color: familyColor(info.family) }}>{letter}</span>
           <button
             type="button"
-            className="pi-switch mb-1"
+            className="pi-switch"
             role="switch"
             aria-checked={enabled}
             aria-label={`Parte ${letter} ${enabled ? 'ligada' : 'desligada'}`}
             disabled={!performanceMode}
             onClick={() => void setNamed(partLayerParam(part, 'Enabled'), enabled ? 0 : 1)}
           />
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="pi-ctl-label">Category</span>
-            <select
-              aria-label={`Categoria da parte ${letter}`}
-              className="pi-select !min-w-0 w-full"
-              value={info.family}
-              onChange={(event) => {
-                const first = programsOfFamily(event.target.value as SgmFamilyId, -1)[0];
-                if (first) choose(first.index);
-              }}
-            >
-              {SGM_FAMILY_LIST.map((family) => <option key={family.id} value={family.id}>{family.label}</option>)}
-            </select>
-          </label>
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="pi-ctl-label">Sound</span>
-            <select
-              aria-label={`Som da parte ${letter}`}
-              className="pi-select !min-w-0 w-full"
-              value={programIndex}
-              onChange={(event) => choose(Number(event.target.value))}
-            >
-              {programsOfFamily(info.family, programIndex).map(({ item, index }) => (
-                <option key={index} value={index}>{item.name}{item.variation ? ' (var.)' : ''}</option>
-              ))}
-            </select>
-          </label>
-          {performanceMode ? (
-            <>
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="pi-ctl-label">Volume</span>
-                <PiHSlider
-                  label={`Volume da parte ${letter}`}
-                  layout="bare"
-                  learnKey={volume.param}
-                  value={volNorm}
-                  display={volume.display(volNorm)}
-                  format={volume.display}
-                  onChange={(value) => void setNamed(volume.param, value)}
-                  onReset={() => void setNamed(volume.param, volume.toNormalized(0))}
-                />
-              </div>
-              <div className="flex flex-col items-center gap-1">
-                <span className="pi-ctl-label">Pan</span>
-                <div className="pi-sgm-pan flex justify-center">{knobOf(layerDefs.pan, 0)}</div>
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="pi-ctl-label">Transpose</span>
-                <div className="flex items-center gap-1">
-                  <button type="button" className="pi-seg !px-2" aria-label={`Parte ${letter}: uma oitava abaixo`} onClick={() => setTranspose(transpose - 12)}>−</button>
-                  <span className="pi-valuebox !min-w-[46px] text-center" title="Semitons (± oitava nos botões)" onDoubleClick={() => setTranspose(0)}>
-                    {transpose % 12 === 0 ? `${transpose > 0 ? '+' : ''}${transpose / 12} oct` : `${transpose > 0 ? '+' : ''}${transpose} st`}
-                  </span>
-                  <button type="button" className="pi-seg !px-2" aria-label={`Parte ${letter}: uma oitava acima`} onClick={() => setTranspose(transpose + 12)}>+</button>
-                </div>
-              </div>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5 self-center">
+          <select
+            aria-label={`Categoria da parte ${letter}`}
+            className="pi-select !min-w-0 w-full"
+            value={info.family}
+            onChange={(event) => {
+              const first = programsOfFamily(event.target.value as SgmFamilyId, -1)[0];
+              if (first) choose(first.index);
+            }}
+          >
+            {SGM_FAMILY_LIST.map((family) => <option key={family.id} value={family.id}>{family.label}</option>)}
+          </select>
+          <select
+            aria-label={`Som da parte ${letter}`}
+            className="pi-select pi-sgm-sound !min-w-0 w-full"
+            value={programIndex}
+            onChange={(event) => choose(Number(event.target.value))}
+          >
+            {programsOfFamily(info.family, programIndex).map(({ item, index }) => (
+              <option key={index} value={index}>{item.name}{item.variation ? ' (var.)' : ''}</option>
+            ))}
+          </select>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5 self-center">
+          <span className="pi-ctl-label">Level</span>
+          <PiHSlider
+            label={`Volume da parte ${letter}`}
+            layout="bare"
+            learnKey={defs.volume.param}
+            value={volNorm}
+            display={defs.volume.display(volNorm)}
+            format={defs.volume.display}
+            onChange={(value) => void setNamed(defs.volume.param, value)}
+            onReset={() => void setNamed(defs.volume.param, defs.volume.toNormalized(0))}
+          />
+          <div className="flex gap-1">
+            <button type="button" className="pi-seg !px-2" aria-pressed={solo} disabled={!performanceMode} onClick={() => void setNamed(partLayerParam(part, 'Solo'), solo ? 0 : 1)}>Solo</button>
+            {arpOn && <span className="pi-sgm-arp-badge" title="Arpejador/gate ligado nesta parte">ARP</span>}
+          </div>
+        </div>
+        <div className="flex items-end gap-1">
+          {knobOf(defs.pan, 0)}
+          {partSoundKnob(part, 'Reverb', 'FX1 Rev')}
+          {partSoundKnob(part, 'Delay', 'FX2 Dly')}
+        </div>
+        <div className="flex min-w-0 items-stretch gap-2">
+          <div className="flex flex-col gap-0.5" role="tablist" aria-label={`Páginas da parte ${letter}`}>
+            {(['play', 'arp', 'mod'] as const).map((id) => (
               <button
+                key={id}
                 type="button"
-                className="pi-seg mb-0.5"
-                aria-pressed={solo}
-                onClick={() => void setNamed(partLayerParam(part, 'Solo'), solo ? 0 : 1)}
+                role="tab"
+                className="pi-sgm-tab"
+                aria-selected={tab === id}
+                onClick={() => setPartRowTab(part, id)}
               >
-                Solo
+                {id.toUpperCase()}
               </button>
-            </>
-          ) : (
-            <div className="col-span-4 flex items-center gap-2 pb-1">
-              <span className="pi-note min-w-0 flex-1">Banco {info.bank} · Programa {info.program} · #{programIndex + 1} de {PROGRAM_COUNT}</span>
-              <button type="button" className="pi-btn" onClick={() => { void setNamed('Mode', 1); setBrowserTab('performances'); }}>
-                Performance (4 partes)
-              </button>
-            </div>
-          )}
+            ))}
+          </div>
+          <div className="min-w-0 flex-1 self-end">
+            {tab === 'play' ? playPanel(part) : tab === 'arp' ? arpPanel(part) : modPanel(part)}
+          </div>
         </div>
       </section>
     );
   };
 
-  const smartKeys = partFamily.timbre.filter((key) => SGM_CONTROLS[key]?.kind !== 'choice').slice(0, 4);
+  // Faixa de edição da parte selecionada: timbre, EQ e dinâmica num lugar só.
+  const editKeys = (() => {
+    const keys: string[] = [];
+    const push = (key: string) => {
+      if (SGM_CONTROLS[key] && SGM_CONTROLS[key].kind !== 'choice' && !keys.includes(key)) keys.push(key);
+    };
+    partFamily.timbre.slice(0, 4).forEach(push);
+    ['EQ Low', 'EQ Mid', 'EQ High', 'Compressor'].forEach(push);
+    partFamily.effects.filter((key) => key !== 'Reverb' && key !== 'Delay').slice(0, 2).forEach(push);
+    return keys.slice(0, 10);
+  })();
+  const shownKeys = new Set([...editKeys, 'Reverb', 'Delay', 'Fine', 'Bend Range', 'Vibrato', 'Tremolo', 'Velocity', 'Transpose']);
+  const moreKeys = Object.keys(SGM_CONTROLS).filter((key) => !shownKeys.has(key));
 
-  const layersTab = (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_260px] gap-2.5">
-      <div className="flex min-h-0 flex-col gap-2.5 overflow-auto">
-        {(performanceMode ? [0, 1, 2, 3] : [0]).map(partRow)}
-        {performanceMode && !currentPerformance && (
-          <p className="pi-note px-1">Escolha uma performance em Presets, ou monte as 4 partes aqui com Category e Sound.</p>
-        )}
-        {!performanceMode && (
-          <PiPanel title="Timbre" right={<span className="pi-note">família {partFamily.label.toLowerCase()}</span>}>
-            <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
-              {partFamily.timbre.map((key) => renderControl(key))}
-              {renderControl('EQ Low')}{renderControl('EQ Mid')}{renderControl('EQ High')}
-            </div>
-          </PiPanel>
-        )}
-      </div>
-      <div className="flex min-h-0 flex-col gap-2.5">
-        <PiPanel title="Smart Knobs" right={performanceMode ? <span className="pi-note">Parte {partLetter}</span> : undefined}>
-          <div className="grid grid-cols-2 justify-items-center gap-y-2">
-            {smartKeys.map((key) => renderControl(key))}
-          </div>
-        </PiPanel>
-        <PiPanel title={performanceMode ? 'FX · Performance' : 'FX'}>
-          <div className="grid grid-cols-2 justify-items-center gap-y-2">
-            {performanceMode ? (
-              <>
-                {renderGlobalControl('reverb', 0)}
-                {renderGlobalControl('delay', 0)}
-              </>
-            ) : (
-              <>
-                {renderControl('Reverb')}
-                {renderControl(partFamily.effects.find((key) => key !== 'Reverb' && SGM_CONTROLS[key]?.kind !== 'choice') ?? 'Chorus')}
-              </>
-            )}
-          </div>
-        </PiPanel>
-      </div>
-    </div>
-  );
-
-  const partChips = performanceMode ? (
-    <div className="flex flex-wrap gap-1">
-      {PART_LETTERS.map((letter, index) => {
-        const info = SGM_PROGRAMS[programOfPart(valueOf, index)] ?? SGM_PROGRAMS[0];
-        return (
-          <button key={letter} type="button" className="pi-seg" aria-pressed={selectedPart === index} onClick={() => { setSelectedPart(index); setGeneralView(false); }}>
-            {index + 1} · {info.name}
-          </button>
-        );
-      })}
-    </div>
-  ) : undefined;
-
-  const soundTab = (
-    <div className="flex flex-col gap-2.5">
-      {partChips}
-      <div className="grid gap-2.5 lg:grid-cols-2">
-        {performanceMode && (
-          <PiPanel title={`Camada · Parte ${effectivePart + 1}`} className="lg:col-span-2">
-            <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
-              {renderLayerControl(layer.volume, 0)}
-              {renderLayerControl(layer.pan, 0)}
-              {renderLayerControl(layer.transpose, 0)}
-              {renderLayerControl(layer.keyLow, 0)}
-              {renderLayerControl(layer.keyHigh, 127)}
-              {renderLayerControl(layer.velLow, 1)}
-              {renderLayerControl(layer.velHigh, 127)}
-            </div>
-          </PiPanel>
-        )}
-        <PiPanel title="Timbre" right={<span className="pi-note">família {partFamily.label.toLowerCase()}</span>}>
-          <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">{partFamily.timbre.map((key) => renderControl(key))}</div>
-        </PiPanel>
-        <PiPanel title="Equalização" right={<span className="pi-note">120 Hz · 1 kHz · 8 kHz</span>}>
-          <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">{renderControl('EQ Low')}{renderControl('EQ Mid')}{renderControl('EQ High')}</div>
-        </PiPanel>
-        <PiPanel
-          title="Efeitos do instrumento"
-          right={extraEffects.length > 0 ? (
-            <button type="button" className="pi-seg" aria-pressed={showExtraEffects} onClick={() => setShowExtraEffects((current) => !current)}>
-              {showExtraEffects ? 'Menos' : '+ Mais'}
-            </button>
-          ) : undefined}
-        >
-          <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
-            {partFamily.effects.map((key) => renderControl(key))}
-            {showExtraEffects && extraEffects.map((key) => renderControl(key))}
-          </div>
-        </PiPanel>
-        <PiPanel title="Afinação">
-          <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">{renderControl('Fine')}{renderControl('Transpose')}{renderControl('Bend Range')}</div>
-        </PiPanel>
-        <PiPanel title="Rodas">
-            <div className="flex items-end justify-around">
-              <div className="flex flex-col items-center gap-1">
-                <Wheel label="Pitch" value={pitchBend} springy showLabel={false} onChange={sendPitchBend} onRelease={() => sendPitchBend(0)} />
-                <span className="pi-ctl-label">Pitch</span>
-                <span className="text-[10px]" style={{ color: '#ececee' }}>{pitchBend === 0 ? '0' : `${pitchBend > 0 ? '+' : ''}${(pitchBend * bendRange).toFixed(1)} st`}</span>
-              </div>
-              <div className="flex flex-col items-center gap-1">
-                <Wheel label="Modulação" value={modulation} springy={false} showLabel={false} onChange={sendModulation} />
-                <span className="pi-ctl-label">Mod → {modDestination(partFamily.id)}</span>
-                <span className="text-[10px]" style={{ color: '#ececee' }}>{Math.round(modulation * 100)}%</span>
-              </div>
-            </div>
-          </PiPanel>
-      </div>
-    </div>
-  );
-
-  const mixerTab = performanceMode ? (
-    <div className="grid gap-2.5 lg:grid-cols-2">
-      <PiPanel title="Performance · geral" right={<span className="pi-note">todas as partes somadas</span>}>
-        <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
-          {renderGlobalControl('volume', 0)}
-          {renderGlobalControl('pan', 0)}
-          {renderGlobalControl('width', 100)}
-          {renderGlobalControl('transpose', 0)}
-          {renderGlobalControl('fine', 0)}
-        </div>
-      </PiPanel>
-      <PiPanel title="Efeitos da performance">
-        <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
-          {renderGlobalControl('reverb', 0)}
-          {renderGlobalControl('delay', 0)}
-          {renderGlobalControl('delayTime', 320)}
-          {renderGlobalControl('delayFeedback', 35)}
-        </div>
-        <div className="mt-3 flex items-center justify-center gap-1" role="group" aria-label={GLOBAL_REVERB_TYPE.label}>
-          <span className="pi-ctl-label mr-2">{GLOBAL_REVERB_TYPE.label}</span>
-          {(GLOBAL_REVERB_TYPE.choices ?? []).map((choice, index) => (
+  const smartStrip = (
+    <section className="pi-panel pi-sgm-smart">
+      <div className="flex flex-col gap-1.5 self-center">
+        <span className="pi-ctl-label">Editar parte</span>
+        <div className="flex gap-0.5" role="group" aria-label="Parte em edição">
+          {PART_LETTERS.map((letter, index) => (
             <button
-              key={choice}
+              key={letter}
               type="button"
-              className="pi-seg"
-              aria-pressed={Math.round(clamp01(valueOf(GLOBAL_REVERB_TYPE.param, 0.5)) * 2) === index}
-              onClick={() => void setNamed(GLOBAL_REVERB_TYPE.param, index / 2)}
+              className="pi-seg !px-2.5"
+              aria-pressed={effectivePart === index}
+              disabled={!performanceMode && index > 0}
+              onClick={() => setSelectedPart(index)}
             >
-              {choice}
+              {letter}
             </button>
           ))}
         </div>
-      </PiPanel>
-    </div>
-  ) : (
-    <PiPanel title="Mixer">
-      <p className="pi-note">O mixer das 4 partes e os efeitos gerais existem no modo Performance.</p>
-      <button type="button" className="pi-btn mt-3" onClick={() => { void setNamed('Mode', 1); setBrowserTab('performances'); }}>Usar modo Performance</button>
+        <button type="button" className="pi-seg" aria-pressed={showExtraEffects} onClick={() => setShowExtraEffects((current) => !current)}>
+          {showExtraEffects ? 'Menos' : 'Todos os parâmetros'}
+        </button>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-end justify-around gap-x-1 gap-y-2">
+        {editKeys.map((key) => renderControl(key))}
+      </div>
+      <div className="pi-sgm-info">
+        <div className="pi-ctl-label">Info · Parte {partLetter}</div>
+        <div className="truncate text-[13px] font-semibold" style={{ color: '#ececee' }}>{partProgram.name}</div>
+        <div className="pi-note truncate">{partFamily.label} · Banco {partProgram.bank} · Prog {partProgram.program}</div>
+        <div className="pi-note truncate">Roda → {modDestination(partFamily.id)}</div>
+      </div>
+    </section>
+  );
+
+  const morePanel = showExtraEffects ? (
+    <PiPanel title={`Parte ${partLetter} · todos os parâmetros`}>
+      <div className="flex flex-wrap items-start justify-around gap-x-2 gap-y-3">
+        {moreKeys.map((key) => renderControl(key))}
+      </div>
     </PiPanel>
+  ) : null;
+
+  const reverbType = Math.round(clamp01(valueOf(GLOBAL_REVERB_TYPE.param, 0.5)) * 2);
+  const globalFx = (
+    <section className="pi-panel pi-sgm-fx">
+      <div className="pi-sgm-fx-slot">
+        <div className="flex flex-col gap-1.5">
+          <span className="pi-sgm-fx-title">FX 1 · Reverb</span>
+          <div className="flex gap-0.5" role="group" aria-label={GLOBAL_REVERB_TYPE.label}>
+            {(GLOBAL_REVERB_TYPE.choices ?? []).map((choice, index) => (
+              <button key={choice} type="button" className="pi-seg !px-2" aria-pressed={reverbType === index} onClick={() => void setNamed(GLOBAL_REVERB_TYPE.param, index / 2)}>
+                {choice}
+              </button>
+            ))}
+          </div>
+        </div>
+        {renderGlobalControlKnob('reverb', 0)}
+      </div>
+      <div className="pi-sgm-fx-slot">
+        <span className="pi-sgm-fx-title self-center">FX 2 · Delay</span>
+        {renderGlobalControlKnob('delay', 0)}
+        {renderGlobalControlKnob('delayTime', 320)}
+        {renderGlobalControlKnob('delayFeedback', 35)}
+      </div>
+      <div className="pi-sgm-fx-slot">
+        <span className="pi-sgm-fx-title self-center">Master</span>
+        {renderGlobalControlKnob('volume', 0)}
+        {renderGlobalControlKnob('pan', 0)}
+        {renderGlobalControlKnob('width', 100)}
+      </div>
+    </section>
+  );
+
+  function renderGlobalControlKnob(key: keyof typeof GLOBAL_CONTROLS, defaultReal: number) {
+    return renderLayerControlDef(GLOBAL_CONTROLS[key], defaultReal);
+  }
+
+  const xpandMain = (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      {smartStrip}
+      {morePanel}
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto">
+        {[0, 1, 2, 3].map(xpandPartRow)}
+      </div>
+      {globalFx}
+    </div>
   );
 
   const keyboardNotes = new Set<number>([...pressedNotes, ...(externalActiveNotes ?? [])]);
@@ -1025,7 +1111,7 @@ export const SgmPanel: React.FC<SgmPanelProps> = ({
     ];
     const title = currentPerformance ? currentPerformance.name : currentProgramInfo ? currentProgramInfo.name : partProgram.name;
     return (
-      <PiShell pages={pages} page={modernPage} onPage={setModernPage} onNote={sendNote} activeNotes={keyboardNotes} fixed wheels={false}>
+      <PiShell pages={pages} page={modernPage} onPage={setModernPage} onNote={sendNote} activeNotes={keyboardNotes} fixed>
         <div className="flex h-full min-h-0 flex-col gap-2.5">
           <div className="flex items-center gap-2 px-1">
             <button
@@ -1064,16 +1150,7 @@ export const SgmPanel: React.FC<SgmPanelProps> = ({
             </div>
           )}
           {modernPage === 'main' ? (
-            <>
-              <div className="min-h-0 flex-1 overflow-auto">
-                {modernTab === 'layers' ? layersTab : modernTab === 'sound' ? soundTab : mixerTab}
-              </div>
-              <PiTabBar
-                tabs={[{ id: 'layers', label: 'Layers' }, { id: 'sound', label: 'Sound' }, { id: 'mixer', label: 'Mixer / FX' }]}
-                active={modernTab}
-                onChange={setModernTab}
-              />
-            </>
+            <div className="min-h-0 flex-1">{xpandMain}</div>
           ) : (
             <div className="flex min-h-0 flex-1 gap-2.5">
               {browserAside}

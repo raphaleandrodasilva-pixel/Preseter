@@ -927,3 +927,71 @@
 .pi-window .pi-sgm-pan .pi-knob { transform: scale(0.7); margin: -7px 0; }
 
 .pi-window .pi-ctl span[role="button"] { white-space: nowrap; }
+
+/* SGM em janela única (estilo workstation): edição da parte, 4 partes e FX gerais */
+.pi-window .pi-sgm-smart,
+.pi-window .pi-sgm-fx { display: flex; align-items: stretch; gap: 14px; padding: 6px 12px; }
+.pi-window .pi-sgm-row {
+  display: grid;
+  grid-template-columns: 34px minmax(150px, 190px) minmax(120px, 150px) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  padding: 4px 12px 5px;
+  cursor: default;
+}
+.pi-window .pi-sgm-row[data-selected='true'] { border-color: rgba(224, 149, 74, 0.55); box-shadow: inset 0 0 0 1px rgba(224, 149, 74, 0.18); }
+.pi-window .pi-sgm-row[data-off='true'] { opacity: 0.55; }
+.pi-window .pi-sgm-row-off { display: flex; padding: 6px 12px; opacity: 0.7; }
+.pi-window .pi-sgm-letter { font-size: 20px; font-weight: 800; line-height: 1; color: var(--pi-accent); }
+.pi-window .pi-sgm-sound { font-weight: 600; color: #f1f1f3; }
+.pi-window .pi-sgm-row .pi-knob,
+.pi-window .pi-sgm-smart .pi-knob,
+.pi-window .pi-sgm-fx .pi-knob { width: 32px; height: 32px; }
+.pi-window .pi-sgm-row .pi-ctl,
+.pi-window .pi-sgm-smart .pi-ctl,
+.pi-window .pi-sgm-fx .pi-ctl { min-width: 54px; gap: 2px; }
+.pi-window .pi-sgm-row .pi-select { padding-top: 3px; padding-bottom: 3px; font-size: 12px; }
+.pi-window .pi-sgm-row .pi-seg { padding-top: 2px; padding-bottom: 2px; }
+.pi-window .pi-sgm-row .pi-valuebox { padding-top: 2px; padding-bottom: 2px; }
+.pi-window .pi-sgm-tab {
+  min-width: 42px;
+  padding: 3px 6px;
+  border: 1px solid #2e2e31;
+  border-radius: 5px;
+  background: #121213;
+  color: #8e8e93;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.pi-window .pi-sgm-tab[aria-selected='true'] { color: #1a1410; background: var(--pi-accent); border-color: var(--pi-accent); }
+.pi-window .pi-sgm-arp-badge {
+  align-self: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(224, 149, 74, 0.18);
+  color: var(--pi-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.pi-window .pi-sgm-info {
+  width: 230px;
+  flex: none;
+  align-self: center;
+  padding: 8px 10px;
+  border: 1px solid #2e2e31;
+  border-radius: 8px;
+  background: #0f0f10;
+}
+.pi-window .pi-sgm-fx { justify-content: space-between; }
+.pi-window .pi-sgm-fx-slot {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 2px 12px 3px;
+  border: 1px solid #2a2a2c;
+  border-radius: 8px;
+  background: #121213;
+}
+.pi-window .pi-sgm-fx-title { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: var(--pi-accent); white-space: nowrap; }
