@@ -24,6 +24,21 @@ export const DiagnosticsPanel: React.FC = () => {
   const [summary, setSummary] = useState<DiagnosticsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const previous = useRef<{ data: EngineDiagnostics; at: number } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const exportBundle = async () => {
+    setExporting(true);
+    setExportNotice(null);
+    try {
+      const result = await window.electronAPI.diagnosticsExport();
+      if (result.ok) setExportNotice(`Salvo em ${result.path}`);
+      else if (!result.canceled) setExportNotice(`Não foi possível exportar: ${result.error ?? 'erro desconhecido'}`);
+    } catch (err) {
+      setExportNotice(`Não foi possível exportar: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -71,6 +86,20 @@ export const DiagnosticsPanel: React.FC = () => {
             {summary.level === 'ok' ? 'Tudo certo' : summary.reasons.join(' · ')}
           </span>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="rounded px-2 py-1 text-[10px] font-semibold"
+          style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
+          disabled={exporting}
+          onClick={() => void exportBundle()}
+          title="Grava um arquivo com versão, sistema, áudio, motor, plugins com falha e o log recente"
+        >
+          {exporting ? 'Exportando…' : 'Exportar diagnóstico…'}
+        </button>
+        {exportNotice && <span className="truncate text-[10px]" style={label} data-testid="diagnostics-export-notice">{exportNotice}</span>}
       </div>
 
       {error && <p className="text-[10px]" style={{ color: levelColor.danger }}>Motor sem resposta: {error}</p>}

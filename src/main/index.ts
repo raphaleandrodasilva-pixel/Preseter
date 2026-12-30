@@ -37,6 +37,10 @@ import { findFactoryDrumPattern, toEngineDrumPattern } from '../shared/drum-patt
 import { PerformanceMode } from './performance/PerformanceMode';
 import { applyPipewireClock, readPipewireClock } from './system/pipewire';
 import { readPowerProfile, setPowerProfile } from './system/power-profile';
+import { buildDiagnosticsBundle, diagnosticsFileName, installConsoleCapture, readDistroName } from './system/diagnostics';
+
+// Guarda o log recente desde o início para o pacote de diagnóstico.
+installConsoleCapture();
 import { sanitizeMidiInputFilter } from '../shared/midi-filter';
 import {
   getPlatformPaths,
@@ -1563,6 +1567,7 @@ class MainWindow {
     ipcMain.handle('audio-restart', () => this.restartAudioLogged());
     ipcMain.handle('audio-open-log', () => this.openAudioLog());
     ipcMain.handle('engine-diagnostics', () => this.vstManager.diagnostics());
+    ipcMain.handle('diagnostics-export', () => this.exportDiagnostics());
 
     // Relógio do servidor JACK/PipeWire (taxa e buffer são do servidor, não do app).
     ipcMain.handle('system-audio-get', () => readPipewireClock());
@@ -3919,6 +3924,71 @@ class MainWindow {
       this.audioLog('restart-end', { current: devices.current });
       return { devices, settings: this.readAudioSettings() };
     });
+  }
+
+  /** Grava o pacote de diagnóstico (JSON) onde o usuário escolher. */
+  private async exportDiagnostics(): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }> {
+    try {
+      const bundle = await buildDiagnosticsBundle({
+        app: {
+          version: app.getVersion(),
+          electron: process.versions.electron,
+          chrome: process.versions.chrome,
+          node: process.versions.node,
+          packaged: app.isPackaged,
+          uptimeSeconds: Math.round(process.uptime()),
+        },
+        system: {
+          platform: process.platform,
+          arch: process.arch,
+          kernel: os.release(),
+          distro: readDistroName(),
+          cpus: os.cpus().length,
+          cpuModel: os.cpus()[0]?.model ?? null,
+          memoryGb: Math.round((os.totalmem() / 1024 ** 3) * 10) / 10,
+          freeMemoryGb: Math.round((os.freemem() / 1024 ** 3) * 10) / 10,
+          sessionType: process.env.XDG_SESSION_TYPE ?? null,
+        },
+        audio: async () => ({ settings: this.readAudioSettings(), devices: await this.vstManager.getAudioDevices() }),
+        engine: () => this.vstManager.diagnostics(),
+        plugins: () => {
+          const report = this.vstManager.getScanReport();
+          return {
+            loaded: this.vstManager.getLoadedPlugins().map((plugin) => ({
+              name: plugin.name, path: plugin.path, layerId: plugin.layerId, isInstrument: plugin.isInstrument,
+            })),
+            scanned: this.vstManager.getScannedPlugins().length,
+            scan: report,
+          };
+        },
+        concert: () => {
+          const state = this.concertManager.getState();
+          return {
+            name: state.name,
+            path: state.path,
+            dirty: state.dirty,
+            sets: state.sets.length,
+            patches: state.patches.map((patch) => ({
+              program: patch.programNumber,
+              name: patch.name,
+              plugins: (patch.plugins ?? []).map((plugin) => plugin.name),
+            })),
+            mappings: state.mappings?.length ?? 0,
+          };
+        },
+        audioLogPath: this.audioLogPath,
+      });
+      const result = await dialog.showSaveDialog(this.window!, {
+        title: 'Exportar diagnóstico',
+        defaultPath: path.join(app.getPath('documents'), diagnosticsFileName()),
+        filters: [{ name: 'Diagnóstico do Preseter', extensions: ['json'] }],
+      });
+      if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+      fs.writeFileSync(result.filePath, `${JSON.stringify(bundle, null, 2)}\n`, 'utf8');
+      return { ok: true, path: result.filePath };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   private async openAudioLog(): Promise<boolean> {

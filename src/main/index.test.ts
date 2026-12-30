@@ -28,9 +28,10 @@ afterAll(() => {
 
 describe('main process IPC wiring', () => {
   it('registers the complete renderer contract', () => {
-    expect(handlers.size).toBe(148);
+    expect(handlers.size).toBe(149);
     for (const channel of [
       'patch-models',
+      'diagnostics-export',
       'patch-from-model',
       'patch-file-pick',
       'patch-file-import',

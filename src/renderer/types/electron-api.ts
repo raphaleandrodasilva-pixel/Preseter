@@ -235,6 +235,7 @@ export interface ElectronAPI {
   audioOpenLog: () => Promise<boolean>;
   /** Painel de diagnóstico: carga de áudio, memória, vozes e cache do motor. */
   engineDiagnostics: () => Promise<EngineDiagnostics>;
+  diagnosticsExport: () => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
   setPerformActive?: (active: boolean) => Promise<boolean>;
   powerProfileGet?: () => Promise<{ supported: boolean; profile: string | null; available: string[]; error?: string }>;
   powerProfileSet?: (profile: string) => Promise<{ supported: boolean; profile: string | null; available: string[]; error?: string }>;
