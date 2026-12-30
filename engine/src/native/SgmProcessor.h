@@ -9,9 +9,16 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
+#include <cstdint>
 #include <memory>
 
 struct b_whirl;
+
+namespace preseter
+{
+class MasterClock;
+}
 
 namespace preseter::native
 {
@@ -62,6 +69,8 @@ public:
     juce::String getSgmError() const { return loadError; }
     int getActiveVoices() const noexcept;
     juce::var describeSgm() const;
+    /** Relógio mestre do motor (BPM/posição do app) para o arpejador/gate. */
+    void setMasterClock (const MasterClock* clockToUse) noexcept { masterClock = clockToUse; }
 
     static constexpr int kPartCount = 4;
     static constexpr int kSoundParamCount = (int) sampler::sgmParamCount;
@@ -98,6 +107,35 @@ private:
         globalCount
     };
 
+    /** Arpejador/gate por parte (Off, Up, Down, Up/Down, Random, Tocado, Gate). */
+    enum class ArpParam
+    {
+        mode = 0,
+        rate,
+        octaves,
+        gate,
+        hold,
+        count
+    };
+
+    struct ArpState
+    {
+        std::array<std::uint8_t, 128> velocity {};   // 0 = fora do conjunto
+        std::array<bool, 128> physical {};
+        std::array<int, 128> order {};
+        int orderCount = 0;
+        std::array<int, 128> sounding {};
+        int soundingCount = 0;
+        int gateRemaining = 0;
+        long long lastStep = 0;
+        int stepCounter = 0;
+        int samplesSinceStep = 0;
+        bool running = false;
+        bool wasHold = false;
+        std::uint32_t rng = 0x9e3779b9u;
+        std::bitset<128> direct;                     // notas tocadas sem arp
+    };
+
     struct Svf
     {
         float ic1 = 0.0f, ic2 = 0.0f;
@@ -125,6 +163,8 @@ private:
         juce::MidiBuffer midi;
         std::array<std::atomic<float>*, kSoundParamCount> soundParams {};
         std::array<std::atomic<float>*, (int) LayerParam::count> layerParams {};
+        std::array<std::atomic<float>*, (int) ArpParam::count> arpParams {};
+        ArpState arp;
         std::array<juce::AudioProcessorParameter*, SamplerProcessor::paramCount> samplerParams {};
         std::atomic<int> program { -1 };
         std::atomic<int> loadedProgram { -1 };
@@ -163,6 +203,12 @@ private:
 
     juce::String partSoundName (int part, int param) const;
     juce::String partLayerName (int part, LayerParam param) const;
+    juce::String partArpName (int part, ArpParam param) const;
+    float partArpValue (int part, ArpParam param) const noexcept;
+    void runArp (Part& part, int partIndex, const juce::MidiBuffer& in, juce::MidiBuffer& out,
+                 int numSamples, double beatStart, double beatsPerSample);
+    static void releaseArpNotes (ArpState& arp, juce::MidiBuffer& out, int sample);
+    static void resetArp (ArpState& arp);
     static const char* globalName (int param);
     static int programFromNormalized (float value) noexcept;
     static float normalizedFromProgram (int program) noexcept;
@@ -203,6 +249,9 @@ private:
     std::atomic<bool> loaded { false };
     double currentSampleRate = 44100.0;
     float modWheel = 0.0f;
+    double freeBeat = 0.0;
+    const MasterClock* masterClock = nullptr;
+    juce::MidiBuffer arpInput;
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> masterDelayLine { 2 };
     juce::dsp::Reverb masterReverbDsp;

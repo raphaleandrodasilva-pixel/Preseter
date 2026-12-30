@@ -29,7 +29,37 @@ CATEGORIES = [
     'FX & Trilha',
     'Splits & Combos',
     'Ensembles Clássicos',
+    # Por último para não mudar o índice das performances que já existiam
+    # (concerts salvos guardam o número do preset).
+    'Synth · Arp & Gate',
 ]
+
+# Arpejador por parte (igual ao motor): modos e divisões.
+ARP_MODES = ['Off', 'Up', 'Down', 'Up/Down', 'Random', 'Tocado', 'Gate']
+ARP_RATES = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32']
+ARP_COUNT = 24
+
+# Efeitos gerais por categoria: reverb (quantidade, tipo 0 Room/1 Plate/2 Hall)
+# e delay (quantidade, ms, feedback). Piano/cordas/sopros em hall; EP, metais e
+# leads em plate; órgão, baixo e bateria em room curto; leads/pads/FX com eco.
+CATEGORY_FX = {
+    'Piano & Teclados': (0.14, 2, 0.0, 375, 0.3),
+    'Piano Elétrico': (0.12, 1, 0.1, 375, 0.25),
+    'Órgãos': (0.1, 0, 0.0, 375, 0.3),
+    'Cordas & Orquestra': (0.22, 2, 0.0, 375, 0.3),
+    'Metais': (0.14, 1, 0.0, 375, 0.3),
+    'Sopros': (0.16, 2, 0.06, 420, 0.25),
+    'Leads': (0.12, 1, 0.2, 375, 0.35),
+    'Pads & Atmosferas': (0.22, 2, 0.14, 500, 0.4),
+    'Baixo & Guitarra': (0.06, 0, 0.0, 375, 0.3),
+    'Étnicos': (0.16, 2, 0.06, 400, 0.25),
+    'Percussão & Malletes': (0.14, 1, 0.08, 250, 0.25),
+    'Bateria': (0.08, 0, 0.0, 375, 0.3),
+    'FX & Trilha': (0.26, 2, 0.2, 600, 0.45),
+    'Splits & Combos': (0.12, 1, 0.0, 375, 0.3),
+    'Ensembles Clássicos': (0.18, 2, 0.0, 375, 0.3),
+    'Synth · Arp & Gate': (0.14, 1, 0.16, 375, 0.35),
+}
 
 PER_CATEGORY = 40
 
@@ -83,8 +113,12 @@ def pick(family, i, curated=True, words=None, gm=None):
     return chosen[i % len(chosen)]
 
 
-def P(program, volume=0.0, pan=0.0, transpose=0, key=(0, 127), vel=(1, 127)):
+def P(program, volume=0.0, pan=0.0, transpose=0, key=(0, 127), vel=(1, 127), arp=None):
+    mode, rate, octaves = arp if arp else ('Off', '1/16', 1)
     return {
+        'arpMode': ARP_MODES.index(mode),
+        'arpRate': ARP_RATES.index(rate),
+        'arpOctaves': int(octaves),
         'program': program['index'],
         'volumeDb': round(float(volume), 1),
         'pan': round(float(pan), 2),
@@ -97,6 +131,39 @@ def P(program, volume=0.0, pan=0.0, transpose=0, key=(0, 127), vel=(1, 127)):
 
 
 def parts_for(category, i):
+    if category == 'Synth · Arp & Gate':
+        # k muda a cada volta pelos 8 modelos: troca timbres e divisão.
+        k = i // 8
+        mode = i % 8
+        pad = pick('pads', k * 3 + mode)
+        pad2 = pick('pads', k * 3 + mode + 4)
+        poly = gm((90, 81, 80)[k % 3])
+        lead = pick('leads', k * 3 + mode)
+        strings = pick('strings', k + mode, gm=STRINGS_LAYER)
+        choir = pick('strings', k + mode, words=['choir', 'voice', 'oohs', 'vox'])
+        synth_bass = gm(38 + (k % 2))
+        mallet = pick('mallets', k + mode, gm=(8, 9, 11, 12))
+        rate = ['1/16', '1/8', '1/16T', '1/8T'][k % 4]
+        if mode == 0:  # trance gate: o pad picotado no tempo (pads de ataque rápido)
+            return [P(pick('pads', k, gm=(88, 90, 91, 93)), -2, 0, arp=('Gate', rate, 1))]
+        if mode == 1:
+            return [P(poly, -3, -0.15, arp=('Gate', '1/8' if rate == '1/16' else '1/16', 1)),
+                    P(strings, -8, 0.2)]
+        if mode == 2:
+            return [P(lead, -3, 0.1, arp=('Up', rate, 2)), P(pad2, -9, -0.15)]
+        if mode == 3:
+            return [P(synth_bass, -3, 0, key=(0, 59), arp=('Up/Down', '1/16', 1)),
+                    P(pad, -4, 0, key=(60, 127))]
+        if mode == 4:
+            return [P(mallet, -4, 0.15, arp=('Up/Down', '1/8T' if rate != '1/8T' else '1/16', 2)),
+                    P(pad, -8, -0.1)]
+        if mode == 5:
+            return [P(poly, -4, 0.1, key=(48, 127), arp=('Random', '1/16', 2)),
+                    P(synth_bass, -3, 0, key=(0, 47))]
+        if mode == 6:
+            return [P(lead, -4, 0, arp=('Gate', rate, 1)), P(choir, -8, 0.2)]
+        return [P(pick('leads', k * 3 + 2), -3, -0.1, arp=('Tocado', '1/8', 2)), P(strings, -8, 0.2)]
+
     if category == 'Piano & Teclados':
         piano = pick('piano', i)
         strings = pick('strings', i, gm=STRINGS_LAYER)
@@ -459,7 +526,74 @@ THEMES = {
     'FX & Trilha': 'FX · ',
     'Splits & Combos': 'Split · ',
     'Ensembles Clássicos': 'Ens · ',
+    'Synth · Arp & Gate': 'Arp · ',
 }
+
+
+def arp_label(parts):
+    for part in parts:
+        if part['arpMode']:
+            mode = ARP_MODES[part['arpMode']]
+            return f'{mode} {ARP_RATES[part["arpRate"]]}'
+    return ''
+
+
+BASS_GM = range(32, 40)
+
+
+def mix(category, parts):
+    """Efeitos gerais da performance + ajuste de cada parte na mistura.
+
+    O espaço (reverb/delay) passa a vir dos efeitos gerais, então o reverb
+    próprio de cada parte cai pela metade; o baixo fica seco e comprimido e
+    as outras partes cortam grave para não embolar com ele; camadas de apoio
+    (mais baixas, mesma região) perdem um pouco de grave e brilho e ganham
+    profundidade, para o som principal ficar na frente.
+    """
+    reverb, reverb_type, delay, delay_ms, feedback = CATEGORY_FX[category]
+    families = [PROGRAMS[p['program']]['family'] for p in parts]
+    if len(parts) > 1 and category not in ('Pads & Atmosferas', 'FX & Trilha') \
+            and any(f in ('pads', 'fx') for f in families):
+        reverb += 0.03
+    fx = {'reverb': round(reverb, 3), 'reverbType': reverb_type, 'delay': round(delay, 3),
+          'delayMs': float(delay_ms), 'delayFeedback': round(feedback, 3)}
+
+    def is_bass(part, family):
+        gm_number = PROGRAMS[part['program']]['program']
+        return family == 'bass' and (gm_number in BASS_GM or part['keyHigh'] <= 59)
+
+    basses = [is_bass(p, f) for p, f in zip(parts, families)]
+    multi = len(parts) > 1
+    any_bass = multi and any(basses)
+    main = max(range(len(parts)), key=lambda k: (parts[k]['volumeDb'], -k))
+    main_part = parts[main]
+    for k, (part, family) in enumerate(zip(parts, families)):
+        reverb_scale = 0.5 if fx['reverb'] > 0 else 1.0
+        delay_scale = 0.4 if fx['delay'] > 0 and family != 'leads' else 1.0
+        eq_low = 0.0
+        eq_high = 0.0
+        comp = 0.0
+        if multi and basses[k]:
+            reverb_scale, delay_scale, comp, eq_high = 0.0, 0.0, 0.1, -2.0
+        elif any_bass:
+            eq_low -= 4.0
+        overlaps = part['keyLow'] <= main_part['keyHigh'] and part['keyHigh'] >= main_part['keyLow']
+        if multi and k != main and not basses[k] and overlaps \
+                and part['volumeDb'] <= main_part['volumeDb'] - 4:
+            eq_low -= 3.0
+            eq_high -= 1.5
+            reverb_scale = min(1.0, reverb_scale * 1.4)
+        if family == 'drums':
+            reverb_scale = min(reverb_scale, 0.5)
+            delay_scale = 0.0
+        if part['arpMode']:
+            delay_scale = min(delay_scale, 0.5)
+        part['reverbScale'] = round(reverb_scale, 3)
+        part['delayScale'] = round(delay_scale, 3)
+        part['eqLowDb'] = max(-9.0, eq_low)
+        part['eqHighDb'] = eq_high
+        part['compressorAdd'] = comp
+    return fx
 
 
 GLOBAL_SEEN = set()
@@ -470,6 +604,8 @@ def build():
     for category in CATEGORIES:
         used = set()
         count = len(ENSEMBLES) if category == 'Ensembles Clássicos' else PER_CATEGORY
+        if category == 'Synth · Arp & Gate':
+            count = ARP_COUNT
         if category == 'Bateria':
             count = len(BY_FAMILY['drums'])
         seen = set()
@@ -480,7 +616,9 @@ def build():
         while made < count and i < count * 6:
             i += 1
             parts = parts_for(category, i)
-            signature = tuple((x['program'], x['transpose'], x['keyLow'], x['keyHigh'], x['velLow'], x['velHigh']) for x in parts)
+            signature = tuple((x['program'], x['transpose'], x['keyLow'], x['keyHigh'], x['velLow'], x['velHigh'])
+                              + ((x['arpMode'], x['arpRate'], x['arpOctaves']) if x['arpMode'] else ())
+                              for x in parts)
             if signature in seen or (category != 'Ensembles Clássicos' and signature in GLOBAL_SEEN):
                 continue
             seen.add(signature)
@@ -495,6 +633,8 @@ def build():
                 base = THEMES[category] + ' + '.join(names[:2])
                 if len(parts) >= 3:
                     base += f' ({len(parts)} camadas)'
+                if arp_label(parts):
+                    base += f' · {arp_label(parts)}'
             name = base.strip()
             if name in used:
                 base = f'{THEMES[category]}{names[0]}'
@@ -514,6 +654,7 @@ def build():
                 'name': name,
                 'category': category,
                 'parts': parts,
+                'fx': mix(category, parts),
             })
     return performances
 
@@ -540,6 +681,26 @@ def write_ts(performances):
         '  keyHigh: number;',
         '  velLow: number;',
         '  velHigh: number;',
+        '  /** Arpejador da parte: índice em SGM_ARP_MODES (0 = desligado). */',
+        '  arpMode: number;',
+        '  /** Índice em SGM_ARP_RATES. */',
+        '  arpRate: number;',
+        '  arpOctaves: number;',
+        '  /** Mixagem da parte: escala do reverb/delay próprios e ajustes de EQ (dB) e compressor. */',
+        '  reverbScale: number;',
+        '  delayScale: number;',
+        '  eqLowDb: number;',
+        '  eqHighDb: number;',
+        '  compressorAdd: number;',
+        '}',
+        '',
+        'export interface SgmPerformanceFx {',
+        '  reverb: number;',
+        '  /** 0 Room, 1 Plate, 2 Hall. */',
+        '  reverbType: number;',
+        '  delay: number;',
+        '  delayMs: number;',
+        '  delayFeedback: number;',
         '}',
         '',
         'export interface SgmPerformance {',
@@ -547,7 +708,11 @@ def write_ts(performances):
         '  name: string;',
         '  category: string;',
         '  parts: SgmPerformancePart[];',
+        '  fx: SgmPerformanceFx;',
         '}',
+        '',
+        'export const SGM_ARP_MODES: string[] = [' + ', '.join(ts_string(m) for m in ARP_MODES) + '];',
+        'export const SGM_ARP_RATES: string[] = [' + ', '.join(ts_string(r) for r in ARP_RATES) + '];',
         '',
         'export const SGM_PERFORMANCE_CATEGORIES: string[] = [',
     ]
@@ -559,13 +724,21 @@ def write_ts(performances):
         f'export const SGM_PERFORMANCES: SgmPerformance[] = [',
     ])
     for perf in performances:
-        lines.append(f'  {{ id: {ts_string(perf["id"])}, name: {ts_string(perf["name"])}, category: {ts_string(perf["category"])}, parts: [')
+        fx = perf['fx']
+        lines.append(f'  {{ id: {ts_string(perf["id"])}, name: {ts_string(perf["name"])}, category: {ts_string(perf["category"])}, '
+                     f'fx: {{ reverb: {fx["reverb"]}, reverbType: {fx["reverbType"]}, delay: {fx["delay"]}, '
+                     f'delayMs: {fx["delayMs"]:.0f}, delayFeedback: {fx["delayFeedback"]} }}, parts: [')
         for part in perf['parts']:
             lines.append(
                 '    { program: %d, volumeDb: %.1f, pan: %.2f, transpose: %d, '
-                'keyLow: %d, keyHigh: %d, velLow: %d, velHigh: %d },'
+                'keyLow: %d, keyHigh: %d, velLow: %d, velHigh: %d, '
+                'arpMode: %d, arpRate: %d, arpOctaves: %d, '
+                'reverbScale: %g, delayScale: %g, eqLowDb: %g, eqHighDb: %g, compressorAdd: %g },'
                 % (part['program'], part['volumeDb'], part['pan'], part['transpose'],
-                   part['keyLow'], part['keyHigh'], part['velLow'], part['velHigh'])
+                   part['keyLow'], part['keyHigh'], part['velLow'], part['velHigh'],
+                   part['arpMode'], part['arpRate'], part['arpOctaves'],
+                   part['reverbScale'], part['delayScale'], part['eqLowDb'], part['eqHighDb'],
+                   part['compressorAdd'])
             )
         lines.append('  ] },')
     lines.extend([
@@ -595,6 +768,14 @@ def write_h(performances):
         '    int keyHigh;',
         '    int velLow;',
         '    int velHigh;',
+        '    int arpMode;',
+        '    int arpRate;',
+        '    int arpOctaves;',
+        '    float reverbScale;',
+        '    float delayScale;',
+        '    float eqLowDb;',
+        '    float eqHighDb;',
+        '    float compressorAdd;',
         '};',
         '',
         'struct SgmPerformanceInfo',
@@ -602,6 +783,11 @@ def write_h(performances):
         '    const char* name;',
         '    int partCount;',
         '    SgmPerformancePart parts[4];',
+        '    float reverb;',
+        '    int reverbType;',
+        '    float delay;',
+        '    float delayMs;',
+        '    float delayFeedback;',
         '};',
         '',
         'inline constexpr SgmPerformanceInfo kSgmPerformances[] = {',
@@ -614,13 +800,17 @@ def write_h(performances):
             if idx < len(parts):
                 p = parts[idx]
                 out.append(
-                    '        { %d, %.1ff, %.2ff, %d, %d, %d, %d, %d },' % (
+                    '        { %d, %.1ff, %.2ff, %d, %d, %d, %d, %d, %d, %d, %d, %.3ff, %.3ff, %.1ff, %.1ff, %.3ff },' % (
                         p['program'], p['volumeDb'], p['pan'], p['transpose'],
-                        p['keyLow'], p['keyHigh'], p['velLow'], p['velHigh'])
+                        p['keyLow'], p['keyHigh'], p['velLow'], p['velHigh'],
+                        p['arpMode'], p['arpRate'], p['arpOctaves'],
+                        p['reverbScale'], p['delayScale'], p['eqLowDb'], p['eqHighDb'], p['compressorAdd'])
                 )
             else:
-                out.append('        { -1, 0.0f, 0.0f, 0, 0, 127, 1, 127 },')
-        out.append('    } },')
+                out.append('        { -1, 0.0f, 0.0f, 0, 0, 127, 1, 127, 0, 3, 1, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f },')
+        fx = perf['fx']
+        out.append('    }, %.3ff, %d, %.3ff, %.1ff, %.3ff },' % (
+            fx['reverb'], fx['reverbType'], fx['delay'], fx['delayMs'], fx['delayFeedback']))
     out.extend([
         '};',
         '',

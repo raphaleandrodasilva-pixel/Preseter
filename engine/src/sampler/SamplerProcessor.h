@@ -84,6 +84,14 @@ public:
     {
         pitchBendRangeSemitones.store (juce::jlimit (0.0f, 24.0f, semitones));
     }
+    /** Limite do release (s) ao soltar a nota; 0 = sem limite. O SGM usa no
+        arpejador/gate para cada passo soltar mesmo em pads de release longo. */
+    void setReleaseCap (float seconds) noexcept { releaseCap.store (seconds, std::memory_order_relaxed); }
+    float cappedRelease (float seconds) const noexcept
+    {
+        const float cap = releaseCap.load (std::memory_order_relaxed);
+        return cap > 0.0f && seconds > cap ? cap : seconds;
+    }
     /** Profundidade do vibrato pelo CC1 (modulação) em cents; 0 = sem vibrato do CC1. */
     void setModWheelVibratoCents (float cents) noexcept
     {
@@ -231,6 +239,8 @@ private:
     bool pendingRelease[128] {};
     juce::int64 sampleClock = 0;
     juce::Random random;
+
+    std::atomic<float> releaseCap { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SamplerProcessor)
 };

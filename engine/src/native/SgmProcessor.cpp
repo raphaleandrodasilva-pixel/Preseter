@@ -1,4 +1,5 @@
 #include "SgmProcessor.h"
+#include "../MasterClock.h"
 
 #include <cmath>
 
@@ -38,6 +39,19 @@ constexpr const char* kGlobalNames[] = {
 };
 static_assert ((int) (sizeof (kGlobalNames) / sizeof (kGlobalNames[0])) == 11);
 
+constexpr const char* kArpSuffix[] = {
+    "Arp Mode", "Arp Rate", "Arp Octaves", "Arp Gate", "Arp Hold",
+};
+constexpr int kArpParamCount = (int) (sizeof (kArpSuffix) / sizeof (kArpSuffix[0]));
+// Modos: Off, Up, Down, Up/Down, Random, Tocado (ordem em que foi tocado), Gate.
+constexpr int kArpModeCount = 7;
+constexpr int kArpModeGate = 6;
+// Divisões: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32 (em batidas de semínima).
+constexpr double kArpRateBeats[] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
+constexpr int kArpRateCount = (int) (sizeof (kArpRateBeats) / sizeof (kArpRateBeats[0]));
+constexpr float kDefaultArpRateNorm = 3.0f / 5.0f; // 1/16
+constexpr float kDefaultArpGateNorm = 0.5f;        // 55% do passo
+
 constexpr float kDefaultVolumeNorm = 0.8333333f; // 0 dB numa escala -60..+12 dB
 constexpr float kDefaultPanNorm = 0.5f;
 constexpr float kDefaultWidthNorm = 0.5f;        // largura 1.0
@@ -71,6 +85,20 @@ juce::String SgmProcessor::partLayerName (int part, LayerParam param) const
 {
     return juce::String (kPartLetters[juce::jlimit (0, 3, part)])
          + " " + kLayerSuffix[juce::jlimit (0, kLayerCount - 1, (int) param)];
+}
+
+juce::String SgmProcessor::partArpName (int part, ArpParam param) const
+{
+    return juce::String (kPartLetters[juce::jlimit (0, 3, part)])
+         + " " + kArpSuffix[juce::jlimit (0, kArpParamCount - 1, (int) param)];
+}
+
+float SgmProcessor::partArpValue (int part, ArpParam param) const noexcept
+{
+    if (part < 0 || part >= kPartCount || (int) param < 0 || (int) param >= kArpParamCount)
+        return 0.0f;
+    const auto* value = parts[(size_t) part].arpParams[(size_t) param];
+    return value != nullptr ? value->load() : 0.0f;
 }
 
 const char* SgmProcessor::globalName (int param)
@@ -117,6 +145,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout SgmProcessor::createLayout()
     add ("Master Delay", 0.0f);
     add ("Master Delay Time", kDefaultDelayTimeNorm);
     add ("Master Delay Feedback", kDefaultDelayFeedbackNorm);
+
+    // Arpejador/gate por parte: no fim da lista para não mudar os índices
+    // dos parâmetros que já existiam (mapeamentos MIDI salvos).
+    for (int p = 0; p < kPartCount; ++p)
+    {
+        const juce::String letter (kPartLetters[p]);
+        add (letter + " Arp Mode", 0.0f);
+        add (letter + " Arp Rate", kDefaultArpRateNorm);
+        add (letter + " Arp Octaves", 0.0f);
+        add (letter + " Arp Gate", kDefaultArpGateNorm);
+        add (letter + " Arp Hold", 0.0f);
+    }
     return layout;
 }
 
@@ -205,6 +245,8 @@ SgmProcessor::SgmProcessor()
         for (int i = 0; i < kLayerCount; ++i)
             part.layerParams[(size_t) i] = apvts.getRawParameterValue (
                 partLayerName (p, (LayerParam) i));
+        for (int i = 0; i < kArpParamCount; ++i)
+            part.arpParams[(size_t) i] = apvts.getRawParameterValue (partArpName (p, (ArpParam) i));
         part.program.store (p == 0 ? 0 : -1);
         part.family.store ((int) sampler::kSgmPrograms[0].family);
     }
@@ -305,6 +347,12 @@ void SgmProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     masterReverbDsp.prepare (spec);
     masterReverbDsp.reset();
     modWheel = 0.0f;
+    arpInput.ensureSize (4096);
+    for (auto& part : parts)
+    {
+        part.midi.ensureSize (4096);
+        resetArp (part.arp);
+    }
 
     for (int p = 0; p < kPartCount; ++p)
         syncPartSamplerParameters (p);
@@ -540,6 +588,15 @@ void SgmProcessor::setCurrentProgram (int index)
         setParamNormalized (globalName (GlobalParam::mode), 0.0f);
         setParamNormalized (partLayerName (0, LayerParam::enabled), 1.0f);
         setParamNormalized (partLayerName (0, LayerParam::program), normalizedFromProgram (index));
+        // Programa toca com os próprios efeitos: os gerais e o arpejador que
+        // vieram de uma performance não ficam ligados por baixo.
+        setParamNormalized (globalName (GlobalParam::masterReverb), 0.0f);
+        setParamNormalized (globalName (GlobalParam::masterDelay), 0.0f);
+        for (int p = 0; p < kPartCount; ++p)
+        {
+            setParamNormalized (partArpName (p, ArpParam::mode), 0.0f);
+            setParamNormalized (partArpName (p, ArpParam::hold), 0.0f);
+        }
         loadingPreset = false;
         setPartProgram (0, index, true, true);
         return;
@@ -561,11 +618,14 @@ void SgmProcessor::loadPerformance (int performanceIndex)
     setParamNormalized (globalName (GlobalParam::masterWidth), kDefaultWidthNorm);
     setParamNormalized (globalName (GlobalParam::masterTranspose), kDefaultTransposeNorm);
     setParamNormalized (globalName (GlobalParam::masterFine), kDefaultFineNorm);
-    setParamNormalized (globalName (GlobalParam::masterReverb), 0.0f);
-    setParamNormalized (globalName (GlobalParam::masterReverbType), kDefaultReverbTypeNorm);
-    setParamNormalized (globalName (GlobalParam::masterDelay), 0.0f);
-    setParamNormalized (globalName (GlobalParam::masterDelayTime), kDefaultDelayTimeNorm);
-    setParamNormalized (globalName (GlobalParam::masterDelayFeedback), kDefaultDelayFeedbackNorm);
+    // Efeitos gerais da performance (receita por categoria/combinação).
+    setParamNormalized (globalName (GlobalParam::masterReverb), performance.reverb);
+    setParamNormalized (globalName (GlobalParam::masterReverbType),
+                        (float) juce::jlimit (0, 2, performance.reverbType) / 2.0f);
+    setParamNormalized (globalName (GlobalParam::masterDelay), performance.delay);
+    setParamNormalized (globalName (GlobalParam::masterDelayTime),
+                        juce::jlimit (0.0f, 1.0f, (performance.delayMs - 60.0f) / 740.0f));
+    setParamNormalized (globalName (GlobalParam::masterDelayFeedback), performance.delayFeedback);
 
     for (int p = 0; p < kPartCount; ++p)
     {
@@ -586,6 +646,40 @@ void SgmProcessor::loadPerformance (int performanceIndex)
             const auto family = sampler::kSgmPrograms[src.program].family;
             parts[(size_t) p].family.store ((int) family);
             applyPartProgramDefaults (p, src.program);
+
+            // Mixagem da parte dentro da performance: o espaço comum vem do
+            // reverb/delay gerais; EQ e compressão abrem lugar para cada parte.
+            const auto scaleSound = [this, p] (int param, float scale)
+            {
+                setParamNormalized (partSoundName (p, param), partSoundValue (p, param) * scale);
+            };
+            const auto offsetSound = [this, p] (int param, float offset)
+            {
+                setParamNormalized (partSoundName (p, param), partSoundValue (p, param) + offset);
+            };
+            scaleSound (sampler::sgmReverb, src.reverbScale);
+            scaleSound (sampler::sgmDelay, src.delayScale);
+            offsetSound (sampler::sgmEqLow, src.eqLowDb / 24.0f);
+            offsetSound (sampler::sgmEqHigh, src.eqHighDb / 24.0f);
+            offsetSound (sampler::sgmCompressor, src.compressorAdd);
+            if (src.arpMode != 0)
+            {
+                // Com arp/gate cada passo precisa soltar: release curto e
+                // ataque rápido, senão as notas repetidas se emendam.
+                setParamNormalized (partSoundName (p, sampler::sgmRelease),
+                                    juce::jmin (partSoundValue (p, sampler::sgmRelease), 0.06f));
+                setParamNormalized (partSoundName (p, sampler::sgmAttack),
+                                    juce::jmin (partSoundValue (p, sampler::sgmAttack), 0.02f));
+            }
+
+            setParamNormalized (partArpName (p, ArpParam::mode),
+                                (float) juce::jlimit (0, kArpModeCount - 1, src.arpMode) / (float) (kArpModeCount - 1));
+            setParamNormalized (partArpName (p, ArpParam::rate),
+                                (float) juce::jlimit (0, kArpRateCount - 1, src.arpRate) / (float) (kArpRateCount - 1));
+            setParamNormalized (partArpName (p, ArpParam::octaves),
+                                (float) juce::jlimit (0, 3, src.arpOctaves - 1) / 3.0f);
+            setParamNormalized (partArpName (p, ArpParam::gate), kDefaultArpGateNorm);
+            setParamNormalized (partArpName (p, ArpParam::hold), 0.0f);
         }
         else
         {
@@ -603,6 +697,11 @@ void SgmProcessor::loadPerformance (int performanceIndex)
             const auto family = sampler::kSgmPrograms[0].family;
             parts[(size_t) p].family.store ((int) family);
             applyPartProgramDefaults (p, 0);
+            setParamNormalized (partArpName (p, ArpParam::mode), 0.0f);
+            setParamNormalized (partArpName (p, ArpParam::rate), kDefaultArpRateNorm);
+            setParamNormalized (partArpName (p, ArpParam::octaves), 0.0f);
+            setParamNormalized (partArpName (p, ArpParam::gate), kDefaultArpGateNorm);
+            setParamNormalized (partArpName (p, ArpParam::hold), 0.0f);
             parts[(size_t) p].loadedProgram.store (-1);
         }
     }
@@ -1253,6 +1352,30 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
     auto* outL = audio.getWritePointer (0);
     auto* outR = audio.getNumChannels() > 1 ? audio.getWritePointer (1) : nullptr;
 
+    // Relógio do arpejador: o BPM do app; com o transporte tocando segue a
+    // posição do host, parado usa um relógio próprio que nunca para (as
+    // partes com a mesma divisão ficam em fase entre si).
+    double bpm = 120.0;
+    double beatStart = freeBeat;
+    if (masterClock != nullptr)
+    {
+        bpm = juce::jlimit (20.0, 300.0, masterClock->tempoAtBlockStart());
+        if (masterClock->isPlayingAtBlockStart())
+            beatStart = masterClock->ppqAtBlockStart();
+    }
+    else if (auto* head = getPlayHead())
+        if (auto position = head->getPosition())
+        {
+            bpm = juce::jlimit (20.0, 300.0, position->getBpm().orFallback (120.0));
+            if (position->getIsPlaying())
+                if (auto ppq = position->getPpqPosition())
+                    beatStart = *ppq;
+        }
+    const double beatsPerSample = bpm / 60.0 / juce::jmax (1.0, currentSampleRate);
+    freeBeat += beatsPerSample * (double) numSamples;
+    if (freeBeat > 1.0e9)
+        freeBeat = 0.0;
+
     for (int p = 0; p < kPartCount; ++p)
     {
         auto& P = parts[(size_t) p];
@@ -1268,6 +1391,7 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
             if (P.wasActive && P.sampler != nullptr)
                 P.sampler->panicNow();
             P.wasActive = false;
+            resetArp (P.arp);
             continue;
         }
 
@@ -1281,7 +1405,7 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
 
         syncPartSamplerParameters (p);
 
-        P.midi.clear();
+        arpInput.clear();
         const int keyLo = juce::jlimit (0, 127, layerKeyLow (partLayerValue (p, LayerParam::keyLow)));
         const int keyHi = juce::jlimit (0, 127, layerKeyHigh (partLayerValue (p, LayerParam::keyHigh)));
         const int velLo = layerVelLow (partLayerValue (p, LayerParam::velLow));
@@ -1311,8 +1435,12 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
                 include = true;
             }
             if (include)
-                P.midi.addEvent (message, metadata.samplePosition);
+                arpInput.addEvent (message, metadata.samplePosition);
         }
+        P.midi.clear();
+        runArp (P, p, arpInput, P.midi, numSamples, beatStart, beatsPerSample);
+        // Com arp/gate ligado cada passo solta rápido (60 ms no máximo).
+        P.sampler->setReleaseCap (partArpValue (p, ArpParam::mode) * (float) (kArpModeCount - 1) >= 0.5f ? 0.06f : 0.0f);
 
         // Visão exata do bloco atual (o buffer interno pode ser maior que o bloco).
         juce::AudioBuffer<float> partView (partBuffer.getArrayOfWritePointers(), 2, numSamples);
@@ -1337,6 +1465,253 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
 
     midi.clear();
     processMasterEffects (audio, numSamples);
+}
+
+// ---------------------------------------------------------------------------
+// Arpejador / gate por parte
+// ---------------------------------------------------------------------------
+void SgmProcessor::releaseArpNotes (ArpState& arp, juce::MidiBuffer& out, int sample)
+{
+    for (int i = 0; i < arp.soundingCount; ++i)
+        out.addEvent (juce::MidiMessage::noteOff (1, arp.sounding[(size_t) i]), sample);
+    arp.soundingCount = 0;
+    arp.gateRemaining = 0;
+}
+
+void SgmProcessor::resetArp (ArpState& arp)
+{
+    const auto seed = arp.rng;
+    arp = ArpState {};
+    arp.rng = seed;
+}
+
+void SgmProcessor::runArp (Part& part, int partIndex, const juce::MidiBuffer& in, juce::MidiBuffer& out,
+                           int numSamples, double beatStart, double beatsPerSample)
+{
+    auto& A = part.arp;
+    const int mode = juce::jlimit (0, kArpModeCount - 1,
+                                   juce::roundToInt (partArpValue (partIndex, ArpParam::mode) * (float) (kArpModeCount - 1)));
+    if (mode == 0)
+    {
+        // Sem arp: passa tudo e lembra das notas diretas (para soltar certo
+        // se o arp for ligado com a tecla ainda apertada).
+        if (A.running || A.soundingCount > 0 || A.orderCount > 0)
+        {
+            releaseArpNotes (A, out, 0);
+            const auto direct = A.direct;
+            resetArp (A);
+            A.direct = direct;
+        }
+        for (const auto metadata : in)
+        {
+            const auto message = metadata.getMessage();
+            if (message.isNoteOn())
+                A.direct.set ((size_t) message.getNoteNumber());
+            else if (message.isNoteOff())
+                A.direct.reset ((size_t) message.getNoteNumber());
+            out.addEvent (message, metadata.samplePosition);
+        }
+        return;
+    }
+
+    const bool hold = partArpValue (partIndex, ArpParam::hold) >= 0.5f;
+    const int rate = juce::jlimit (0, kArpRateCount - 1,
+                                   juce::roundToInt (partArpValue (partIndex, ArpParam::rate) * (float) (kArpRateCount - 1)));
+    const double beatsPerStep = kArpRateBeats[rate];
+    const int octaves = 1 + juce::jlimit (0, 3, juce::roundToInt (partArpValue (partIndex, ArpParam::octaves) * 3.0f));
+    const float gateFraction = 0.1f + 0.9f * juce::jlimit (0.0f, 1.0f, partArpValue (partIndex, ArpParam::gate));
+    const double stepSamples = beatsPerStep / juce::jmax (1.0e-9, beatsPerSample);
+    const int gateSamples = juce::jmax (1, (int) (stepSamples * (double) gateFraction));
+
+    const auto removeNote = [&A] (int note)
+    {
+        if (A.velocity[(size_t) note] == 0)
+            return;
+        A.velocity[(size_t) note] = 0;
+        for (int i = 0; i < A.orderCount; ++i)
+            if (A.order[(size_t) i] == note)
+            {
+                for (int j = i + 1; j < A.orderCount; ++j)
+                    A.order[(size_t) (j - 1)] = A.order[(size_t) j];
+                --A.orderCount;
+                break;
+            }
+    };
+    const auto clearSet = [&A, &removeNote]
+    {
+        while (A.orderCount > 0)
+            removeNote (A.order[0]);
+    };
+    if (A.wasHold && ! hold)
+        for (int note = 0; note < 128; ++note)
+            if (! A.physical[(size_t) note])
+                removeNote (note);
+    A.wasHold = hold;
+
+    const auto fireStep = [&] (int sample)
+    {
+        releaseArpNotes (A, out, sample);
+        if (A.orderCount <= 0)
+            return;
+        const auto play = [&] (int note, int velocity)
+        {
+            if (note < 0 || note > 127 || A.soundingCount >= 128)
+                return;
+            out.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) juce::jlimit (1, 127, velocity)), sample);
+            A.sounding[(size_t) A.soundingCount++] = note;
+        };
+        if (mode == kArpModeGate)
+        {
+            // Gate: repete o acorde segurado no tempo (note repeat).
+            for (int i = 0; i < A.orderCount; ++i)
+                play (A.order[(size_t) i], A.velocity[(size_t) A.order[(size_t) i]]);
+        }
+        else
+        {
+            std::array<int, 128> base {};
+            int baseCount = 0;
+            if (mode == 5)
+            {
+                for (int i = 0; i < A.orderCount; ++i)
+                    base[(size_t) baseCount++] = A.order[(size_t) i];
+            }
+            else
+            {
+                for (int note = 0; note < 128; ++note)
+                    if (A.velocity[(size_t) note] > 0)
+                        base[(size_t) baseCount++] = note;
+            }
+            std::array<int, 512> sequence {};
+            int length = 0;
+            for (int o = 0; o < octaves; ++o)
+                for (int i = 0; i < baseCount; ++i)
+                    if (base[(size_t) i] + 12 * o <= 127)
+                        sequence[(size_t) length++] = base[(size_t) i] + 12 * o;
+            if (length <= 0)
+                return;
+            int index = 0;
+            const int c = A.stepCounter;
+            switch (mode)
+            {
+                case 1: index = c % length; break;
+                case 2: index = length - 1 - (c % length); break;
+                case 3:
+                {
+                    const int period = juce::jmax (1, 2 * length - 2);
+                    const int k = c % period;
+                    index = length == 1 ? 0 : (k < length ? k : period - k);
+                    break;
+                }
+                case 4:
+                    A.rng = A.rng * 1664525u + 1013904223u;
+                    index = (int) ((A.rng >> 8) % (std::uint32_t) length);
+                    break;
+                default: index = c % length; break;
+            }
+            const int note = sequence[(size_t) index];
+            int velocity = 100;
+            for (int i = 0; i < baseCount; ++i)
+                if ((note - base[(size_t) i]) % 12 == 0 && note >= base[(size_t) i])
+                {
+                    velocity = A.velocity[(size_t) base[(size_t) i]];
+                    break;
+                }
+            play (note, velocity);
+        }
+        ++A.stepCounter;
+        A.gateRemaining = gateSamples;
+        A.samplesSinceStep = 0;
+    };
+    // Acorde que chega espalhado (teclas com poucos ms de diferença) entra no
+    // passo que acabou de tocar, em vez de esperar o próximo.
+    const int strumWindow = (int) (0.03 * currentSampleRate);
+
+    auto it = in.begin();
+    const auto end = in.end();
+    for (int i = 0; i < numSamples; ++i)
+    {
+        while (it != end && (*it).samplePosition <= i)
+        {
+            const auto message = (*it).getMessage();
+            ++it;
+            if (message.isNoteOn())
+            {
+                const int note = message.getNoteNumber();
+                bool anyPhysical = false;
+                for (bool down : A.physical)
+                    anyPhysical = anyPhysical || down;
+                if (hold && ! anyPhysical)
+                    clearSet(); // latch: nova mão substitui o acorde preso
+                A.physical[(size_t) note] = true;
+                if (A.velocity[(size_t) note] == 0)
+                    A.order[(size_t) A.orderCount++] = note;
+                A.velocity[(size_t) note] = (std::uint8_t) juce::jlimit (1, 127, (int) message.getVelocity());
+                if (! A.running)
+                {
+                    A.running = true;
+                    A.stepCounter = 0;
+                    A.lastStep = (long long) std::floor ((beatStart + beatsPerSample * i) / beatsPerStep + 1.0e-9);
+                    fireStep (i);
+                }
+                else if (mode == kArpModeGate && A.gateRemaining > 0 && A.samplesSinceStep < strumWindow
+                         && A.soundingCount < 128)
+                {
+                    bool already = false;
+                    for (int k = 0; k < A.soundingCount; ++k)
+                        already = already || A.sounding[(size_t) k] == note;
+                    if (! already)
+                    {
+                        out.addEvent (juce::MidiMessage::noteOn (1, note, A.velocity[(size_t) note]), i);
+                        A.sounding[(size_t) A.soundingCount++] = note;
+                    }
+                }
+            }
+            else if (message.isNoteOff())
+            {
+                const int note = message.getNoteNumber();
+                if (A.direct.test ((size_t) note))
+                {
+                    A.direct.reset ((size_t) note);
+                    out.addEvent (message, i);
+                    continue;
+                }
+                A.physical[(size_t) note] = false;
+                if (! hold)
+                    removeNote (note);
+            }
+            else if (message.isAllNotesOff() || message.isAllSoundOff())
+            {
+                releaseArpNotes (A, out, i);
+                resetArp (A);
+                out.addEvent (message, i);
+            }
+            else
+            {
+                out.addEvent (message, i);
+            }
+        }
+
+        if (A.samplesSinceStep < (1 << 30))
+            ++A.samplesSinceStep;
+        if (A.gateRemaining > 0 && --A.gateRemaining == 0)
+            releaseArpNotes (A, out, i);
+
+        if (A.running)
+        {
+            if (A.orderCount <= 0)
+            {
+                A.running = false;
+                releaseArpNotes (A, out, i);
+                continue;
+            }
+            const auto step = (long long) std::floor ((beatStart + beatsPerSample * i) / beatsPerStep + 1.0e-9);
+            if (step != A.lastStep)
+            {
+                A.lastStep = step;
+                fireStep (i);
+            }
+        }
+    }
 }
 
 void SgmProcessor::processBlockBypassed (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)

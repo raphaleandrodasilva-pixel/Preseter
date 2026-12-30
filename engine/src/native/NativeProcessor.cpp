@@ -1886,6 +1886,8 @@ void NativeProcessor::setMasterClock (const MasterClock* clockToUse)
     masterClock = clockToUse;
     if (drumSequencer != nullptr)
         drumSequencer->setMasterClock (clockToUse);
+    if (auto* sgm = dynamic_cast<SgmProcessor*> (delegatedProcessor.get()))
+        sgm->setMasterClock (clockToUse);
 }
 
 void NativeProcessor::setDrumSequencerEnabled (bool shouldBeEnabled)

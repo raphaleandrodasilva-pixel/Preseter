@@ -776,7 +776,7 @@ void SamplerProcessor::startRegionVoice (int r, int note, int channel, float vel
     voice.envelope.start (region.attack + (oneShot ? 0.0f : attackAdd),
                           region.decay + (oneShot ? 0.0f : decayAdd),
                           juce::jlimit (0.0f, 1.0f, oneShot ? region.sustain : region.sustain * sustainScale),
-                          region.release + (oneShot ? 0.0f : releaseAdd),
+                          oneShot ? region.release : cappedRelease (region.release + releaseAdd),
                           currentSampleRate);
 }
 
@@ -812,7 +812,7 @@ void SamplerProcessor::releaseNote (int note, int channel)
             voice.sustained = true;
             continue;
         }
-        voice.envelope.noteOff (region.release + values[ParamIndex::release].load(), currentSampleRate);
+        voice.envelope.noteOff (cappedRelease (region.release + values[ParamIndex::release].load()), currentSampleRate);
     }
 }
 
@@ -830,7 +830,7 @@ void SamplerProcessor::releaseAll (bool sustainedOnly)
         if (voice.regionIndex >= 0 && voice.regionIndex < (int) regions.size())
         {
             const auto& region = regions[(size_t) voice.regionIndex];
-            voice.envelope.noteOff (region.release + values[ParamIndex::release].load(), currentSampleRate);
+            voice.envelope.noteOff (cappedRelease (region.release + values[ParamIndex::release].load()), currentSampleRate);
         }
         voice.sustained = false;
     }

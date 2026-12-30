@@ -9,10 +9,13 @@
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { createInterface } from 'readline';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validateEngineResult } from '../shared/engine-validate';
+import { SGM_PROGRAMS } from '../shared/sgm-programs';
+import { SGM_PERFORMANCES } from '../shared/sgm-performances';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const ENGINE = process.env.PRESETER_ENGINE
@@ -217,4 +220,38 @@ describe.skipIf(!ENABLED)('motor (integração)', () => {
     expect((await engine.request('ping')).pong).toBe(true);
     await engine.request('unload', { layerId: 'empty' });
   }, 60_000);
+
+  // Precisa da biblioteca SGM-V2.01 (PRESETER_SOUNDS ou ~/PreseterSons).
+  const SGM_FILE = path.join(process.env.PRESETER_SOUNDS || path.join(os.homedir(), 'PreseterSons'), 'Archive/SGM/SGM-V2.01.sf2');
+  it.skipIf(!fs.existsSync(SGM_FILE))('SGM: performance de arp liga arp/FX gerais, salva e programa volta limpo', async () => {
+    await engine.request('load', { plugin: 'preseter.sgm', layerId: 'sgm', samplePath: SGM_FILE }, 120_000);
+    const arpIndex = SGM_PERFORMANCES.findIndex((item) => item.parts.some((part) => part.arpMode > 0));
+    expect(arpIndex).toBeGreaterThan(0);
+    const perf = SGM_PERFORMANCES[arpIndex];
+    await engine.request('setProgram', { layerId: 'sgm', index: SGM_PROGRAMS.length + arpIndex });
+    const value = (list: Awaited<ReturnType<typeof paramsOf>>, name: string) => list.find((item) => item.name === name)?.value ?? NaN;
+    let params = await paramsOf(engine, 'sgm');
+    expect(value(params, 'A Arp Mode')).toBeCloseTo(perf.parts[0].arpMode / 6, 3);
+    expect(value(params, 'Master Reverb')).toBeCloseTo(perf.fx.reverb, 3);
+    expect(value(params, 'Master Delay')).toBeCloseTo(perf.fx.delay, 3);
+
+    const hold = params.find((item) => item.name === 'B Arp Hold');
+    await engine.request('setParam', { layerId: 'sgm', index: hold?.index, value: 1 });
+    const state = await engine.request('getState', { layerId: 'sgm' });
+    await engine.request('load', { plugin: 'preseter.sgm', layerId: 'sgm2', samplePath: SGM_FILE }, 120_000);
+    await engine.request('setState', { layerId: 'sgm2', data: state.data });
+    const restored = await paramsOf(engine, 'sgm2');
+    for (const name of ['A Arp Mode', 'A Arp Rate', 'B Arp Hold', 'Master Reverb', 'Master Delay Time']) {
+      expect(value(restored, name), name).toBeCloseTo(value(await paramsOf(engine, 'sgm'), name), 3);
+    }
+
+    await engine.request('setProgram', { layerId: 'sgm', index: 0 });
+    params = await paramsOf(engine, 'sgm');
+    expect(value(params, 'A Arp Mode')).toBe(0);
+    expect(value(params, 'B Arp Hold')).toBe(0);
+    expect(value(params, 'Master Reverb')).toBe(0);
+    expect(value(params, 'Master Delay')).toBe(0);
+    await engine.request('unload', { layerId: 'sgm' });
+    await engine.request('unload', { layerId: 'sgm2' });
+  }, 300_000);
 });

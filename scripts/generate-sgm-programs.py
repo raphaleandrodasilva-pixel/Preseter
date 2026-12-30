@@ -143,6 +143,66 @@ PROGRAM_OVERRIDES = {
     **{n: {'Cutoff': 1.0, 'Chorus': 0.0, 'Delay': 0.0, 'Reverb': 0.06} for n in range(120, 128)},
     # Percussão 112-119: ambiência curta.
     **{n: {'Compressor': 0.15, 'Reverb': 0.08, 'Reverb Type': 0.0} for n in range(112, 120)},
+
+    # --- Receitas por timbre (onde cada efeito encaixa melhor) ---
+    # Malletes: celesta/caixa de música em hall com eco curto; glock e
+    # dulcimer em plate (brilho); marimba/xilofone secos em room; sinos
+    # tubulares com hall longo.
+    8: {'Reverb': 0.18, 'Reverb Type': 1.0, 'Delay': 0.06},
+    9: {'Reverb': 0.14, 'Reverb Type': 0.5, 'EQ High': 0.541667},
+    10: {'Reverb': 0.2, 'Reverb Type': 1.0, 'Delay': 0.1},
+    12: {'Compressor': 0.12, 'Reverb': 0.08, 'Reverb Type': 0.0, 'EQ Low': 0.458333},
+    13: {'Compressor': 0.12, 'Reverb': 0.07, 'Reverb Type': 0.0},
+    14: {'Reverb': 0.24, 'Reverb Type': 1.0, 'EQ Low': 0.416667},
+    15: {'Reverb': 0.12, 'Reverb Type': 0.5},
+    # Metais: trompete e trombone solo com plate; seção comprimida para ficar
+    # na frente; trompa e tuba com hall e graves limpos.
+    56: {'Compressor': 0.18, 'Reverb': 0.13, 'Reverb Type': 0.5, 'EQ High': 0.583333},
+    57: {'Compressor': 0.15, 'Reverb': 0.14, 'Reverb Type': 1.0},
+    58: {'Compressor': 0.12, 'Reverb': 0.14, 'Reverb Type': 1.0, 'EQ Low': 0.375},
+    60: {'Chorus': 0.0, 'Reverb': 0.18, 'Reverb Type': 1.0, 'EQ High': 0.5},
+    61: {'Compressor': 0.25, 'Chorus': 0.12, 'Reverb': 0.12, 'Reverb Type': 0.5,
+         'EQ Mid': 0.541667},
+    # Saxes: plate e compressão de estúdio; flauta e clarinete em hall.
+    **{n: {'Compressor': 0.18, 'Chorus': 0.0, 'Reverb': 0.13, 'Reverb Type': 0.5,
+           'EQ Mid': 0.520833} for n in range(64, 68)},
+    71: {'Reverb': 0.16, 'Reverb Type': 1.0},
+    73: {'Vibrato': 0.06, 'Reverb': 0.18, 'Reverb Type': 1.0, 'EQ High': 0.583333},
+    # Leads: cada um com o seu eco. Square/saw com delay de synth; calliope e
+    # chiff mais secos; charang com drive; voz com chorus e hall; quintas com
+    # eco largo; bass+lead quase seco e comprimido.
+    80: {'Delay': 0.2, 'Chorus': 0.1, 'Reverb': 0.1, 'Reverb Type': 0.5},
+    81: {'Drive': 0.15, 'Delay': 0.22, 'Chorus': 0.18, 'Reverb': 0.1, 'Reverb Type': 0.5},
+    82: {'Drive': 0.0, 'Delay': 0.1, 'Chorus': 0.08, 'Reverb': 0.14, 'Reverb Type': 1.0},
+    83: {'Drive': 0.0, 'Delay': 0.12, 'Chorus': 0.1, 'Reverb': 0.14, 'Reverb Type': 1.0},
+    84: {'Drive': 0.22, 'Delay': 0.14, 'Chorus': 0.0, 'Compressor': 0.2,
+         'Reverb': 0.08, 'Reverb Type': 0.0},
+    85: {'Drive': 0.0, 'Chorus': 0.22, 'Delay': 0.12, 'Reverb': 0.2, 'Reverb Type': 1.0},
+    86: {'Delay': 0.24, 'Chorus': 0.12, 'Reverb': 0.12, 'Reverb Type': 0.5},
+    87: {'Drive': 0.1, 'Compressor': 0.22, 'Delay': 0.06, 'Reverb': 0.06, 'Reverb Type': 0.0,
+         'EQ Low': 0.541667},
+    # Pads: hall longo nos etéreos; chorus largo no warm; plate e eco no
+    # polysynth e no metallic; filtro com ressonância no sweep.
+    88: {'Reverb': 0.22, 'Reverb Type': 1.0, 'Delay': 0.14},
+    89: {'Chorus': 0.42, 'Delay': 0.04, 'Reverb': 0.16, 'Reverb Type': 1.0,
+         'EQ Low': 0.458333},
+    90: {'Chorus': 0.26, 'Delay': 0.15, 'Reverb': 0.12, 'Reverb Type': 0.5,
+         'Compressor': 0.1},
+    91: {'Chorus': 0.15, 'Delay': 0.0, 'Reverb': 0.24, 'Reverb Type': 1.0},
+    92: {'Chorus': 0.2, 'Delay': 0.06, 'Reverb': 0.2, 'Reverb Type': 1.0},
+    93: {'Chorus': 0.2, 'Delay': 0.16, 'Reverb': 0.14, 'Reverb Type': 0.5},
+    94: {'Chorus': 0.3, 'Delay': 0.18, 'Reverb': 0.26, 'Reverb Type': 1.0},
+    95: {'Cutoff': 0.6, 'Resonance': 0.2, 'Delay': 0.12, 'Reverb': 0.18, 'Reverb Type': 1.0},
+    # Étnicos: sitar e kalimba com eco curto; banjo/shamisen/koto secos;
+    # gaita de foles, rabeca e shanai com hall.
+    104: {'Delay': 0.08, 'Reverb': 0.14, 'Reverb Type': 1.0},
+    105: {'Compressor': 0.12, 'Reverb': 0.07, 'Reverb Type': 0.0},
+    106: {'Compressor': 0.1, 'Reverb': 0.1, 'Reverb Type': 0.0},
+    107: {'Reverb': 0.16, 'Reverb Type': 0.5},
+    108: {'Delay': 0.1, 'Reverb': 0.14, 'Reverb Type': 0.5},
+    109: {'Reverb': 0.2, 'Reverb Type': 1.0, 'EQ Mid': 0.458333},
+    110: {'Reverb': 0.16, 'Reverb Type': 1.0},
+    111: {'Reverb': 0.16, 'Reverb Type': 0.5},
 }
 
 
