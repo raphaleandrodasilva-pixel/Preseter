@@ -389,6 +389,36 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
   const executeActionRef = useRef<(action: MappableAction) => void>(() => undefined);
   const tapTimesRef = useRef<number[]>([]);
   const [actionNotice, setActionNotice] = useState('');
+
+  /** MIDI learn das janelas de instrumento: um CC por parâmetro do layer. */
+  const learnHandlersFor = (layerId: string, assignment: PresetPluginAssignment, legacySynth2: boolean) => ({
+    mappings,
+    onLearnMapping: (source: MidiBinding, parameterId: string) => {
+      const current = draftRef.current;
+      if (!current) return;
+      const next: ConcertMapping = {
+        id: `mapping_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        source,
+        patchId: current.id,
+        pluginPath: assignment.path,
+        parameterId,
+        paramOwner: layerId,
+      };
+      // Um CC por parâmetro: aprendeu de novo, troca o anterior.
+      const remaining = mappings.filter((mapping) =>
+        !(mapping.paramOwner === layerId && mapping.parameterId === parameterId)
+      );
+      updateMappings([...remaining, next]);
+      setActionNotice(`MIDI mapeado em ${assignment.name}`);
+    },
+    onClearMapping: (parameterId: string) => {
+      updateMappings(mappings.filter((mapping) =>
+        !(mapping.parameterId === parameterId
+          && (mapping.paramOwner === layerId
+            || (legacySynth2 && !mapping.paramOwner && mapping.pluginPath === 'preseter.synth2')))
+      ));
+    },
+  });
   const performQueryRef = useRef('');
   const performQueryTimer = useRef<number | undefined>(undefined);
   const [performQuery, setPerformQuery] = useState('');
@@ -496,7 +526,9 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
                     ? 'synth2'
                     : assignment?.pluginId === 'preseter.drums'
                       ? 'drums'
-                      : null;
+                      : assignment?.pluginId === 'preseter.sgm'
+                        ? 'sgm'
+                        : null;
     if (nativeKind) {
       if (!draft && activePreset) onEditPreset(activePreset);
       setNativeWindow((current) => (current?.layerId === layerId ? null : { layerId, kind: nativeKind }));
@@ -1829,11 +1861,38 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
       if (state?.data) insertStates.push({ slot: insert.slot, data: state.data });
     }
 
+    /** Devolve ao layer novo a mixagem, as saídas, os envios e os inserts do antigo. */
+    const restoreStrip = async () => {
+      await setVstLayerMix(layerId, assignment.mix ?? {});
+      await setVstLayerOutput(layerId, assignment.output ?? 1);
+      await setVstLayerPatchSend(layerId, assignment.patchSendDb ?? 0);
+      await window.electronAPI.vstSetLayerVelocity(
+        layerId,
+        assignment.velocityMin ?? 1,
+        assignment.velocityMax ?? 127
+      );
+      for (let aux = 1; aux <= MAX_AUX_BUSES; aux += 1) {
+        await setVstSend(layerId, aux, assignment.sends?.[aux - 1] ?? SEND_OFF_DB);
+      }
+      for (const insert of [...(assignment.inserts ?? [])].sort((a, b) => a.slot - b.slot)) {
+        await window.electronAPI.vstInsertSet(layerId, insert.slot, insert.path, insert.bypass);
+        const saved = insertStates.find((item) => item.slot === insert.slot);
+        if (saved) await window.electronAPI.vstInsertStateSet(layerId, insert.slot, saved.data);
+      }
+    };
+
     const isSamplerTarget = plugin.id === 'preseter.sampler' || plugin.path === 'preseter.sampler';
 
     // Layer que nem chegou a ser carregado no motor: não há o que descarregar.
     const wasLoaded = loadedPlugins.some((item) => item.layerId === layerId);
-    const unloaded = !wasLoaded || await unloadVstPlugin(layerId);
+    let unloaded = !wasLoaded || await unloadVstPlugin(layerId);
+    if (!unloaded) {
+      // O motor pode ter reiniciado (o layer já saiu): confere antes de desistir.
+      const stillLoaded = await window.electronAPI.vstLoaded()
+        .then((list) => list.some((item) => item.layerId === layerId))
+        .catch(() => true);
+      unloaded = !stillLoaded;
+    }
     if (!unloaded) {
       onError(`Não foi possível descarregar "${assignment.name}" para trocar o VST.`);
       return false;
@@ -1841,7 +1900,20 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
 
     if (isSamplerTarget) {
       // Troca para o sampler nativo sem pedir arquivo: a janela abre vazia e o
-      // usuário escolhe o SF2/SFZ lá dentro.
+      // usuário escolhe o SF2/SFZ lá dentro. O layer já entra no motor (vazio),
+      // como no "Adicionar layer": a janela lê os parâmetros reais dele.
+      const samplerLoaded = await loadVstPlugin('preseter.sampler', layerId, minNote, maxNote, false, {
+        samplePath: '',
+        loop: true,
+        polyphony: assignment.sampler?.polyphony ?? 64,
+      });
+      if (samplerLoaded) {
+        try {
+          await restoreStrip();
+        } catch {
+          // A mixagem volta ao padrão; o sampler continua utilizável.
+        }
+      }
       const mappings = { ...(draft.mappings ?? {}) };
       for (const [id, mapping] of Object.entries(mappings)) {
         if (mapping.pluginId === oldPluginId || mapping.pluginPath === assignment.path) {
@@ -1883,22 +1955,7 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
       const loaded = await loadVstPlugin(plugin.path, layerId, minNote, maxNote);
       if (!loaded) throw new Error('O engine não confirmou o carregamento do novo plugin.');
 
-      await setVstLayerMix(layerId, assignment.mix ?? {});
-      await setVstLayerOutput(layerId, assignment.output ?? 1);
-      await setVstLayerPatchSend(layerId, assignment.patchSendDb ?? 0);
-      await window.electronAPI.vstSetLayerVelocity(
-        layerId,
-        assignment.velocityMin ?? 1,
-        assignment.velocityMax ?? 127
-      );
-      for (let aux = 1; aux <= MAX_AUX_BUSES; aux += 1) {
-        await setVstSend(layerId, aux, assignment.sends?.[aux - 1] ?? SEND_OFF_DB);
-      }
-      for (const insert of [...(assignment.inserts ?? [])].sort((a, b) => a.slot - b.slot)) {
-        await window.electronAPI.vstInsertSet(layerId, insert.slot, insert.path, insert.bypass);
-        const saved = insertStates.find((item) => item.slot === insert.slot);
-        if (saved) await window.electronAPI.vstInsertStateSet(layerId, insert.slot, saved.data);
-      }
+      await restoreStrip();
 
       const mappings = { ...(draft.mappings ?? {}) };
       let removedMappings = 0;
@@ -4132,34 +4189,12 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
           <NativeInstrumentWindow
             kind={nativeWindow.kind}
             layerId={nativeWindow.layerId}
+            onOpenStore={() => {
+              setNativeWindow(null);
+              setSettingsTab('store');
+            }}
             assignment={assignment}
-            mappings={mappings}
-            onLearnMapping={(source, parameterId) => {
-              const current = draftRef.current;
-              if (!current || !nativeWindow) return;
-              const next: ConcertMapping = {
-                id: `mapping_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-                source,
-                patchId: current.id,
-                pluginPath: assignment.path,
-                parameterId,
-                paramOwner: nativeWindow.layerId,
-              };
-              // Um CC por parâmetro: aprendeu de novo, troca o anterior.
-              const remaining = mappings.filter((mapping) =>
-                !(mapping.paramOwner === nativeWindow.layerId && mapping.parameterId === parameterId)
-              );
-              updateMappings([...remaining, next]);
-              setActionNotice(`MIDI mapeado em ${assignment.name}`);
-            }}
-            onClearMapping={(parameterId) => {
-              if (!nativeWindow) return;
-              updateMappings(mappings.filter((mapping) =>
-                !(mapping.parameterId === parameterId
-                  && (mapping.paramOwner === nativeWindow.layerId
-                    || (!mapping.paramOwner && mapping.pluginPath === 'preseter.synth2')))
-              ));
-            }}
+            {...learnHandlersFor(nativeWindow.layerId, assignment, true)}
             transportPlaying={appStatus.isPlaying}
             onToggleTransport={() => {
               void setAppStatus({ isPlaying: !appStatus.isPlaying });
@@ -4235,6 +4270,7 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
           <SamplerWindow
             assignment={assignment}
             layerId={samplerWindowLayerId}
+            {...learnHandlersFor(samplerWindowLayerId, assignment, false)}
             activeNotes={activeNotes}
             onClose={() => setSamplerWindowLayerId(null)}
             onOpenStore={() => {

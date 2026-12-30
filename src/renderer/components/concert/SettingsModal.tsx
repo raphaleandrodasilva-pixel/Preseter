@@ -418,6 +418,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ initialTab, onClos
                 </label>
               </section>
               <section className="hw-inset space-y-3 p-3">
+                <h4 className="hw-label">Visual dos instrumentos</h4>
+                <label className="block text-xs" style={{ color: '#9A9AA0' }}>
+                  Janelas dos instrumentos nativos
+                  <select
+                    aria-label="Visual dos instrumentos"
+                    className="hw-inset mt-1 block w-full px-2 py-1.5 text-xs text-white"
+                    value={preferences?.instrumentTheme ?? 'modern'}
+                    onChange={(event) => void updatePreferences({ instrumentTheme: event.target.value === 'classic' ? 'classic' : 'modern' })}
+                  >
+                    <option value="modern">Novo (cartões, azul elétrico)</option>
+                    <option value="classic">Clássico (como antes)</option>
+                  </select>
+                  <span className="mt-1 block" style={{ color: '#9A9AA0' }}>
+                    Muda só a aparência das janelas do Piano, Órgão, Tines, Wurly, DX10, JX10, Dexed, Synth2, Zyn, SGM, Drums e Sampler. Os sons e os presets não mudam.
+                  </span>
+                </label>
+              </section>
+              <section className="hw-inset space-y-3 p-3">
                 <h4 className="hw-label">Gravação</h4>
                 <label className="block text-xs" style={{ color: '#9A9AA0' }}>
                   Formato

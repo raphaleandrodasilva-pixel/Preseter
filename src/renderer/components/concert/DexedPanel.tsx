@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import type { EngineParameter } from '@shared/engine-protocol';
-import { ChoiceButton, Knob } from './native-controls';
+import { ChoiceButton, InstrumentSkinContext, Knob } from './native-controls';
+import { DexedModern } from './DexedModern';
 
 interface DexedPanelProps {
   params: EngineParameter[];
@@ -12,6 +13,8 @@ interface DexedPanelProps {
   onImport: () => void | Promise<void>;
   importBusy?: boolean;
   importMessage?: string | null;
+  onNote?: (note: number, on: boolean) => void;
+  activeNotes?: Set<number>;
 }
 
 const PROGRAM_PER_BANK = 32;
@@ -80,7 +83,10 @@ export const DexedPanel: React.FC<DexedPanelProps> = ({
   onImport,
   importBusy = false,
   importMessage = null,
+  onNote,
+  activeNotes,
 }) => {
+  const skin = useContext(InstrumentSkinContext);
   const [operator, setOperator] = useState(1);
   const banks = useMemo(() => splitBanks(programNames), [programNames]);
 
@@ -109,8 +115,7 @@ export const DexedPanel: React.FC<DexedPanelProps> = ({
 
   const algorithm = globals.find((param) => /algorithm/i.test(param.name));
 
-  return (
-    <div className="space-y-3">
+  const browser = (
       <section className="hw-inset p-3">
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-0 flex-1 text-[10px]" style={{ color: '#9A9AA0' }}>
@@ -165,6 +170,23 @@ export const DexedPanel: React.FC<DexedPanelProps> = ({
           </p>
         )}
       </section>
+  );
+
+  if (skin) {
+    return (
+      <DexedModern
+        params={params}
+        onChange={onChange}
+        browser={browser}
+        onNote={onNote}
+        activeNotes={activeNotes}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {browser}
 
       <section className="hw-inset p-3">
         <div className="hw-label mb-3">Global</div>

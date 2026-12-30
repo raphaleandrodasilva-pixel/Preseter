@@ -1804,6 +1804,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const sendMidiMessage = useCallback(async (message: number[]) => {
+    // Notas enviadas pelo teclado da tela/teclado do PC também acendem as
+    // teclas nos teclados desenhados (e nas janelas dos nativos).
+    if (message.length >= 3) {
+      const status = message[0] & 0xf0;
+      const note = message[1] & 0x7f;
+      const velocity = message[2] & 0x7f;
+      if (status === 0x90 && velocity > 0) {
+        setActiveNotes((prev) => {
+          if (prev.has(note)) return prev;
+          const next = new Set(prev);
+          next.add(note);
+          return next;
+        });
+      } else if (status === 0x80 || (status === 0x90 && velocity === 0)) {
+        setActiveNotes((prev) => {
+          if (!prev.has(note)) return prev;
+          const next = new Set(prev);
+          next.delete(note);
+          return next;
+        });
+      }
+    }
     let externalSent = false;
     let externalError: string | null = null;
     // A saída MIDI externa é opcional: o teclado da tela toca o engine

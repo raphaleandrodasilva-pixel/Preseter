@@ -1,26 +1,45 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { EngineParameter } from '@shared/engine-protocol';
 import type { PresetPluginAssignment, VstPluginInfo } from '@shared/types';
-import { AppProvider } from '../../context/AppContext';
+import { AppProvider, useAppContext } from '../../context/AppContext';
 import { NativeInstrumentWindow } from './NativeInstrumentWindow';
 import { SYNTH2_CONTROLS } from './synth2Params';
-import { createConcertState } from '../../../test/fixtures';
+import { createConcertState, createPreferences } from '../../../test/fixtures';
+import {
+  SGM_FAMILIES,
+  SGM_NEUTRAL_DEFAULTS,
+  SGM_PROGRAMS,
+  sgmProgramDefaults,
+} from '@shared/sgm-programs';
+import { SGM_PERFORMANCES } from '@shared/sgm-performances';
+
+// Janelas grandes (SGM, Synth2, Dexed): com a suíte inteira rodando, 5 s não bastam.
+vi.setConfig({ testTimeout: 20000 });
+
+/** Só desenha depois de as preferências chegarem (o tema vem delas). */
+const ThemeReady: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { preferences } = useAppContext();
+  return preferences ? <>{children}</> : null;
+};
 
 const PIANO_PARAMS = [
-  'Envelope Decay',
-  'Envelope Release',
-  'Hardness Offset',
-  'Velocity to Hardness',
-  'Muffling Filter',
-  'Velocity to Muffling',
-  'Velocity Sensitivity',
+  'Master',
+  'Close',
+  'Room',
+  'Amb',
+  'String Resonance',
+  'Key Off',
+  'Pedal Noise',
+  'Release',
+  'Velocity Curve',
+  'Dynamic Range',
+  'Brightness',
   'Stereo Width',
-  'Polyphony',
   'Fine Tuning',
-  'Random Detuning',
-  'Stretch Tuning',
+  'Transpose',
+  'Polyphony',
 ];
 
 const DX_PARAMS = [
@@ -120,7 +139,7 @@ function renderWindow(kind: 'piano' | 'dx' | 'jx' | 'organ', pluginId: string, n
   const onClose = vi.fn();
   const onSave = vi.fn();
   render(
-    <AppProvider>
+    <AppProvider><ThemeReady>
       <NativeInstrumentWindow
         kind={kind}
         layerId="patch:layer:0"
@@ -128,7 +147,7 @@ function renderWindow(kind: 'piano' | 'dx' | 'jx' | 'organ', pluginId: string, n
         onClose={onClose}
         onSave={onSave}
       />
-    </AppProvider>
+    </ThemeReady></AppProvider>
   );
   return { onClose, onSave, parameters: paramsOf(names) };
 }
@@ -139,45 +158,82 @@ beforeEach(() => {
   vi.mocked(window.electronAPI.vstVoices).mockResolvedValue(0);
   vi.mocked(window.electronAPI.vstSetProgram).mockResolvedValue(null);
   vi.mocked(window.electronAPI.vstParams).mockResolvedValue([]);
+  // Estes testes conferem o visual clássico; o visual novo tem testes próprios.
+  vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences({ instrumentTheme: 'classic' }));
+});
+
+describe('NativeInstrumentWindow — visual dos instrumentos', () => {
+  it('usa o visual novo por padrão e o clássico quando a preferência pede', async () => {
+    vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(PIANO_PARAMS));
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
+      pluginFor('preseter.piano', ['Concert Grand', 'Brilhante']),
+    ]);
+
+    const first = render(
+      <AppProvider><ThemeReady>
+        <NativeInstrumentWindow kind="piano" layerId="patch:layer:0" assignment={assignmentFor('preseter.piano')} onClose={vi.fn()} onSave={vi.fn()} />
+      </ThemeReady></AppProvider>
+    );
+    expect(await screen.findByText('Preseter Piano')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.pi-window')).not.toBeNull());
+    expect(screen.getByRole('meter', { name: 'Nível do instrumento' })).toBeInTheDocument();
+    first.unmount();
+
+    const modernPrefs = await window.electronAPI.preferencesGet();
+    vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue({ ...modernPrefs, instrumentTheme: 'classic' });
+    onTestFinished(() => { vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(modernPrefs); });
+    render(
+      <AppProvider><ThemeReady>
+        <NativeInstrumentWindow kind="piano" layerId="patch:layer:0" assignment={assignmentFor('preseter.piano')} onClose={vi.fn()} onSave={vi.fn()} />
+      </ThemeReady></AppProvider>
+    );
+    // As preferências chegam depois do primeiro desenho: espera o visual clássico.
+    await waitFor(() => expect(window.electronAPI.preferencesGet).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector('.pi-window')).toBeNull());
+    expect(screen.getByText('Preseter Piano')).toBeInTheDocument();
+    expect(screen.getByText('NATIVO')).toBeInTheDocument();
+    expect(screen.getByLabelText('Close')).toBeInTheDocument();
+  });
 });
 
 describe('NativeInstrumentWindow — instrumentos MDA', () => {
-  it('mostra as seções e os 12 knobs do Preseter Piano', async () => {
+  it('mostra as seções e os 15 knobs do Preseter Piano (Salamander)', async () => {
     vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(PIANO_PARAMS));
     vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
-      pluginFor('preseter.piano', ['mda Piano', 'Plain Piano']),
+      pluginFor('preseter.piano', ['Concert Grand', 'Brilhante']),
     ]);
 
     renderWindow('piano', 'preseter.piano', PIANO_PARAMS);
 
     expect(await screen.findByText('Preseter Piano')).toBeInTheDocument();
-    expect(screen.getByText('Envelope')).toBeInTheDocument();
-    expect(screen.getByText('Toque')).toBeInTheDocument();
-    expect(screen.getByText('Estéreo e vozes')).toBeInTheDocument();
-    expect(screen.getByText('Afinação')).toBeInTheDocument();
-    expect(screen.getByLabelText('Decay')).toBeInTheDocument();
-    expect(screen.getByLabelText('Muffling')).toBeInTheDocument();
-    expect(screen.getByLabelText('Vel → Muffling')).toBeInTheDocument();
-    expect(screen.getByLabelText('Stereo Width')).toBeInTheDocument();
-    expect(screen.getByLabelText('Stretch tuning')).toBeInTheDocument();
+    expect(screen.getByText('Microfones e volume')).toBeInTheDocument();
+    expect(screen.getByText('Ressonâncias')).toBeInTheDocument();
+    expect(screen.getByText('Toque e timbre')).toBeInTheDocument();
+    expect(screen.getByText('Afinação e vozes')).toBeInTheDocument();
+    for (const label of ['Close', 'Room', 'Amb', 'Master', 'String', 'Key Off', 'Pedal', 'Release',
+      'Curva', 'Dynamic Range', 'Brilho', 'Largura', 'Fine tuning', 'Transpose', 'Vozes']) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
   });
 
   it('manda o índice certo ao girar um knob e ao trocar o preset', async () => {
     vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(PIANO_PARAMS));
     vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
-      pluginFor('preseter.piano', ['mda Piano', 'Plain Piano']),
+      pluginFor('preseter.piano', ['Concert Grand', 'Brilhante']),
     ]);
 
     renderWindow('piano', 'preseter.piano', PIANO_PARAMS);
 
-    const decay = await screen.findByLabelText('Decay');
-    fireEvent.change(decay, { target: { value: '0.8' } });
+    const room = await screen.findByLabelText('Room');
+    // O knob aparece antes de os parâmetros chegarem do motor: repete o gesto.
     await waitFor(() => {
-      expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '0', 0.8);
+      fireEvent.change(room, { target: { value: '0.8' } });
+      expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '2', 0.8);
     });
 
     const preset = screen.getByLabelText('Preset do instrumento');
-    expect(screen.getByText('mda Piano')).toBeInTheDocument();
+    expect(screen.getByText('Concert Grand')).toBeInTheDocument();
     fireEvent.change(preset, { target: { value: '1' } });
     await waitFor(() => {
       expect(window.electronAPI.vstSetProgram).toHaveBeenCalledWith('patch:layer:0', 1);
@@ -251,7 +307,7 @@ describe('NativeInstrumentWindow — Preseter Synth2', () => {
     const onLearnMapping = vi.fn();
     const onClearMapping = vi.fn();
     render(
-      <AppProvider>
+      <AppProvider><ThemeReady>
         <NativeInstrumentWindow
           kind="synth2"
           layerId="patch:layer:0"
@@ -269,7 +325,7 @@ describe('NativeInstrumentWindow — Preseter Synth2', () => {
           onLearnMapping={onLearnMapping}
           onClearMapping={onClearMapping}
         />
-      </AppProvider>
+      </ThemeReady></AppProvider>
     );
 
     expect(await screen.findByText('Preseter Synth2')).toBeInTheDocument();
@@ -297,13 +353,13 @@ describe('MIDI learn nos instrumentos nativos', () => {
   it('mostra o CC mapeado, arma com o botão direito e cancela com Esc', async () => {
     vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(PIANO_PARAMS));
     vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
-      pluginFor('preseter.piano', ['mda Piano']),
+      pluginFor('preseter.piano', ['Concert Grand']),
     ]);
 
     const onLearnMapping = vi.fn();
     const onClearMapping = vi.fn();
     render(
-      <AppProvider>
+      <AppProvider><ThemeReady>
         <NativeInstrumentWindow
           kind="piano"
           layerId="patch:layer:0"
@@ -315,20 +371,20 @@ describe('MIDI learn nos instrumentos nativos', () => {
             source: { type: 'cc', channel: 0, controllerNumber: 74 },
             patchId: 'patch-1',
             pluginPath: 'preseter.piano',
-            parameterId: '1',
+            parameterId: '7',
             paramOwner: 'patch:layer:0',
           }]}
           onLearnMapping={onLearnMapping}
           onClearMapping={onClearMapping}
         />
-      </AppProvider>
+      </ThemeReady></AppProvider>
     );
 
     const badge = await screen.findByRole('button', { name: 'MIDI de Release' });
     expect(badge).toHaveTextContent('CC 74');
 
     fireEvent.click(badge);
-    expect(onClearMapping).toHaveBeenCalledWith('1');
+    expect(onClearMapping).toHaveBeenCalledWith('7');
 
     fireEvent.contextMenu(screen.getByLabelText('Release'));
     expect(screen.getByRole('button', { name: 'MIDI de Release' })).toHaveTextContent('Aprender…');
@@ -370,5 +426,399 @@ describe('NativeInstrumentWindow — órgão (Overdrive)', () => {
     await waitFor(() => {
       expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '9', 0);
     });
+  });
+});
+
+describe('NativeInstrumentWindow — Preseter SGM', () => {
+  const LETTERS = ['A', 'B', 'C', 'D'] as const;
+  const SGM_SOUND_KEYS = Object.keys(SGM_NEUTRAL_DEFAULTS);
+  const PROG_ORG = SGM_PROGRAMS.findIndex((program) => program.bank === 0 && program.program === 18);
+  const PROG_PIANO = SGM_PROGRAMS.findIndex((program) => program.bank === 0 && program.program === 0);
+  const GLOBAL_DEFAULTS: Record<string, number> = {
+    Mode: 0,
+    'Master Volume': 60 / 72,
+    'Master Pan': 0.5,
+    'Master Width': 0.5,
+    'Master Transpose': 0.5,
+    'Master Fine': 0.5,
+    'Master Reverb': 0,
+    'Master Reverb Type': 0.5,
+    'Master Delay': 0,
+    'Master Delay Time': 0.35,
+    'Master Delay Feedback': 0.35,
+  };
+
+  function buildSgmParams(options: {
+    program?: number;
+    partPrograms?: number[];
+    enabled?: boolean[];
+    mode?: number;
+  } = {}): EngineParameter[] {
+    const list: EngineParameter[] = [];
+    const push = (name: string, value: number, defaultValue = value) => {
+      list.push({
+        index: list.length, id: String(list.length), name, label: '',
+        value, defaultValue, text: '', stepCount: 0, automatable: true,
+      });
+    };
+    const programs = options.partPrograms ?? [options.program ?? PROG_ORG, PROG_PIANO, PROG_PIANO, PROG_PIANO];
+    for (let part = 0; part < 4; part += 1) {
+      const letter = LETTERS[part];
+      const programIndex = programs[part] ?? 0;
+      const family = SGM_FAMILIES[SGM_PROGRAMS[programIndex]?.family ?? 'piano'];
+      const values = { ...SGM_NEUTRAL_DEFAULTS, ...(family?.defaults ?? {}) };
+      for (const key of SGM_SOUND_KEYS) {
+        push(`${letter} ${key}`, values[key] ?? 0, SGM_NEUTRAL_DEFAULTS[key] ?? 0);
+      }
+      push(`${letter} Enabled`, options.enabled?.[part] === false ? 0 : (options.enabled?.[part] ?? part === 0 ? 1 : 0), part === 0 ? 1 : 0);
+      push(`${letter} Solo`, 0);
+      push(`${letter} Volume`, 60 / 72);
+      push(`${letter} Pan`, 0.5);
+      push(`${letter} Transpose`, 0.5);
+      push(`${letter} Key Low`, 0);
+      push(`${letter} Key High`, 1);
+      push(`${letter} Vel Low`, 0);
+      push(`${letter} Vel High`, 1);
+      push(`${letter} Program`, programIndex / (SGM_PROGRAMS.length - 1), 0);
+    }
+    for (const [name, value] of Object.entries(GLOBAL_DEFAULTS)) {
+      push(name, name === 'Mode' ? (options.mode ?? 0) : value);
+    }
+    return list;
+  }
+
+  const paramIndex = (params: EngineParameter[], name: string) =>
+    params.find((item) => item.name === name)?.index ?? -1;
+
+  const sgmProgramNames = () =>
+    [...SGM_PROGRAMS, ...SGM_PERFORMANCES].map((item) => item.name);
+
+  const sgmPlugin = (program = PROG_ORG, extra: Partial<VstPluginInfo> = {}) => ({
+    ...pluginFor('preseter.sgm', sgmProgramNames()),
+    program,
+    sgmLoaded: true,
+    sgmPath: '/home/rafa/PreseterSons/Archive/SGM/SGM-V2.01.sf2',
+    ...extra,
+  });
+
+  const renderWindowWith = (params: EngineParameter[], program = PROG_ORG, extra?: Partial<VstPluginInfo>) => {
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(params);
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([sgmPlugin(program, extra)]);
+    vi.mocked(window.electronAPI.vstSetParam).mockResolvedValue(true);
+    vi.mocked(window.electronAPI.vstSetProgram).mockResolvedValue(null);
+    render(
+      <AppProvider><ThemeReady>
+        <NativeInstrumentWindow
+          kind="sgm"
+          layerId="patch:layer:0"
+          assignment={{ ...assignmentFor('preseter.sgm'), programIndex: program }}
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+          onOpenStore={vi.fn()}
+        />
+      </ThemeReady></AppProvider>
+    );
+  };
+
+  it('mostra o navegador, os painéis da família, rodas e teclado proporcional', async () => {
+    renderWindowWith(buildSgmParams({ program: PROG_ORG }));
+
+    expect(await screen.findByText('Preseter SGM')).toBeInTheDocument();
+    expect((await screen.findAllByText('Organ 3')).length).toBeGreaterThan(0);
+    expect(screen.getByText('TIMBRE')).toBeInTheDocument();
+    expect(screen.getByText('EFEITOS DO INSTRUMENTO')).toBeInTheDocument();
+    expect(screen.getByText('AFINAÇÃO')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Órgão' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mostrar variações de banco')).toBeInTheDocument();
+    expect(screen.getByText('Variações (111)')).toBeInTheDocument();
+    for (const label of ['Leslie', 'Drive', 'Attack', 'Release', 'Chorus', 'Reverb', 'Fine', 'Transpose', 'Pitch Bend', 'Grave', 'Médio', 'Agudo']) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('Drive valor')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MIDI de Drive' })).toBeInTheDocument();
+    expect(screen.getByTitle('Pitch')).toBeInTheDocument();
+    expect(screen.getByTitle('Modulação')).toBeInTheDocument();
+    expect(screen.getByLabelText('Teclado do Preseter SGM')).toHaveStyle({ height: '120px' });
+    expect(screen.getByLabelText('C4')).toBeInTheDocument();
+  }, 20000);
+
+  it('aceita número digitado, duplo clique volta ao padrão e troca de programa', async () => {
+    const params = buildSgmParams({ program: PROG_ORG });
+    renderWindowWith(params);
+
+    const attackInput = await screen.findByLabelText('Attack valor');
+    fireEvent.focus(attackInput);
+    fireEvent.change(attackInput, { target: { value: '200' } });
+    fireEvent.keyDown(attackInput, { key: 'Enter' });
+    await waitFor(() => {
+      const call = vi.mocked(window.electronAPI.vstSetParam).mock.calls.find(
+        ([, paramId]) => paramId === String(paramIndex(params, 'A Attack')),
+      );
+      expect(call).toBeDefined();
+      expect(call?.[0]).toBe('patch:layer:0');
+      expect(call?.[2]).toBeCloseTo(Math.sqrt(200 / 2000), 4);
+    });
+
+    vi.mocked(window.electronAPI.vstSetParam).mockClear();
+    const chorusKnob = screen.getByLabelText('Chorus');
+    expect(chorusKnob).toHaveAttribute('type', 'range');
+    fireEvent.doubleClick(chorusKnob);
+    await waitFor(() => {
+      expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith(
+        'patch:layer:0',
+        String(paramIndex(params, 'A Chorus')),
+        sgmProgramDefaults(PROG_ORG).Chorus,
+      );
+    });
+
+    fireEvent.click(screen.getByLabelText('Próximo preset'));
+    await waitFor(() => {
+      expect(window.electronAPI.vstSetProgram).toHaveBeenCalledWith('patch:layer:0', PROG_ORG + 1);
+    });
+  }, 20000);
+
+  it('avisa quando a biblioteca SGM falta e abre a Loja', async () => {
+    renderWindowWith(buildSgmParams({ program: PROG_ORG }), PROG_ORG,
+      { sgmLoaded: false, sgmError: 'Biblioteca SGM (SGM-V2.01) não encontrada' });
+
+    expect(await screen.findByText('Biblioteca SGM (SGM-V2.01) não encontrada.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir Loja' }));
+  }, 20000);
+
+  it('visual novo: 4 partes, Smart Knobs e teclado no modo Performance', async () => {
+    vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
+    const params = buildSgmParams({ mode: 1, enabled: [true, true, true, true] });
+    renderWindowWith(params);
+
+    // Os parâmetros chegam depois do primeiro desenho (modo Programa = 1 parte).
+    expect(await screen.findByText('PART 4:', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('PART 1:')).toBeInTheDocument();
+    expect(screen.getByText('Smart Knobs')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Teclado do instrumento' })).toBeInTheDocument();
+
+    const otherPiano = SGM_PROGRAMS.findIndex((item, index) => item.family === 'piano' && !item.variation && index !== PROG_PIANO);
+    fireEvent.change(screen.getByLabelText('Som da parte B'), { target: { value: String(otherPiano) } });
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith(
+      'patch:layer:0', String(paramIndex(params, 'B Program')), otherPiano / (SGM_PROGRAMS.length - 1),
+    ));
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Parte C ligada' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith(
+      'patch:layer:0', String(paramIndex(params, 'C Enabled')), 0,
+    ));
+  });
+
+  it('mostra as abas GERAL e A–D no modo Performance e carrega performance', async () => {
+    const params = buildSgmParams({
+      program: PROG_ORG, partPrograms: [PROG_ORG, PROG_PIANO, PROG_PIANO, PROG_PIANO],
+      enabled: [true, true, false, false], mode: 1,
+    });
+    renderWindowWith(params, PROG_ORG);
+
+    expect(await screen.findByRole('button', { name: 'GERAL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Parte A/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Parte B/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Parte C/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Parte D/ })).toBeInTheDocument();
+    expect(screen.getByText('CAMADA A')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ligada' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MIDI de Ligada' })).toBeInTheDocument();
+    expect(screen.getByText('Volume')).toBeInTheDocument();
+    expect(screen.getByText('Tecla mín.')).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Volume da parte [A-D]$/)).toHaveLength(4);
+    expect(screen.getByLabelText('Volume A valor')).toBeInTheDocument();
+    vi.mocked(window.electronAPI.vstSetParam).mockClear();
+    fireEvent.change(screen.getByLabelText('Volume da parte B'), { target: { value: '0.5' } });
+    await waitFor(() => {
+      expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith(
+        'patch:layer:0', String(paramIndex(params, 'B Volume')), 0.5,
+      );
+    });
+
+    expect(screen.getByRole('button', { name: `Performances (${SGM_PERFORMANCES.length})` })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'GERAL' }));
+    expect(screen.getByText('PERFORMANCE · GERAL')).toBeInTheDocument();
+    expect(screen.getByText('Volume geral')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MIDI de Volume geral' })).toBeInTheDocument();
+    expect(screen.getByText('Largura')).toBeInTheDocument();
+    expect(screen.getByText('EFEITOS DA PERFORMANCE')).toBeInTheDocument();
+    expect(screen.getByText('Tempo do delay')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: `Performances (${SGM_PERFORMANCES.length})` }));
+    expect(screen.getByLabelText('Buscar performance SGM')).toBeInTheDocument();
+    const firstPerf = SGM_PERFORMANCES[0];
+    const search = screen.getByLabelText('Buscar performance SGM');
+    fireEvent.change(search, { target: { value: firstPerf.name } });
+    const item = await screen.findByRole('button', { name: new RegExp(firstPerf.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
+    fireEvent.click(item);
+    await waitFor(() => {
+      expect(window.electronAPI.vstSetProgram).toHaveBeenCalledWith('patch:layer:0', SGM_PROGRAMS.length);
+    });
+  }, 60000);
+});
+
+describe('Preseter SGM — teclado, variações e mod wheel', () => {
+  const LETTERS = ['A', 'B', 'C', 'D'] as const;
+  const SGM_SOUND_KEYS = Object.keys(SGM_NEUTRAL_DEFAULTS);
+  const ORGAN_INDEX = SGM_PROGRAMS.findIndex((program) => program.bank === 0 && program.program === 18);
+  const GLOBAL_DEFAULTS: Record<string, number> = {
+    Mode: 0, 'Master Volume': 60 / 72, 'Master Pan': 0.5, 'Master Width': 0.5,
+    'Master Transpose': 0.5, 'Master Fine': 0.5, 'Master Reverb': 0,
+    'Master Reverb Type': 0.5, 'Master Delay': 0, 'Master Delay Time': 0.35,
+    'Master Delay Feedback': 0.35,
+  };
+  const buildParams = (program = ORGAN_INDEX): EngineParameter[] => {
+    const list: EngineParameter[] = [];
+    const push = (name: string, value: number, defaultValue = value) => {
+      list.push({
+        index: list.length, id: String(list.length), name, label: '',
+        value, defaultValue, text: '', stepCount: 0, automatable: true,
+      });
+    };
+    for (let part = 0; part < 4; part += 1) {
+      const letter = LETTERS[part];
+      const pIdx = part === 0 ? program : 0;
+      const fam = SGM_FAMILIES[SGM_PROGRAMS[pIdx].family];
+      const values = { ...SGM_NEUTRAL_DEFAULTS, ...fam.defaults };
+      for (const key of SGM_SOUND_KEYS) push(`${letter} ${key}`, values[key] ?? 0, SGM_NEUTRAL_DEFAULTS[key] ?? 0);
+      push(`${letter} Enabled`, part === 0 ? 1 : 0, part === 0 ? 1 : 0);
+      push(`${letter} Solo`, 0);
+      push(`${letter} Volume`, 60 / 72);
+      push(`${letter} Pan`, 0.5);
+      push(`${letter} Transpose`, 0.5);
+      push(`${letter} Key Low`, 0);
+      push(`${letter} Key High`, 1);
+      push(`${letter} Vel Low`, 0);
+      push(`${letter} Vel High`, 1);
+      push(`${letter} Program`, pIdx / (SGM_PROGRAMS.length - 1), 0);
+    }
+    for (const [name, value] of Object.entries(GLOBAL_DEFAULTS)) push(name, value);
+    return list;
+  };
+  const renderSgm = (program = ORGAN_INDEX) => {
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(buildParams(program));
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([{
+      ...pluginFor('preseter.sgm', [...SGM_PROGRAMS, ...SGM_PERFORMANCES].map((item) => item.name)),
+      program,
+      sgmLoaded: true,
+      sgmPath: '/home/rafa/PreseterSons/Archive/SGM/SGM-V2.01.sf2',
+    }]);
+    vi.mocked(window.electronAPI.vstSetProgram).mockResolvedValue(null);
+    render(
+      <AppProvider><ThemeReady>
+        <NativeInstrumentWindow
+          kind="sgm"
+          layerId="patch:layer:0"
+          assignment={{ ...assignmentFor('preseter.sgm'), programIndex: program }}
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+        />
+      </ThemeReady></AppProvider>,
+    );
+  };
+
+  it('toca ao clicar nas teclas da tela e responde às teclas do PC', async () => {
+    renderSgm();
+    const c4 = await screen.findByLabelText('C4');
+    vi.mocked(window.electronAPI.engineMidi).mockClear();
+    fireEvent.pointerDown(c4, { pointerId: 1 });
+    await waitFor(() => {
+      expect(window.electronAPI.engineMidi).toHaveBeenCalledWith([0x90, 60, 100]);
+    });
+    fireEvent.pointerUp(c4, { pointerId: 1 });
+    await waitFor(() => {
+      expect(window.electronAPI.engineMidi).toHaveBeenCalledWith([0x80, 60, 0]);
+    });
+
+    vi.mocked(window.electronAPI.engineMidi).mockClear();
+    fireEvent.keyDown(window, { key: 'a' });
+    await waitFor(() => {
+      expect(window.electronAPI.engineMidi).toHaveBeenCalledWith([0x90, 60, 100]);
+    });
+    fireEvent.keyUp(window, { key: 'a' });
+    await waitFor(() => {
+      expect(window.electronAPI.engineMidi).toHaveBeenCalledWith([0x80, 60, 0]);
+    });
+  }, 20000);
+
+  it('mostra a contagem de variações do grupo filtrado', async () => {
+    renderSgm();
+    expect((await screen.findAllByText('Organ 3')).length).toBeGreaterThan(0);
+    const padsVariations = SGM_PROGRAMS.filter((item) => item.family === 'pads' && item.variation).length;
+    fireEvent.click(screen.getByRole('button', { name: 'Pads' }));
+    expect(await screen.findByText(`Variações (${padsVariations})`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+    expect(await screen.findByText('Variações (111)')).toBeInTheDocument();
+  }, 20000);
+
+  it('separa Leads de Pads e Étnicos de Percussão no navegador', async () => {
+    renderSgm();
+    expect((await screen.findAllByText('Organ 3')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Leads' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Étnicos' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Étnicos' }));
+    expect((await screen.findAllByText('Sitar')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Tinkle Bell')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Leads' }));
+    expect((await screen.findAllByText('Square Wave')).length).toBeGreaterThan(0);
+  }, 20000);
+});
+
+describe('NativeInstrumentWindow — visual novo do Dexed e do Zyn', () => {
+  beforeEach(() => {
+    vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
+    vi.mocked(window.electronAPI.vstSetParam).mockResolvedValue(true);
+  });
+
+  const renderKind = (kind: 'dexed' | 'zyn', params: EngineParameter[], programNames: string[]) => {
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(params);
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([pluginFor(`preseter.${kind}`, programNames)]);
+    render(
+      <AppProvider><ThemeReady>
+        <NativeInstrumentWindow kind={kind} layerId="patch:layer:0" assignment={assignmentFor(`preseter.${kind}`)} onClose={vi.fn()} onSave={vi.fn()} />
+      </ThemeReady></AppProvider>
+    );
+  };
+
+  it('Dexed: algoritmo com diagrama, 6 operadores e envelope do operador escolhido', async () => {
+    const names = ['Algorithm', 'Feedback', 'Lfo Rate', 'Lfo Waveform'];
+    for (let op = 1; op <= 6; op += 1) {
+      names.push(`OP${op} Output Level`, `OP${op} Frequency Coarse`, `OP${op} Frequency Fine`, `OP${op} Detune`, `Op${op} switch`, `OP${op} Mode`);
+      for (let n = 1; n <= 4; n += 1) names.push(`OP${op} Eg Rate${n}`, `OP${op} Eg Level${n}`);
+    }
+    const params = paramsOf(names).map((item) => (item.name === 'Algorithm' ? { ...item, value: 0, text: '1' } : item));
+    renderKind('dexed', params, ['Factory · E.Piano 1']);
+
+    expect(await screen.findByLabelText('Algoritmo 1')).toBeInTheDocument();
+    expect(screen.getByText('Operators')).toBeInTheDocument();
+    expect(screen.getByLabelText('OP6 Output Level')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo algoritmo' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '0', 1 / 31));
+
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
+    expect(screen.getByText('Envelope · OP3')).toBeInTheDocument();
+  });
+
+  it('Zyn: OSC, matriz dos motores, filtro e FX com valores do motor', async () => {
+    const names = ['AD Waveform', 'AD Unison Size', 'AD Unison Detune', 'AD Unison Stereo', 'AD Engine', 'AD Volume',
+      'Cutoff', 'Resonance', 'Filter Env Amount', 'Detune', 'Amp Attack', 'Amp Decay', 'Amp Sustain', 'Amp Release',
+      'Vibrato Rate', 'Vibrato Depth', 'Vibrato Wave', 'FX1 Type', 'FX1 Bypass', 'FX1 P1'];
+    const params = paramsOf(names).map((item) => (
+      item.name === 'AD Engine' ? { ...item, text: '-1', value: 0 } : item.name === 'FX1 Type' ? { ...item, text: '-1', value: 0 } : item));
+    renderKind('zyn', params, ['Pads · Zyn Pad']);
+
+    expect(await screen.findByText('Matrix · motores')).toBeInTheDocument();
+    expect(screen.getByText('ENV / LFO')).toBeInTheDocument();
+    expect(screen.getByText('Efeito do preset')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Forma de onda do ADsynth'), { target: { value: '3' } });
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '0', 4 / 17));
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'ADsynth: estado' })).getByRole('button', { name: 'Off' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '4', 0.5));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Presets' }));
+    expect(await screen.findByLabelText('Programa do Zyn')).toBeInTheDocument();
   });
 });

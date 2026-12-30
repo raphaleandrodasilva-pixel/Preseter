@@ -2,9 +2,16 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PresetPluginAssignment } from '@shared/types';
-import { AppProvider } from '../../context/AppContext';
+import { AppProvider, useAppContext } from '../../context/AppContext';
 import { SamplerWindow } from './SamplerWindow';
-import { createConcertState } from '../../../test/fixtures';
+import { createConcertState, createPreferences } from '../../../test/fixtures';
+
+
+/** Só desenha depois de as preferências chegarem (o tema vem delas). */
+const ThemeReady: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { preferences } = useAppContext();
+  return preferences ? <>{children}</> : null;
+};
 
 const assignment: PresetPluginAssignment = {
   pluginId: 'preseter.sampler',
@@ -60,6 +67,8 @@ beforeEach(() => {
   vi.mocked(window.electronAPI.vstParams).mockResolvedValue([]);
   vi.mocked(window.electronAPI.samplerReload).mockResolvedValue({});
   vi.mocked(window.electronAPI.vstSetProgram).mockResolvedValue(null);
+  // Estes testes conferem o visual clássico; o visual novo tem testes próprios.
+  vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences({ instrumentTheme: 'classic' }));
 });
 
 function renderWindow(overrides: Partial<React.ComponentProps<typeof SamplerWindow>> = {}) {
@@ -67,7 +76,7 @@ function renderWindow(overrides: Partial<React.ComponentProps<typeof SamplerWind
   const onUseInPatch = vi.fn();
   const onClose = vi.fn();
   render(
-    <AppProvider>
+    <AppProvider><ThemeReady>
       <SamplerWindow
         assignment={assignment}
         layerId="patch:layer:0"
@@ -78,12 +87,38 @@ function renderWindow(overrides: Partial<React.ComponentProps<typeof SamplerWind
         onUseInPatch={onUseInPatch}
         {...overrides}
       />
-    </AppProvider>
+    </ThemeReady></AppProvider>
   );
   return { onUpdate, onUseInPatch, onClose };
 }
 
 describe('SamplerWindow', () => {
+  it('visual novo: faders do ADSR com duplo clique e valor digitado', async () => {
+    vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
+    const mk = (index: number, name: string, value: number, defaultValue: number) => ({
+      index, id: String(index), name, label: '', value, defaultValue, text: '', stepCount: 0,
+    });
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue([
+      mk(0, 'Ataque', 0.5, 0),
+      mk(2, 'Sustain', 0.2, 1),
+    ] as never);
+    renderWindow();
+
+    expect(await screen.findByText('Amp Env')).toBeInTheDocument();
+    expect(screen.getByText('Zone')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Teclado do sampler' })).toBeInTheDocument();
+
+    const sustain = await screen.findByLabelText('S');
+    fireEvent.doubleClick(sustain.parentElement as HTMLElement);
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '2', 1));
+
+    fireEvent.click(screen.getByText('1.00 s'));
+    const attack = screen.getByLabelText('Valor de A');
+    fireEvent.change(attack, { target: { value: '0.5' } });
+    fireEvent.blur(attack);
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', '0', 0.25));
+  });
+
   it('mostra o instrumento, agrupa presets e troca de programa', async () => {
     renderWindow();
     expect(await screen.findByText('Leitor de Samples')).toBeInTheDocument();

@@ -1,0 +1,929 @@
+/*
+ * Visual das janelas dos instrumentos nativos (docs/Preseter_Instrumentos_UI.md).
+ * Tudo fica dentro de `.pi-window`: o resto do app e as janelas dos efeitos
+ * continuam com o visual de antes.
+ *
+ * Cores: azul elétrico = destaque principal; ciano = estados ativos e
+ * secundários; verde = medidores; roxo = modulação. Sem laranja de destaque.
+ */
+.pi-window {
+  /* Tons da referência (docs/fotos): grafite quente e destaque âmbar.
+     Para voltar ao azul, troque só --pi-accent / --pi-accent-soft. */
+  --pi-accent: #e0954a;
+  --pi-accent-soft: rgba(224, 149, 74, 0.16);
+  --pi-bg: #0c0c0d;
+  --pi-header: #0e0e0f;
+  --pi-card: #151516;
+  --pi-card-2: #1b1b1d;
+  --pi-border: #262628;
+  --pi-border-strong: #333336;
+  --pi-text: #ececec;
+  --pi-text-2: #c4c4c6;
+  --pi-muted: #8a8a8e;
+  --pi-blue: var(--pi-accent);
+  --pi-blue-soft: var(--pi-accent-soft);
+  --pi-cyan: var(--pi-accent);
+  --pi-cyan-soft: var(--pi-accent-soft);
+  --pi-green: #4cc46a;
+  --pi-purple: var(--pi-accent);
+  --pi-purple-soft: var(--pi-accent-soft);
+  --pi-danger: #ff6b6b;
+
+  background: var(--pi-bg);
+  border: 1px solid var(--pi-border-strong);
+  color: var(--pi-text);
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ---- Cabeçalho ---------------------------------------------------------- */
+.pi-header {
+  background: var(--pi-header);
+  border-bottom: 1px solid var(--pi-border);
+}
+.pi-brand {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--pi-muted);
+}
+.pi-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--pi-blue-soft);
+  border: 1px solid rgba(224, 149, 74, 0.55);
+  color: #f0b47a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.pi-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pi-text);
+}
+.pi-subtitle {
+  font-size: 10px;
+  color: var(--pi-muted);
+}
+.pi-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pi-text-2);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--pi-border-strong);
+}
+.pi-chip-blue {
+  color: #f0b47a;
+  background: var(--pi-blue-soft);
+  border-color: rgba(224, 149, 74, 0.5);
+}
+
+/* ---- Botões ------------------------------------------------------------- */
+.pi-btn {
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--pi-text-2);
+  background: var(--pi-card-2);
+  border: 1px solid var(--pi-border-strong);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.pi-btn:hover { background: #1b1f27; color: var(--pi-text); }
+.pi-btn:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: 1px; }
+.pi-btn-primary {
+  background: var(--pi-blue);
+  border-color: var(--pi-blue);
+  color: #fff;
+}
+.pi-btn-primary:hover { background: #eaa462; color: #fff; }
+.pi-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--pi-muted);
+}
+.pi-icon-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--pi-text); }
+
+/* ---- Abas --------------------------------------------------------------- */
+.pi-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--pi-border);
+  background: var(--pi-header);
+}
+.pi-tab {
+  position: relative;
+  padding: 8px 14px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pi-muted);
+}
+.pi-tab:hover { color: var(--pi-text-2); }
+.pi-tab[aria-selected='true'] { color: var(--pi-text); }
+.pi-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--pi-blue);
+}
+.pi-tab:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: -2px; border-radius: 6px; }
+
+/* ---- Cartões / seções --------------------------------------------------- */
+.pi-card {
+  background: var(--pi-card);
+  border: 1px solid var(--pi-border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.pi-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pi-muted);
+}
+.pi-card-title::before {
+  content: '';
+  width: 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--pi-accent, var(--pi-blue));
+}
+.pi-card[data-tone='mod'] { --pi-accent: var(--pi-purple); }
+.pi-card[data-tone='cyan'] { --pi-accent: var(--pi-cyan); }
+.pi-card[data-tone='muted'] { --pi-accent: #4b5361; }
+
+.pi-note {
+  font-size: 9.5px;
+  line-height: 1.55;
+  color: var(--pi-muted);
+}
+
+/* Seção recolhível (details/summary). */
+.pi-collapse > summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.pi-collapse > summary::-webkit-details-marker { display: none; }
+.pi-collapse > summary .pi-card-title { margin-bottom: 0; }
+.pi-collapse[open] > summary .pi-card-title { margin-bottom: 12px; }
+.pi-collapse > summary .pi-chevron { margin-left: auto; transition: transform 120ms ease; }
+.pi-collapse[open] > summary .pi-chevron { transform: rotate(90deg); }
+
+/* ---- Segmentado (ChoiceButton no skin dos instrumentos) ------------------ */
+.pi-seg {
+  border-radius: 7px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--pi-text-2);
+  background: var(--pi-card-2);
+  border: 1px solid var(--pi-border-strong);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.pi-seg:hover { color: var(--pi-text); border-color: #3a414c; }
+.pi-seg[aria-pressed='true'] {
+  color: #f0b47a;
+  background: var(--pi-cyan-soft);
+  border-color: var(--pi-cyan);
+}
+.pi-seg:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: 1px; }
+
+/* ---- Rodapé ------------------------------------------------------------- */
+.pi-footer {
+  background: var(--pi-header);
+  border-top: 1px solid var(--pi-border);
+  color: var(--pi-muted);
+  font-size: 10px;
+}
+.pi-meter {
+  position: relative;
+  width: 120px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #1a1e25;
+}
+.pi-meter > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #1f9e45, var(--pi-green) 70%, #e5d34a 92%, #ff5a5a);
+  transition: width 90ms linear;
+}
+.pi-voices-bar {
+  position: relative;
+  width: 64px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #1a1e25;
+}
+.pi-voices-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--pi-cyan);
+}
+
+/* ---- Drawbars do órgão --------------------------------------------------- */
+.pi-drawbar {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 22px;
+  height: 160px;
+  background: transparent;
+  cursor: ns-resize;
+}
+.pi-drawbar::-webkit-slider-runnable-track {
+  width: 22px;
+  border-radius: 5px;
+  background:
+    linear-gradient(to top, rgba(217, 221, 227, 0.22) 0, rgba(217, 221, 227, 0.22) var(--pi-fill, 0%), #0c0e11 var(--pi-fill, 0%));
+  border: 1px solid #262b33;
+}
+.pi-drawbar::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--pi-bar, #d9dde3);
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.pi-drawbar:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: 3px; border-radius: 6px; }
+
+/* ---- Envelope ----------------------------------------------------------- */
+.pi-envelope {
+  height: 64px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #0c0e11;
+  border: 1px solid var(--pi-border);
+}
+
+/* ---- Ilustração (piano/órgão) ------------------------------------------- */
+.pi-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--pi-border);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(224, 149, 74, 0.08), transparent 60%),
+    linear-gradient(180deg, #12151b, #0c0e12);
+}
+
+/* ---- Painéis grandes (Synth2, Zyn, Dexed, SGM, Drums, Sampler) ------------
+ * Eles usam as classes do app; dentro da janela dos instrumentos elas ganham
+ * o visual de cartões, sem mudar nada da lógica. */
+.pi-window .hw-inset {
+  background: var(--pi-card);
+  border: 1px solid var(--pi-border);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.pi-window .hw-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--pi-muted);
+}
+.pi-window .hw-squarebtn {
+  background: var(--pi-card-2);
+  border: 1px solid var(--pi-border-strong);
+  border-radius: 7px;
+  box-shadow: none;
+  color: var(--pi-text-2);
+}
+.pi-window .hw-squarebtn.on {
+  background: var(--pi-blue-soft);
+  border-color: var(--pi-blue);
+  color: #f6d9bc;
+  box-shadow: none;
+}
+.pi-window select,
+.pi-window input[type='text'],
+.pi-window input[type='number'],
+.pi-window input[type='search'] {
+  color-scheme: dark;
+}
+.pi-window select:focus-visible,
+.pi-window input:focus-visible {
+  outline: 2px solid var(--pi-blue);
+  outline-offset: 0;
+}
+.pi-window input[type='range']:not(.pi-drawbar) { accent-color: var(--pi-blue); }
+.pi-window ::-webkit-scrollbar { width: 10px; height: 10px; }
+.pi-window ::-webkit-scrollbar-thumb { background: #232832; border-radius: 6px; border: 2px solid var(--pi-bg); }
+.pi-window ::-webkit-scrollbar-track { background: transparent; }
+
+.pi-select {
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 10px;
+  color: var(--pi-text);
+  background: var(--pi-card-2);
+  border: 1px solid var(--pi-border-strong);
+}
+
+/* Títulos das seções (MdaSection, órgão, tines...): barrinha de destaque. */
+.pi-window section.hw-inset,
+.pi-window details.hw-inset {
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.pi-window section.hw-inset > .hw-label,
+.pi-window details.hw-inset > summary.hw-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+}
+.pi-window section.hw-inset > .hw-label::before,
+.pi-window details.hw-inset > summary.hw-label::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--pi-accent, var(--pi-blue));
+}
+.pi-window details.hw-inset > summary.hw-label { list-style: none; }
+.pi-window details.hw-inset > summary.hw-label::-webkit-details-marker { display: none; }
+.pi-window details.hw-inset > summary.hw-label::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 13px;
+  transition: transform 120ms ease;
+}
+.pi-window details.hw-inset[open] > summary.hw-label::after { transform: rotate(90deg); }
+.pi-window [data-tone='mod'] { --pi-accent: var(--pi-purple); }
+.pi-window [data-tone='cyan'] { --pi-accent: var(--pi-cyan); }
+.pi-window [data-tone='muted'] { --pi-accent: #4b5361; }
+
+/* Corpo da janela: fundo um pouco mais escuro que os cartões. */
+.pi-window .pi-body { background: var(--pi-bg); }
+
+/* Valor digitável dos knobs e campos numéricos no visual novo. */
+.pi-window input[type='number'] {
+  background: #0c0e11;
+  border-color: var(--pi-border-strong);
+  border-radius: 6px;
+}
+
+/* Leitor de Samples: as superfícies com cor inline ganham os tons do visual
+ * novo (o tema clássico não tem .pi-sampler, então fica como antes). */
+.pi-sampler [style*='background: rgb(28, 28, 30)'] { background: var(--pi-bg) !important; }
+.pi-sampler [style*='background: rgb(35, 35, 37)'] { background: var(--pi-card) !important; }
+.pi-sampler [style*='background: rgb(44, 44, 46)'] { background: var(--pi-card-2) !important; }
+.pi-sampler [style*='background: rgb(10, 132, 255)'] { background: var(--pi-blue) !important; }
+.pi-sampler [style*='1px solid rgb(58, 58, 60)'] { border-color: var(--pi-border) !important; }
+.pi-sampler [style*='border-right: 1px solid rgb(58, 58, 60)'] { border-right-color: var(--pi-border) !important; }
+.pi-sampler [style*='border-top: 1px solid rgb(58, 58, 60)'] { border-top-color: var(--pi-border) !important; }
+
+/* ==== Layouts por instrumento (referência: Virtual Instrument Plugin Showcase) ==== */
+
+/* Painel com título pequeno em caixa alta. */
+.pi-panel {
+  position: relative;
+  min-width: 0;
+  background: linear-gradient(180deg, #13161b, #0f1115);
+  border: 1px solid var(--pi-border);
+  border-radius: 8px;
+  padding: 10px 12px 12px;
+}
+.pi-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pi-panel-title {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c9ced6;
+}
+.pi-panel[data-tone='mod'] .pi-panel-title { color: #ececec; }
+.pi-panel[data-tone='cyan'] .pi-panel-title { color: #ececec; }
+.pi-panel[data-tone='muted'] .pi-panel-title { color: var(--pi-muted); }
+.pi-panel-sub {
+  font-size: 9px;
+  color: var(--pi-muted);
+}
+
+/* Rótulos e valores dos controles. */
+.pi-ctl-label {
+  font-size: 9px;
+  font-weight: 500;
+  color: #9aa3b2;
+}
+.pi-knob { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
+.pi-knob:focus-within { box-shadow: 0 0 0 2px var(--pi-blue); }
+.pi-knob-cap {
+  background: radial-gradient(circle at 35% 28%, #353b46 0%, #1a1d23 58%, #0f1114 100%);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  border: 1px solid #272c34;
+}
+
+/* Botão de MIDI learn: some quando livre e aparece ao passar o mouse. */
+.pi-learn[data-idle='true'] { opacity: 0; transition: opacity 120ms ease; }
+.pi-ctl:hover .pi-learn[data-idle='true'],
+.pi-ctl:focus-within .pi-learn[data-idle='true'],
+.pi-learn[data-idle='true']:focus-visible { opacity: 1; }
+
+/* Fader vertical. */
+.pi-fader { width: 26px; }
+.pi-fader-track {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: #07080a;
+  box-shadow: inset 0 0 0 1px #20252d;
+}
+.pi-fader-fill {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f0b47a, var(--pi-blue));
+}
+.pi-fader-cap {
+  position: absolute;
+  left: 50%;
+  width: 22px;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #4a515d, #23272f 55%, #1a1d23);
+  border: 1px solid #0b0c0f;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.pi-fader-cap::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 1px;
+  background: #e8ecf2;
+  opacity: 0.85;
+}
+.pi-fader:focus-within .pi-fader-cap { box-shadow: 0 0 0 2px var(--pi-blue); }
+
+/* Barra lateral de páginas. */
+.pi-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 52px;
+  padding: 8px 5px;
+  background: var(--pi-header);
+  border-right: 1px solid var(--pi-border);
+}
+.pi-rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 0 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--pi-muted);
+}
+.pi-rail-btn:hover { color: var(--pi-text-2); background: rgba(255, 255, 255, 0.04); }
+.pi-rail-btn[aria-pressed='true'] {
+  color: #f0b47a;
+  background: var(--pi-blue-soft);
+  border-color: rgba(224, 149, 74, 0.55);
+}
+.pi-rail-btn:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: 1px; }
+
+/* Ilustração central. */
+.pi-hero-art {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--pi-border);
+  background: #08090c;
+}
+.pi-hero-art > svg { position: absolute; inset: 0; }
+.pi-hero-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(8, 9, 12, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(4px);
+}
+.pi-hero-caption-main { font-size: 10.5px; font-weight: 700; color: var(--pi-text); letter-spacing: 0.04em; }
+.pi-hero-caption-sub { font-size: 9px; color: var(--pi-muted); }
+
+/* Lista de modelos/presets (coluna da esquerda dos pianos elétricos). */
+.pi-list-btn {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--pi-text-2);
+  border: 1px solid transparent;
+}
+.pi-list-btn:hover { background: rgba(255, 255, 255, 0.04); color: var(--pi-text); }
+.pi-list-btn[aria-pressed='true'] {
+  color: #f0b47a;
+  background: var(--pi-cyan-soft);
+  border-color: rgba(224, 149, 74, 0.6);
+}
+.pi-list-btn:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: 1px; }
+
+/* Botões grandes (Leslie Lento/Rápido). */
+.pi-big-toggle {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pi-text-2);
+  background: var(--pi-card-2);
+  border: 1px solid var(--pi-border-strong);
+}
+.pi-big-toggle[aria-pressed='true'] {
+  color: #f0b47a;
+  background: var(--pi-cyan-soft);
+  border-color: var(--pi-cyan);
+  box-shadow: 0 0 12px rgba(224, 149, 74, 0.18);
+}
+.pi-big-toggle:focus-visible { outline: 2px solid var(--pi-blue); outline-offset: 1px; }
+
+/* Ranhuras das drawbars (madeira escura). */
+.pi-drawbar-bed {
+  border-radius: 6px;
+  padding: 10px 8px 6px;
+  background: linear-gradient(180deg, #1a120c, #0f0a07);
+  border: 1px solid #2a1d13;
+}
+
+/* Linha de operador (DX). */
+.pi-op-row {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--pi-border);
+}
+
+/* Algoritmo (número grande). */
+.pi-algo-number {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pi-text);
+  text-align: center;
+  padding: 6px 0;
+  border-radius: 6px;
+  background: #0a0b0e;
+  border: 1px solid var(--pi-border);
+}
+
+/* Linhas da página "Edit" (todos os parâmetros). */
+.pi-param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px 76px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.pi-param-row:nth-child(odd) { background: rgba(255, 255, 255, 0.02); }
+.pi-hero-art > img { position: absolute; }
+.pi-photo-vignette {
+  pointer-events: none;
+  background:
+    radial-gradient(120% 95% at 50% 45%, transparent 55%, rgba(8, 9, 12, 0.65) 100%),
+    linear-gradient(180deg, transparent 70%, rgba(8, 9, 12, 0.5));
+}
+
+/* ==== Fidelidade às referências de docs/fotos ==================================== */
+.pi-window {
+  background: radial-gradient(140% 100% at 50% 0%, #141414 0%, #0b0b0c 70%);
+  border-color: #2c2c2e;
+  border-radius: 14px;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+.pi-window .pi-header { background: transparent; border-bottom: 1px solid #1d1d1f; }
+.pi-window .pi-name { font-size: 22px; font-weight: 700; letter-spacing: 0.02em; color: #ededed; }
+.pi-window .pi-subtitle { font-size: 10px; color: #77777b; }
+.pi-window .pi-brand { font-size: 13px; letter-spacing: 0.06em; color: #b5b5b8; }
+.pi-window .pi-brand-mark {
+  width: 22px; height: 22px; border-radius: 6px;
+  background: #1f1f21; border: 1px solid #3a3a3d; color: #d8d8da;
+}
+.pi-window .pi-select {
+  min-width: 220px; padding: 7px 10px; border-radius: 9px; font-size: 12px;
+  background: #19191b; border: 1px solid #323235; color: #ececec;
+}
+.pi-window .pi-btn { border-radius: 9px; font-size: 11px; }
+.pi-window .pi-btn-primary { background: #1f1f21; border-color: #3a3a3d; color: #ececec; }
+.pi-window .pi-btn-primary:hover { background: #29292c; color: #fff; }
+
+/* Painéis: cinza grafite, título em caixa alta com linha embaixo. */
+.pi-panel {
+  background: linear-gradient(180deg, #19191a 0%, #141415 100%);
+  border: 1px solid #2a2a2c;
+  border-radius: 10px;
+  padding: 12px 14px 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.pi-panel-head {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #262628;
+}
+.pi-panel-title,
+.pi-panel[data-tone] .pi-panel-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #e6e6e6;
+}
+.pi-panel-head.center { justify-content: center; }
+
+/* Controles: rótulo claro, valor embaixo. */
+.pi-window .pi-ctl-label { font-size: 11.5px; font-weight: 500; color: #d2d2d4; }
+.pi-window .pi-ctl span[role='button'] { font-size: 11px; font-weight: 500; color: #b9b9bc; }
+
+/* Knob: corpo preto fosco, traço branco, anel fino com o valor em âmbar. */
+.pi-knob { box-shadow: none; }
+.pi-knob-cap {
+  background: radial-gradient(circle at 40% 30%, #2f2f31 0%, #161617 55%, #0a0a0b 100%);
+  border: 1px solid #050505;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.pi-knob:focus-within .pi-knob-cap { box-shadow: 0 0 0 2px var(--pi-accent); }
+
+/* Fader: fenda escura e capa metálica retangular. */
+.pi-fader { width: 30px; }
+.pi-fader-track {
+  width: 12px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #070707, #121213 50%, #070707);
+  box-shadow: inset 0 0 0 1px #262628, inset 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+.pi-fader-fill { display: none; }
+.pi-fader-cap {
+  width: 22px;
+  height: 16px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #9a9aa0 0%, #6c6c71 45%, #4a4a4e 100%);
+  border: 1px solid #1a1a1b;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.pi-fader-cap::after { background: #202022; opacity: 0.7; }
+.pi-fader[data-accent='true'] .pi-fader-cap {
+  background: linear-gradient(180deg, #e7a66a 0%, #b9773e 50%, #8a5526 100%);
+}
+
+/* Barra lateral. */
+.pi-window .pi-rail { width: 62px; background: transparent; border-right: 1px solid #1d1d1f; padding-top: 14px; gap: 10px; }
+.pi-window .pi-rail-btn { font-size: 11px; gap: 4px; padding: 8px 0; color: #8d8d91; border-radius: 9px; }
+.pi-window .pi-rail-btn svg { width: 20px; height: 20px; }
+.pi-window .pi-rail-btn[aria-pressed='true'] {
+  color: var(--pi-accent);
+  background: rgba(224, 149, 74, 0.12);
+  border-color: rgba(224, 149, 74, 0.55);
+}
+
+/* Botões de escolha e listas. */
+.pi-window .pi-seg { font-size: 11px; padding: 5px 11px; border-radius: 7px; background: #1b1b1d; border-color: #333336; }
+.pi-window .pi-seg[aria-pressed='true'],
+.pi-window .pi-big-toggle[aria-pressed='true'],
+.pi-window .pi-list-btn[aria-pressed='true'] {
+  color: #f6c18f;
+  background: linear-gradient(180deg, rgba(224, 149, 74, 0.32), rgba(160, 95, 40, 0.28));
+  border-color: rgba(224, 149, 74, 0.7);
+  box-shadow: none;
+}
+.pi-window .pi-list-btn { font-size: 13px; padding: 7px 10px; border-radius: 7px; color: #d2d2d4; border-color: #262628; margin-bottom: 4px; }
+.pi-window .pi-big-toggle { font-size: 13px; font-weight: 600; padding: 8px 10px; border-radius: 8px; }
+
+/* Abas embaixo (Performance / Tone / Details). */
+.pi-tabbar {
+  display: flex;
+  overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid #262628;
+  background: #121213;
+}
+.pi-tabbar-btn {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8a8a8e;
+  border-right: 1px solid #222224;
+}
+.pi-tabbar-btn:last-child { border-right: none; }
+.pi-tabbar-btn:hover { color: #c4c4c6; }
+.pi-tabbar-btn[aria-selected='true'] { color: var(--pi-accent); background: #1d1d1f; }
+.pi-tabbar-btn:focus-visible { outline: 2px solid var(--pi-accent); outline-offset: -2px; }
+.pi-tabbar.floating { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); border-bottom: none; border-radius: 10px 10px 0 0; }
+
+/* Slider horizontal (operadores, mix, filtro). */
+.pi-hslider { position: relative; height: 18px; cursor: ew-resize; touch-action: none; }
+.pi-hslider-track {
+  position: absolute; left: 0; right: 0; top: 50%; height: 6px; transform: translateY(-50%);
+  border-radius: 3px; background: #0a0a0b; box-shadow: inset 0 0 0 1px #29292b;
+}
+.pi-hslider-fill {
+  position: absolute; left: 0; top: 50%; height: 6px; transform: translateY(-50%); border-radius: 3px;
+  background: linear-gradient(90deg, #4a4a4e, #9a9aa0);
+}
+.pi-hslider-thumb {
+  position: absolute; top: 50%; width: 13px; height: 13px; transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f2e2cf, #b08a64 70%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.pi-hslider:focus-within .pi-hslider-thumb { box-shadow: 0 0 0 2px var(--pi-accent); }
+
+/* Valor em caixa (Ratio, Voices). */
+.pi-valuebox {
+  min-width: 54px; padding: 4px 8px; border-radius: 7px; text-align: center;
+  font-size: 12px; font-weight: 600; color: #e6e6e6; background: #0f0f10; border: 1px solid #2a2a2c;
+}
+
+/* Foto do instrumento sobre fundo escuro. */
+.pi-hero-art { border-color: #2a2a2c; border-radius: 10px; background: radial-gradient(90% 80% at 50% 55%, #222 0%, #0e0e0f 70%); }
+.pi-hero-art > img { object-fit: contain; }
+.pi-photo-vignette { background: radial-gradient(120% 100% at 50% 50%, transparent 60%, rgba(10, 10, 11, 0.55) 100%); }
+.pi-hero-caption { display: none; }
+
+/* Teclado do rodapé. */
+.pi-keyboard {
+  position: relative;
+  height: 74px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #050505;
+  border: 1px solid #1d1d1f;
+  touch-action: none;
+  user-select: none;
+}
+.pi-key-white {
+  position: absolute; top: 0; bottom: 0;
+  border-right: 1px solid #9a9a9a;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #d9d9d6 0%, #f4f3ef 12%, #f7f6f2 85%, #d8d7d2 100%);
+  box-shadow: inset 0 -4px 0 #c9c8c3;
+}
+.pi-key-white[data-on='true'] { background: linear-gradient(180deg, #e9b37f, #f2c493); box-shadow: inset 0 -2px 0 #b9773e; }
+.pi-key-black {
+  position: absolute; top: 0; height: 60%; z-index: 1;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #050505 0%, #1d1d1f 80%, #2a2a2c 100%);
+  border: 1px solid #000; border-top: none;
+  box-shadow: 0 3px 4px rgba(0, 0, 0, 0.6), inset 0 -3px 0 #3a3a3c;
+}
+.pi-key-black[data-on='true'] { background: linear-gradient(180deg, #7a4a20, #c27a3c); }
+.pi-key-label { position: absolute; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 8px; color: #8a8a8a; }
+
+/* Drawbars como na referência: fenda larga, haste creme e puxador colorido. */
+.pi-window .pi-drawbar { width: 34px; height: 170px; }
+.pi-window .pi-drawbar::-webkit-slider-runnable-track {
+  width: 34px;
+  border-radius: 4px;
+  background:
+    linear-gradient(to top,
+      #8c8a84 0, #e9e6dd 12%, #d4d0c5 50%, #b8b4aa var(--pi-fill, 0%),
+      #050505 var(--pi-fill, 0%), #111112 100%);
+  border: 1px solid #2c2c2e;
+  box-shadow: inset 0 0 0 2px #0a0a0a;
+}
+.pi-window .pi-drawbar::-webkit-slider-thumb {
+  width: 34px;
+  height: 22px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(0, 0, 0, 0.25)), var(--pi-bar, #d9dde3);
+  border: 1px solid rgba(0, 0, 0, 0.7);
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.7);
+}
+.pi-window .pi-drawbar:focus-visible { outline: 2px solid var(--pi-accent); }
+
+/* Foto: bordas esmaecem no fundo do quadro (sem retângulo aparente). */
+.pi-hero-art { background: linear-gradient(180deg, #1a1a1a, #1f1f1f); }
+.pi-hero-art > img {
+  -webkit-mask-image: radial-gradient(ellipse 62% 60% at 50% 52%, #000 70%, transparent 100%);
+  mask-image: radial-gradient(ellipse 62% 60% at 50% 52%, #000 70%, transparent 100%);
+}
+.pi-photo-vignette { background: radial-gradient(120% 100% at 50% 50%, transparent 65%, rgba(12, 12, 13, 0.45) 100%); }
+
+/* Botão MIDI livre não ocupa lugar: aparece por cima, ao passar o mouse. */
+.pi-ctl { position: relative; }
+.pi-learn[data-idle='true'] {
+  position: absolute;
+  left: 50%;
+  bottom: -15px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+/* Interruptor (partes do SGM) */
+.pi-window .pi-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: #2a2a2d;
+  border: 1px solid #3a3a3d;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  transition: background 0.15s;
+  cursor: pointer;
+}
+.pi-window .pi-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d9d9dc, #9c9ca0);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition: left 0.15s;
+}
+.pi-window .pi-switch[aria-checked='true'] {
+  background: linear-gradient(180deg, #f0a85c, var(--pi-accent));
+  border-color: #b8732f;
+}
+.pi-window .pi-switch[aria-checked='true']::after { left: 20px; background: linear-gradient(180deg, #fff6ec, #e9d6c2); }
+.pi-window .pi-switch:disabled { cursor: default; opacity: 0.8; }
+
+.pi-window .pi-sgm-part { padding-top: 10px; padding-bottom: 10px; cursor: default; }
+.pi-window .pi-sgm-part[data-selected='true'] { border-color: rgba(224, 149, 74, 0.55); box-shadow: inset 0 0 0 1px rgba(224, 149, 74, 0.18); }
+.pi-window .pi-sgm-pan .pi-ctl { min-width: 0; }
+.pi-window .pi-sgm-browser input,
+.pi-window .pi-sampler-browser input,
+.pi-window .pi-sampler-browser select { background: #121213 !important; border-color: #2e2e31 !important; }
+.pi-window .pi-dx-opnum { background: transparent; border: 0; cursor: pointer; }
+
+/* Grades (matriz do Zyn, operadores do Dexed): o cabeçalho da coluna já diz o nome */
+.pi-window .pi-zyn-cell .pi-ctl > .pi-ctl-label,
+.pi-window .pi-dx-cell .pi-ctl > .pi-ctl-label { display: none; }
+.pi-window .pi-zyn-cell .pi-ctl,
+.pi-window .pi-dx-cell .pi-ctl { min-width: 0; gap: 2px; }
+.pi-window .pi-zyn-wave-select .pi-select { padding-top: 3px; padding-bottom: 3px; font-size: 11px; }
+.pi-window .pi-dx-cell .pi-knob,
+.pi-window .pi-zyn-cell .pi-knob { transform: scale(0.78); margin: -5px 0; }
+.pi-window .pi-sgm-pan .pi-ctl > .pi-ctl-label { display: none; }
+.pi-window .pi-sgm-pan .pi-ctl { min-width: 0; gap: 0; }
+.pi-window .pi-sgm-pan .pi-knob { transform: scale(0.7); margin: -7px 0; }
+
+.pi-window .pi-ctl span[role="button"] { white-space: nowrap; }

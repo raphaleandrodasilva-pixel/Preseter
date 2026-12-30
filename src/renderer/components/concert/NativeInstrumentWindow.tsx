@@ -2,14 +2,23 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PresetPluginAssignment, ConcertMapping, MidiBinding } from '@shared/types';
 import type { EngineParameter } from '@shared/engine-protocol';
 import { useAppContext } from '../../context/AppContext';
-import { ChoiceButton, Knob, NumberField, ParamKnob } from './native-controls';
+import { ChoiceButton, InstrumentSkinContext, Knob, NumberField, ParamKnob } from './native-controls';
+import { PiBrand, PiKeysArt, PiLevelMeter, PiVoices } from './instrument-ui';
 import { Synth2Panel } from './Synth2Panel';
 import { MidiLearnProvider } from './midi-learn';
 import { DrumMachinePanel } from './DrumMachinePanel';
 import { DexedPanel } from './DexedPanel';
 import { ZynPanel } from './ZynPanel';
+import { SgmPanel } from './SgmPanel';
+import { LAYOUT_KINDS, ModernInstrumentBody, type LayoutKind } from './instrument-layouts';
+import { SGM_PROGRAMS } from '@shared/sgm-programs';
+import { SGM_PERFORMANCES } from '@shared/sgm-performances';
+import {
+  DRAW_BARS, DRAW_BAR_CAPS, JX_MODES, ORGAN_FILTER_TYPES, bipolar, dxTime, envelopePath, jxModeOf, pct, pctOrOff,
+  type EnvelopeShape,
+} from './instrument-format';
 
-export type NativeInstrumentKind = 'organ' | 'tines' | 'reeds' | 'piano' | 'dx' | 'jx' | 'dexed' | 'zyn' | 'synth2' | 'drums';
+export type NativeInstrumentKind = 'organ' | 'tines' | 'reeds' | 'piano' | 'dx' | 'jx' | 'dexed' | 'zyn' | 'synth2' | 'drums' | 'sgm';
 
 interface NativeInstrumentWindowProps {
   kind: NativeInstrumentKind;
@@ -24,40 +33,32 @@ interface NativeInstrumentWindowProps {
   /** Play/Stop do concert (usado pelo Preseter Drums). */
   transportPlaying?: boolean;
   onToggleTransport?: () => void;
+  /** Abre a Loja (usado pelo aviso da biblioteca SGM ausente). */
+  onOpenStore?: () => void;
 }
-
-const DRAW_BARS: Array<[string, string]> = [
-  ["Drawbar 16'", "16'"],
-  ["Drawbar 5 1/3'", "5⅓'"],
-  ["Drawbar 8'", "8'"],
-  ["Drawbar 4'", "4'"],
-  ["Drawbar 2 2/3'", "2⅔'"],
-  ["Drawbar 2'", "2'"],
-  ["Drawbar 1 3/5'", "1⅗'"],
-  ["Drawbar 1 1/3'", "1⅓'"],
-  ["Drawbar 1'", "1'"],
-];
 
 const TITLES: Record<NativeInstrumentKind, { name: string; badge: string; subtitle: string }> = {
   organ: { name: 'Preseter Organ', badge: 'Cópia tonewheel — um manual', subtitle: 'Órgão tonewheel nativo' },
-  tines: { name: 'Preseter Tines (Rhodes)', badge: 'BASE MDA ePIANO', subtitle: 'Piano elétrico de tines — samples e DSP do MDA (MIT)' },
-  reeds: { name: 'Preseter Wurly', badge: 'OPENWURLI', subtitle: 'Wurlitzer 200A — modelagem física (OpenWurli)' },
-  piano: { name: 'Preseter Piano', badge: 'MDA PIANO', subtitle: 'Piano acústico por samples · 12 parâmetros' },
+  tines: { name: 'Preseter Rhodes', badge: 'RHODES · WURLITZER', subtitle: 'Piano elétrico: tines (MDA ePiano) ou Wurlitzer 200A (OpenWurli)' },
+  reeds: { name: 'Preseter Wurly (antigo)', badge: 'OPENWURLI', subtitle: 'Wurlitzer 200A — hoje faz parte do Preseter Rhodes' },
+  piano: { name: 'Preseter Piano', badge: 'SALAMANDER', subtitle: 'Salamander Grand Piano · 15 parâmetros' },
   dx: { name: 'Preseter DX10', badge: 'MDA DX10', subtitle: 'FM de 2 operadores · 16 parâmetros' },
   dexed: { name: 'Preseter Dexed', badge: 'DEXED', subtitle: 'FM de 6 operadores estilo DX7 · cartuchos .syx' },
   zyn: { name: 'Preseter Zyn', badge: 'ZYN', subtitle: 'Additive · subtrativo · PADsynth · presets .xiz' },
   jx: { name: 'Preseter JX10', badge: 'MDA JX10', subtitle: 'Sintetizador analógico · 24 parâmetros' },
   synth2: { name: 'Preseter Synth2', badge: 'OXO SYNTH2', subtitle: 'Recriação do Synth1 · motor Oxo Synth2 (MIT)' },
   drums: { name: 'Preseter Drums', badge: 'PADS E SEQUENCIADOR', subtitle: 'Bateria nativa · até 16 pads, sequenciador e sample por pad' },
+  sgm: { name: 'Preseter SGM', badge: 'SGM · SGM-V2.01', subtitle: `${SGM_PROGRAMS.length} programas · ${SGM_PERFORMANCES.length} performances (até 4 partes) · 13 famílias` },
 };
 
 const CREDITS: Partial<Record<NativeInstrumentKind, string>> = {
-  piano: 'Baseado em mda Piano · Paul Kellett',
+  piano: 'Salamander Grand Piano V3 · Alexander Holm',
   dx: 'Baseado em mda DX10 · Paul Kellett',
   dexed: 'Motor: Dexed 1.1.0 · Pascal Gauthier · GPL-3.0',
   zyn: 'Motor: ZynAddSubFX 3.0.7 · Nasca Octavian Paul · GPL-2.0-or-later',
   jx: 'Baseado em mda JX10 · Paul Kellett',
   synth2: 'Motor: Oxo Synth2 · François Chabloz (chab) · MIT',
+  sgm: 'Biblioteca: SGM-V2.01',
 };
 
 // --- Painéis dos instrumentos MDA (Piano, DX10, JX10) ------------------------
@@ -66,17 +67,14 @@ type MdaKind = 'piano' | 'dx' | 'jx';
 type ValueOf = (name: string) => number;
 type SetNamed = (name: string, value: number) => Promise<void>;
 
-const MdaSection: React.FC<{ title: string; children: React.ReactNode; className?: string }> = ({ title, children, className }) => (
-  <section className={`hw-inset p-3 ${className ?? ''}`}>
+const MdaSection: React.FC<{ title: string; children: React.ReactNode; className?: string; tone?: 'mod' | 'cyan' | 'muted' }> = ({ title, children, className, tone }) => (
+  <section className={`hw-inset p-3 ${className ?? ''}`} data-tone={tone}>
     <div className="hw-label mb-3">{title}</div>
     {children}
   </section>
 );
 
 const knobRow = 'flex flex-wrap items-start justify-around gap-x-3 gap-y-3';
-
-/** Tipos de filtro do rotativo do setBfree (eqcomp: 0..8). */
-const ORGAN_FILTER_TYPES = ['LPF', 'HPF', 'BPF 0', 'BPF 1', 'Notch', 'Allpass', 'Peaking', 'Low shelf', 'High shelf'];
 
 const FilterTypeSelect: React.FC<{
   label: string;
@@ -122,88 +120,6 @@ const MdaKnob: React.FC<{
   );
 };
 
-/** % com casas decimais opcionais. */
-const pct = (value: number, decimals = 0) => `${(value * 100).toFixed(decimals)}%`;
-
-/** Valor bipolar (-50..50) em %. */
-const bipolar = (value: number, decimals = 0) => `${(value * 100 - 50).toFixed(decimals)}%`;
-
-const pctOrOff = (value: number, decimals = 0) =>
-  value < 0.05 ? 'desligado' : `${(200 * value - 100).toFixed(decimals)}%`;
-
-/** Segundos a partir de uma constante de tempo; abaixo de 1 s mostra ms. */
-const timeFromTau = (tau: number): string => {
-  if (!Number.isFinite(tau) || tau > 60) return 'infinito';
-  return tau >= 1 ? `${tau.toFixed(2)} s` : `${Math.max(0.1, tau * 1000).toFixed(1)} ms`;
-};
-
-const dxTime = (coefficient: number): string => {
-  // O MDA guarda o coeficiente exp(-1/(sr*tau)); só o tau interessa na tela.
-  const tau = 1 / Math.exp(coefficient);
-  return timeFromTau(tau);
-};
-
-const JX_MODES: Array<{ label: string; mode: number }> = [
-  { label: 'POLY', mode: 0 },
-  { label: 'P-LEGATO', mode: 2 },
-  { label: 'P-GLIDE', mode: 3 },
-  { label: 'MONO', mode: 4 },
-  { label: 'M-LEGATO', mode: 6 },
-  { label: 'M-GLIDE', mode: 7 },
-];
-
-const jxModeOf = (value: number) => Math.min(7, Math.floor(7.9 * value));
-
-interface EnvelopeShape {
-  /** 0..1 — ataque. */
-  attack: number;
-  /** 0..1 — decaimento. */
-  decay: number;
-  /** 0..1 — nível de sustain. */
-  sustain: number;
-  /** 0..1 — release. */
-  release: number;
-}
-
-/** Caminho SVG (viewBox 100x40) desenhado a partir dos próprios parâmetros. */
-function envelopePath ({ attack, decay, sustain, release }: EnvelopeShape): string {
-  const top = 4;
-  const bottom = 36;
-  const sustainY = bottom - Math.max(0, Math.min(1, sustain)) * (bottom - top);
-  const attackWidth = 5 + 18 * attack;
-  const decayWidth = 8 + 24 * decay;
-  const holdWidth = 14;
-  const releaseWidth = 5 + 18 * release;
-  const total = attackWidth + decayWidth + holdWidth + releaseWidth;
-  const x = (width: number) => ((width / total) * 100).toFixed(2);
-  const curve = (from: number, to: number, steps: number): string[] => {
-    const points: string[] = [];
-    const span = 1 - Math.exp(-4);
-    for (let step = 1; step <= steps; step += 1) {
-      const t = step / steps;
-      const level = from + (to - from) * ((1 - Math.exp(-4 * t)) / span);
-      points.push(level.toFixed(2));
-    }
-    return points;
-  };
-
-  const parts: string[] = [`M 0 ${bottom}`];
-  curve(bottom, top, 6).forEach((level, index) => {
-    parts.push(`L ${x((attackWidth * (index + 1)) / 6)} ${level}`);
-  });
-  let offset = attackWidth;
-  curve(top, sustainY, 10).forEach((level, index) => {
-    parts.push(`L ${x(offset + (decayWidth * (index + 1)) / 10)} ${level}`);
-  });
-  offset += decayWidth;
-  parts.push(`L ${x(offset + holdWidth)} ${sustainY.toFixed(2)}`);
-  offset += holdWidth;
-  curve(sustainY, bottom, 8).forEach((level, index) => {
-    parts.push(`L ${x(offset + (releaseWidth * (index + 1)) / 8)} ${level}`);
-  });
-  return parts.join(' ');
-}
-
 const EnvelopeGraph: React.FC<{ shape: EnvelopeShape; caption: string }> = ({ shape, caption }) => (
   <div className="mb-3">
     <div
@@ -233,53 +149,71 @@ const MdaPanel: React.FC<{
   activeVoices: number | null;
 }> = ({ kind, valueOf, setNamed, defaultOf, activeVoices }) => {
   const voices = activeVoices ?? 0;
+  const modern = React.useContext(InstrumentSkinContext);
 
   if (kind === 'piano') {
-    const polyphony = Math.round(8 + 24 * valueOf('Polyphony'));
+    const db = (min: number, max: number) => (v: number) => {
+      const value = min + (max - min) * v;
+      return value <= -59.9 ? 'Off' : `${value.toFixed(1)} dB`;
+    };
+    const curves = ['Suave', 'Normal', 'Firme', 'Fixa'];
+    // 0..1 vira o ganho do CC do Salamander (2·v): 0,5 = nível original.
+    const noiseLevel = (v: number) => (v < 0.005 ? 'Off' : `${(20 * Math.log10(2 * v)).toFixed(1)} dB`);
     return (
       <div className="space-y-3">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,0.55fr)_minmax(0,1.45fr)]">
-          <MdaSection title="Envelope">
+        {modern && (
+          <div className="pi-hero flex items-center gap-4 px-4 py-3">
+            <div className="h-16 w-56 flex-none"><PiKeysArt tone="piano" /></div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold" style={{ color: '#EEF1F5' }}>Salamander Grand Piano</div>
+              <div className="pi-note">Microfones, ressonâncias, toque e afinação.</div>
+            </div>
+          </div>
+        )}
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <MdaSection title="Microfones e volume">
             <div className={knobRow}>
-              <MdaKnob defaultOf={defaultOf} label="Decay" name="Envelope Decay" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v)} />
-              <MdaKnob defaultOf={defaultOf} label="Release" name="Envelope Release" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v)} />
+              <MdaKnob defaultOf={defaultOf} label="Close" name="Close" valueOf={valueOf} setNamed={setNamed} format={db(-60, 6)} />
+              <MdaKnob defaultOf={defaultOf} label="Room" name="Room" valueOf={valueOf} setNamed={setNamed} format={db(-60, 0)} />
+              <MdaKnob defaultOf={defaultOf} label="Amb" name="Amb" valueOf={valueOf} setNamed={setNamed} format={db(-60, 0)} />
+              <MdaKnob defaultOf={defaultOf} label="Master" name="Master" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(-24 + 30 * v).toFixed(1)} dB`} />
             </div>
           </MdaSection>
 
-          <MdaSection title="Toque">
+          <MdaSection title="Ressonâncias" tone="cyan">
             <div className={knobRow}>
-              <MdaKnob defaultOf={defaultOf} label="Hardness" name="Hardness Offset" valueOf={valueOf} setNamed={setNamed} format={(v) => bipolar(v)} />
-              <MdaKnob defaultOf={defaultOf} label="Vel → Hardness" name="Velocity to Hardness" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v)} />
-              <MdaKnob defaultOf={defaultOf} label="Muffling" name="Muffling Filter" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(1 - v)} />
-              <MdaKnob defaultOf={defaultOf} label="Vel → Muffling" name="Velocity to Muffling" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v)} />
-              <MdaKnob defaultOf={defaultOf} label="Vel Sensitivity" name="Velocity Sensitivity" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v)} />
+              <MdaKnob defaultOf={defaultOf} label="String" name="String Resonance" valueOf={valueOf} setNamed={setNamed} format={noiseLevel} />
+              <MdaKnob defaultOf={defaultOf} label="Key Off" name="Key Off" valueOf={valueOf} setNamed={setNamed} format={noiseLevel} />
+              <MdaKnob defaultOf={defaultOf} label="Pedal" name="Pedal Noise" valueOf={valueOf} setNamed={setNamed} format={noiseLevel} />
+              <MdaKnob defaultOf={defaultOf} label="Release" name="Release" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(3 * v * v).toFixed(2)} s`} />
             </div>
           </MdaSection>
         </div>
 
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-          <MdaSection title="Estéreo e vozes">
+          <MdaSection title="Toque e timbre">
             <div className={knobRow}>
-              <MdaKnob defaultOf={defaultOf} label="Stereo Width" name="Stereo Width" valueOf={valueOf} setNamed={setNamed} format={(v) => `${Math.round(200 * v)}%`} />
-              <MdaKnob defaultOf={defaultOf} label="Polyphony" name="Polyphony" valueOf={valueOf} setNamed={setNamed} format={() => `${polyphony}`} />
+              <MdaKnob defaultOf={defaultOf} label="Curva" name="Velocity Curve" valueOf={valueOf} setNamed={setNamed} format={(v) => curves[Math.round(v * 3)] ?? 'Normal'} />
+              <MdaKnob defaultOf={defaultOf} label="Dynamic Range" name="Dynamic Range" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v)} />
+              <MdaKnob defaultOf={defaultOf} label="Brilho" name="Brightness" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(-12 + 24 * v).toFixed(1)} dB`} />
+              <MdaKnob defaultOf={defaultOf} label="Largura" name="Stereo Width" valueOf={valueOf} setNamed={setNamed} format={(v) => `${Math.round(200 * v)}%`} />
             </div>
           </MdaSection>
 
-          <MdaSection title="Afinação">
+          <MdaSection title="Afinação e vozes">
             <div className={knobRow}>
               <MdaKnob defaultOf={defaultOf} label="Fine tuning" name="Fine Tuning" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(100 * v - 50).toFixed(1)} ¢`} />
-              <MdaKnob defaultOf={defaultOf} label="Random detuning" name="Random Detuning" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(50 * v * v).toFixed(1)} ¢`} />
-              <MdaKnob defaultOf={defaultOf} label="Stretch tuning" name="Stretch Tuning" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(100 * v - 50).toFixed(1)} ¢`} />
+              <MdaKnob defaultOf={defaultOf} label="Transpose" name="Transpose" valueOf={valueOf} setNamed={setNamed} format={(v) => `${Math.round(48 * v - 24)} st`} />
+              <MdaKnob defaultOf={defaultOf} label="Vozes" name="Polyphony" valueOf={valueOf} setNamed={setNamed} format={(v) => `${Math.round(16 + 240 * v)}`} />
             </div>
           </MdaSection>
         </div>
 
-        <MdaSection title="Sobre">
+        <MdaSection title="Sobre" tone="muted">
           <p className="text-[9px] leading-relaxed" style={{ color: '#8E8E93' }}>
-            Piano acústico por samples, baseado no mda Piano de Paul Kellett (MIT), rodando dentro do
-            motor do Preseter. Os 12 parâmetros são os do plugin original. Os gráficos dos envelopes são
-            desenhados a partir dos valores atuais. CC1/CC43 abafam, CC64 segura e CC7 ajusta o volume
-            interno — para mapear esses CCs no layout, marque “Não passar adiante”.
+            Piano acústico tocado com o Salamander Grand Piano V3 (Yamaha C5, Alexander Holm, CC-BY 3.0),
+            da pasta de sons do Preseter. Close é o som direto; Room e Amb são duas salas de reverb.
+            CC64 segura (e toca o ruído do pedal) e CC7 ajusta o volume. Vozes ativas: {voices}.
           </p>
         </MdaSection>
       </div>
@@ -302,7 +236,7 @@ const MdaPanel: React.FC<{
             </div>
           </MdaSection>
 
-          <MdaSection title="Modulador">
+          <MdaSection title="Modulador" tone="mod">
             <EnvelopeGraph
               caption="Modulador: Init · Dec · Sus · Rel"
               shape={{ attack: 0.15, decay: valueOf('Mod Dec'), sustain: 0.25 * valueOf('Mod Sus'), release: valueOf('Mod Rel') }}
@@ -327,7 +261,7 @@ const MdaPanel: React.FC<{
             </div>
           </MdaSection>
 
-          <MdaSection title="LFO e afinação">
+          <MdaSection title="LFO e afinação" tone="mod">
             <div className={knobRow}>
               <MdaKnob defaultOf={defaultOf} label="Vibrato" name="Vibrato" valueOf={valueOf} setNamed={setNamed} format={(v) => pct(v * v, 1)} />
               <MdaKnob defaultOf={defaultOf} label="LFO Rate" name="LFO Rate" valueOf={valueOf} setNamed={setNamed} format={(v) => `${(25 * v * v).toFixed(1)} Hz`} />
@@ -337,7 +271,7 @@ const MdaPanel: React.FC<{
           </MdaSection>
         </div>
 
-        <MdaSection title="Sobre">
+        <MdaSection title="Sobre" tone="muted">
           <p className="text-[9px] leading-relaxed" style={{ color: '#8E8E93' }}>
             FM de dois operadores, modulador e portadora, baseado no mda DX10 de Paul Kellett (MIT).
             Os gráficos desenham os envelopes a partir dos 16 parâmetros atuais. CC1 controla o vibrato,
@@ -385,7 +319,7 @@ const MdaPanel: React.FC<{
           </div>
         </MdaSection>
 
-        <MdaSection title="LFO">
+        <MdaSection title="LFO" tone="mod">
           <div className={knobRow}>
             <MdaKnob defaultOf={defaultOf} label="LFO Rate" name="LFO Rate" valueOf={valueOf} setNamed={setNamed} format={(v) => `${Math.exp(7 * v - 4).toFixed(2)} Hz`} />
             <MdaKnob defaultOf={defaultOf} label="Vibrato" name="Vibrato" valueOf={valueOf} setNamed={setNamed} format={(v) => v < 0.5 ? `PWM ${(100 - 200 * v).toFixed(0)}%` : `${(200 * v - 100).toFixed(0)}%`} />
@@ -426,7 +360,7 @@ const MdaPanel: React.FC<{
         </MdaSection>
       </div>
 
-      <MdaSection title="Sobre">
+      <MdaSection title="Sobre" tone="muted">
         <p className="text-[9px] leading-relaxed" style={{ color: '#8E8E93' }}>
           Sintetizador analógico de dois osciladores, baseado no mda JX10 de Paul Kellett (MIT).
           Os gráficos desenham os envelopes de filtro e amplitude a partir dos 24 parâmetros atuais.
@@ -449,8 +383,9 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   onClearMapping,
   transportPlaying = false,
   onToggleTransport,
+  onOpenStore,
 }) => {
-  const { getVstParameters, setVstParameter, loadedPlugins } = useAppContext();
+  const { getVstParameters, setVstParameter, loadedPlugins, currentPreset, sendMidiMessage, activeNotes, preferences, subscribeMidiLearn } = useAppContext();
   const [params, setParams] = useState<EngineParameter[]>([]);
   const [activeVoices, setActiveVoices] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -464,10 +399,22 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   const resizeRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
 
   const plugin = loadedPlugins.find((item) => item.layerId === layerId);
+  // Preseter Piano sem o Salamander Grand Piano na pasta de sons.
+  const pianoMissing = kind === 'piano' && plugin !== undefined
+    && (plugin.pianoLoaded === false || Boolean(plugin.pianoError));
+  const pianoNotice = (
+    <div className="m-2 flex items-center gap-3 rounded-lg px-3 py-2 text-[11px]" style={{ background: 'rgba(255,159,10,0.12)', border: '1px solid rgba(255,159,10,0.45)', color: '#FFD79A' }}>
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">Salamander Grand Piano não encontrado.</div>
+        <div className="truncate" style={{ color: '#FFB74D' }}>{plugin?.pianoError || 'Instale o Salamander Grand Piano pela Loja para ouvir o Preseter Piano.'}</div>
+      </div>
+      {onOpenStore && <button type="button" className="pi-btn pi-btn-primary" onClick={onOpenStore}>Abrir Loja</button>}
+    </div>
+  );
   const program = plugin?.program ?? assignment.programIndex ?? 0;
   const mdaKind = kind === 'piano' || kind === 'dx' || kind === 'jx';
   const programCount = plugin?.programCount
-    ?? (kind === 'piano' ? 8 : kind === 'dx' ? 32 : kind === 'jx' ? 52 : kind === 'dexed' ? 32 : kind === 'zyn' ? 1 : kind === 'drums' ? 1 : 4);
+    ?? (kind === 'piano' ? 6 : kind === 'tines' ? 8 : kind === 'dx' ? 32 : kind === 'jx' ? 52 : kind === 'dexed' ? 32 : kind === 'zyn' ? 1 : kind === 'drums' ? 1 : kind === 'sgm' ? SGM_PROGRAMS.length + SGM_PERFORMANCES.length : 4);
 
   useEffect(() => {
     if (kind === 'dexed' && plugin?.programNames?.length) {
@@ -491,8 +438,35 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   const lastParamChangeRef = useRef(0);
+  const textRefreshRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (textRefreshRef.current !== null) window.clearTimeout(textRefreshRef.current);
+  }, []);
 
   useEffect(() => { void refresh(); }, [layerId]);
+
+  // CC mapeado (MIDI learn) mexe no parâmetro pelo motor: a janela relê os
+  // valores enquanto o CC se move, para o knob acompanhar.
+  const ccRefreshRef = useRef<number | null>(null);
+  useEffect(() => {
+    const learned = new Set(mappings
+      .filter((mapping) => mapping.paramOwner === layerId && mapping.source.type === 'cc')
+      .map((mapping) => mapping.source.controllerNumber ?? -1));
+    if (learned.size === 0) return undefined;
+    const unsubscribe = subscribeMidiLearn((event) => {
+      if (event.kind !== 'cc' || !learned.has(event.number)) return;
+      if (ccRefreshRef.current !== null) return;
+      ccRefreshRef.current = window.setTimeout(() => {
+        ccRefreshRef.current = null;
+        void refreshRef.current();
+      }, 120);
+    });
+    return () => {
+      unsubscribe();
+      if (ccRefreshRef.current !== null) window.clearTimeout(ccRefreshRef.current);
+      ccRefreshRef.current = null;
+    };
+  }, [mappings, layerId, subscribeMidiLearn]);
 
   // O CC1 muda o Leslie no motor; atualiza os botões da janela sem fechar.
   useEffect(() => {
@@ -506,7 +480,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
 
   // Vozes ativas dos instrumentos MDA: o rodapé mostra quantas estão soando.
   useEffect(() => {
-    if (kind !== 'piano' && kind !== 'dx' && kind !== 'jx' && kind !== 'dexed' && kind !== 'zyn' && kind !== 'synth2') return;
+    if (kind !== 'piano' && kind !== 'dx' && kind !== 'jx' && kind !== 'dexed' && kind !== 'zyn' && kind !== 'synth2' && kind !== 'sgm') return;
     let cancelled = false;
     const tick = async () => {
       try {
@@ -525,10 +499,11 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   }, [kind, layerId]);
 
   useEffect(() => {
-    const width = Math.min(980, window.innerWidth - 48);
-    const height = Math.min(640, window.innerHeight - 48);
+    const roomy = LAYOUT_KINDS.includes(kind) || kind === 'synth2' || kind === 'zyn' || kind === 'dexed';
+    const width = Math.min(kind === 'sgm' ? 1180 : roomy ? 1180 : 980, window.innerWidth - 48);
+    const height = Math.min(kind === 'sgm' ? 840 : roomy ? 800 : 640, window.innerHeight - 48);
     setBox({ x: Math.max(24, Math.round((window.innerWidth - width) / 2)), y: Math.max(24, Math.round((window.innerHeight - height) / 2)), w: width, h: height });
-  }, []);
+  }, [kind]);
 
   const param = (name: string) => params.find((item) => item.name === name);
   const valueOf = (name: string, fallback = 0) => param(name)?.value ?? fallback;
@@ -541,6 +516,13 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
     lastParamChangeRef.current = Date.now();
     await setVstParameter(layerId, String(target.index), Math.max(0, Math.min(1, value)));
     setParams((previous) => previous.map((item) => item.index === target.index ? { ...item, value } : item));
+    // O texto ("31", "-3 st"...) vem do motor: relê quando o ajuste para,
+    // senão a janela mostra o texto antigo com o controle na posição nova.
+    if (textRefreshRef.current !== null) window.clearTimeout(textRefreshRef.current);
+    textRefreshRef.current = window.setTimeout(() => {
+      textRefreshRef.current = null;
+      void refreshRef.current();
+    }, 250);
   };
 
   const setPhysical = (name: string, value: number, max: number) => setNamed(name, value / max);
@@ -595,24 +577,35 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
     }
   };
 
+  /** Teclado do rodapé do visual novo: toca no canal MIDI do patch. */
+  const playNote = (note: number, on: boolean) => {
+    const channel = (currentPreset?.midiChannel ?? 0) & 0x0f;
+    void sendMidiMessage([on ? 0x90 | channel : 0x80 | channel, note & 0x7f, on ? 100 : 0]);
+  };
+
   const title = TITLES[kind];
+  // Preseter Rhodes: o modelo Wurlitzer usa os controles do Wurly com "Wurli " no nome.
+  const rhodesWurli = kind === 'tines' && params.some((param) => param.name === 'Model') && valueOf('Model') >= 0.5;
+  const wurliPrefix = kind === 'tines' ? 'Wurli ' : '';
   const drawbarMode = kind === 'organ';
+  const modern = (preferences?.instrumentTheme ?? 'modern') === 'modern';
 
   const programNames = useMemo(() => {
     if (kind === 'dexed' && dexedNames.length > 0) return dexedNames;
     if (kind === 'zyn' && zynNames.length > 0) return zynNames;
     if (plugin?.programNames?.length) return plugin.programNames;
     if (kind === 'organ') return ['Jazz', 'Gospel', 'Rock', 'Combo', 'Rock limpo', 'Balada', 'Blues', 'Igreja'];
-    if (kind === 'tines') return ['Suitcase', 'Stage', 'Mellow', 'Bark'];
+    if (kind === 'tines') return ['Rhodes Suitcase', 'Rhodes Stage', 'Rhodes Mellow', 'Rhodes Bark', 'Wurli Clássico', 'Wurli Suitcase', 'Wurli Stage', 'Wurli Bark'];
     if (kind === 'reeds') return ['Clássico', 'Suitcase', 'Stage', 'Bark'];
     if (kind === 'drums') return ['Kit vazio'];
+    if (kind === 'sgm') return [...SGM_PROGRAMS, ...SGM_PERFORMANCES].map((item) => item.name);
     return Array.from({ length: programCount }, (_, index) => `Preset ${index + 1}`);
   }, [kind, dexedNames, zynNames, plugin?.programNames, programCount]);
 
   const displayedProgram = kind === 'dexed' ? dexedProgram : program;
 
   const polyphonyMax = kind === 'piano'
-    ? Math.round(8 + 24 * valueOf('Polyphony'))
+    ? Math.round(16 + 240 * valueOf('Polyphony'))
     : kind === 'dx' || kind === 'jx'
       ? 8
       : kind === 'dexed'
@@ -620,17 +613,82 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
         : kind === 'zyn'
           ? 32
           : kind === 'tines'
-        ? Math.round(valueOf('Polyphony'))
+        ? Math.round(1 + 31 * valueOf('Polyphony'))
         : kind === 'synth2'
           ? Math.round(1 + 31 * valueOf('polyphony'))
-          : 64;
+          : kind === 'sgm'
+            ? (valueOf('Mode', 0) >= 0.5 ? 128 : 64)
+            : 64;
 
   const surface = (
     <div className="pointer-events-none fixed inset-0 z-[90]">
       <div
-        className="pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl shadow-2xl"
-        style={{ left: box.x, top: box.y, width: box.w, height: box.h, background: '#151517', border: '1px solid #3A3A3C' }}
+        className={`pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl shadow-2xl ${modern ? 'pi-window' : ''}`}
+        style={modern
+          ? { left: box.x, top: box.y, width: box.w, height: box.h }
+          : { left: box.x, top: box.y, width: box.w, height: box.h, background: '#151517', border: '1px solid #3A3A3C' }}
       >
+        {modern ? (
+        <header
+          className="pi-header relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-2.5 pl-4 pr-12"
+          style={{ cursor: 'move', touchAction: 'none' }}
+          onPointerDown={(event) => {
+            if ((event.target as HTMLElement).closest('button,input,select,textarea')) return;
+            dragRef.current = { dx: event.clientX - box.x, dy: event.clientY - box.y };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            const drag = dragRef.current;
+            if (!drag) return;
+            setBox((current) => ({
+              ...current,
+              x: Math.max(-current.w + 120, Math.min(window.innerWidth - 120, event.clientX - drag.dx)),
+              y: Math.max(0, Math.min(window.innerHeight - 48, event.clientY - drag.dy)),
+            }));
+          }}
+          onPointerUp={() => { dragRef.current = null; }}
+          onPointerCancel={() => { dragRef.current = null; }}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <PiBrand />
+          </div>
+          <div className="min-w-0 text-center">
+            <div className="pi-name truncate">{title.name}</div>
+            <div className="pi-subtitle truncate">{title.subtitle}</div>
+          </div>
+          <div className="flex min-w-0 items-center justify-end gap-2">
+            {kind === 'dexed' || kind === 'zyn' || kind === 'sgm' ? (
+              <span className="pi-chip pi-chip-blue max-w-[260px] truncate normal-case tracking-normal text-[10px]" title={programNames[displayedProgram]}>
+                {programNames[displayedProgram] ?? 'Programa'}
+              </span>
+            ) : (
+              <select
+                value={displayedProgram}
+                onChange={(event) => void changeProgram(Number(event.target.value))}
+                className="pi-select max-w-[240px]"
+                aria-label="Preset do instrumento"
+              >
+                {kind === 'synth2' && program < 0 && <option value={-1}>Patch atual (.sy1)</option>}
+                {programNames.slice(0, programCount).map((name, index) => (
+                  <option key={`${name}-${index}`} value={index}>{name}</option>
+                ))}
+              </select>
+            )}
+            <button type="button" className="pi-btn pi-btn-primary" onClick={() => void onSave()}>
+              Salvar
+            </button>
+          </div>
+          <button
+            type="button"
+            className="pi-icon-btn absolute right-2 top-1/2 -translate-y-1/2 text-[12px]"
+            onClick={onClose}
+            aria-label="Fechar janela"
+            title="Fechar"
+          >
+            ✕
+          </button>
+        </header>
+        ) : (
         <header
           className="flex flex-wrap items-center gap-2 py-3 pl-4 pr-12"
           style={{ borderBottom: '1px solid #3A3A3C', cursor: 'move', touchAction: 'none' }}
@@ -659,7 +717,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
             </div>
             <div className="truncate text-[10px]" style={{ color: '#8E8E93' }}>{title.subtitle}</div>
           </div>
-          {kind === 'dexed' || kind === 'zyn' ? (
+          {kind === 'dexed' || kind === 'zyn' || kind === 'sgm' ? (
             <span className="max-w-[260px] truncate text-[10px]" style={{ color: '#C6C6CB' }} title={programNames[displayedProgram]}>
               {programNames[displayedProgram] ?? 'Programa'}
             </span>
@@ -695,9 +753,104 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
             ✕
           </button>
         </header>
+        )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {drawbarMode ? (
+        {modern && kind === 'synth2' ? (
+          <div className="pi-body flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1">
+              <Synth2Panel
+                layerId={layerId}
+                assignment={assignment}
+                params={params}
+                onChange={setNamed}
+                onRefresh={refresh}
+                mappings={mappings}
+                onLearnMapping={onLearnMapping}
+                onClearMapping={onClearMapping}
+                initialName={plugin?.patchName}
+                onNote={playNote}
+                activeNotes={activeNotes}
+              />
+            </div>
+            {error && <div className="m-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}
+          </div>
+        ) : modern && kind === 'dexed' ? (
+          <div className="pi-body flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1">
+              <DexedPanel
+                params={params}
+                program={displayedProgram}
+                programNames={programNames}
+                onChange={setNamed}
+                onProgram={changeProgram}
+                onImport={importCartridge}
+                importBusy={importing}
+                importMessage={importMessage}
+                onNote={playNote}
+                activeNotes={activeNotes}
+              />
+            </div>
+            {error && <div className="m-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}
+          </div>
+        ) : modern && kind === 'zyn' ? (
+          <div className="pi-body flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="min-h-0 flex-1">
+              <ZynPanel
+                params={params}
+                program={displayedProgram}
+                programNames={programNames}
+                onChange={setNamed}
+                onProgram={changeProgram}
+                onImport={importCartridge}
+                importBusy={importing}
+                importMessage={importMessage}
+                onNote={playNote}
+                activeNotes={activeNotes}
+              />
+            </div>
+            {error && <div className="m-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}
+          </div>
+        ) : modern && LAYOUT_KINDS.includes(kind) ? (
+          <div className="pi-body flex min-h-0 flex-1 flex-col overflow-hidden">
+            {pianoMissing && pianoNotice}
+            <div className="min-h-0 flex-1">
+              <ModernInstrumentBody
+                kind={kind as LayoutKind}
+                params={params}
+                valueOf={valueOf}
+                setNamed={setNamed}
+                defaultOf={defaultOf}
+                programNames={programNames}
+                program={displayedProgram}
+                programCount={programCount}
+                changeProgram={changeProgram}
+                onNote={playNote}
+                activeNotes={activeNotes}
+              />
+            </div>
+            {error && <div className="m-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}
+          </div>
+        ) : (
+        <div className={`${kind === 'sgm' ? `min-h-0 flex-1 overflow-hidden ${modern ? 'p-0' : 'p-2'}` : 'min-h-0 flex-1 overflow-y-auto p-3'} ${modern ? 'pi-body' : ''}`}>
+          {pianoMissing && pianoNotice}
+          {kind === 'sgm' ? (
+            <SgmPanel
+              layerId={layerId}
+              assignment={assignment}
+              plugin={plugin}
+              params={params}
+              program={displayedProgram}
+              valueOf={valueOf}
+              setNamed={setNamed}
+              onProgramChange={changeProgram}
+              onRefresh={refresh}
+              onOpenStore={onOpenStore}
+              midiChannel={currentPreset?.midiChannel ?? 0}
+              onMidiMessage={sendMidiMessage}
+              externalActiveNotes={activeNotes}
+              computerKeyboardEnabled={preferences?.computerKeyboardMidi ?? false}
+            />
+          ) : drawbarMode ? (
             <div className="space-y-3">
             <div className="grid gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
               <div className="space-y-3">
@@ -718,8 +871,10 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                           title="Duplo clique volta ao padrão"
                           onChange={(event) => void setPhysical(name, Number(event.target.value), 8)}
                           aria-label={label}
-                          className="h-28 w-4"
-                          style={{ writingMode: 'vertical-lr', direction: 'rtl', accentColor: '#0A84FF' }}
+                          className={modern ? 'pi-drawbar' : 'h-28 w-4'}
+                          style={modern
+                            ? { '--pi-bar': DRAW_BAR_CAPS[DRAW_BARS.findIndex(([n]) => n === name)], '--pi-fill': `${(raw / 8) * 100}%` } as React.CSSProperties
+                            : { writingMode: 'vertical-lr', direction: 'rtl', accentColor: '#0A84FF' }}
                         />
                         <span className="text-[11px] font-bold text-white">{raw}</span>
                         <NumberField
@@ -916,66 +1071,26 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
               importBusy={importing}
               importMessage={importMessage}
             />
-          ) : kind === 'tines' ? (
+          ) : kind === 'tines' && !rhodesWurli ? (
             <div className="space-y-3">
-              <section className="hw-inset p-3">
-                <div className="hw-label mb-2">Presets</div>
-                <div className="flex flex-wrap gap-1">
-                  {programNames.slice(0, programCount).map((name, index) => (
-                    <ChoiceButton key={name} active={program === index} onClick={() => void changeProgram(index)}>{name}</ChoiceButton>
-                  ))}
-                </div>
-              </section>
-
-              <section className="hw-inset p-3">
-                <div className="hw-label mb-2">MDA ePiano</div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  <ParamKnob defaultOf={defaultOf} label="Decaimento" paramName="Envelope Decay" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Liberação" paramName="Envelope Release" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Dureza" paramName="Hardness" min={-50} max={50} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Brilho (agudos)" paramName="Treble Boost" min={-50} max={50} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-
-                  <ParamKnob defaultOf={defaultOf} label="Modulação" paramName="Modulation" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed}
-                    display={(v) => v > 0.5001 ? `Trem ${Math.round((v - 0.5) * 200)}%` : v < 0.4999 ? `Pan ${Math.round((0.5 - v) * 200)}%` : 'Desligado'} />
-                  <div className="flex flex-col items-center gap-1">
-                    <Knob
-                      label="Taxa do LFO"
-                      value={valueOf('LFO Rate')}
-                      display={`${Math.exp(6.22 * valueOf('LFO Rate') - 2.61).toFixed(2)} Hz`}
-                      format={(position) => `${Math.exp(6.22 * position - 2.61).toFixed(2)} Hz`}
-                      onChange={(value) => void setNamed('LFO Rate', value)}
-                      onReset={() => {
-                        const fallback = defaultOf('LFO Rate');
-                        if (fallback !== undefined) void setNamed('LFO Rate', fallback);
-                      }}
-                    />
-                    <NumberField
-                      value={Math.exp(6.22 * valueOf('LFO Rate') - 2.61)}
-                      min={0.07}
-                      max={37}
-                      step={0.01}
-                      decimals={2}
-                      onChange={(hz) => void setNamed('LFO Rate', Math.max(0, Math.min(1, (Math.log(Math.max(0.001, hz)) + 2.61) / 6.22)))}
-                    />
+              {kind === 'tines' && (
+                <section className="hw-inset p-3">
+                  <div className="hw-label mb-2">Tipo</div>
+                  <div className="flex gap-1" role="group" aria-label="Tipo de piano elétrico">
+                    <ChoiceButton active={!rhodesWurli} onClick={() => void setNamed('Model', 0)}>Rhodes</ChoiceButton>
+                    <ChoiceButton active={rhodesWurli} onClick={() => void setNamed('Model', 1)}>Wurlitzer</ChoiceButton>
                   </div>
-                  <ParamKnob defaultOf={defaultOf} label="Sensib. velocity" paramName="Velocity Sensitivity" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Largura estéreo" paramName="Stereo Width" min={0} max={200} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-
-                  <ParamKnob defaultOf={defaultOf} label="Polifonia" paramName="Polyphony" min={1} max={32} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)} vozes`} />
-                  <ParamKnob defaultOf={defaultOf} label="Afinação fina" paramName="Fine Tuning" min={-50} max={50} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)} cents`} />
-                  <ParamKnob defaultOf={defaultOf} label="Variação por nota" paramName="Random Tuning" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${(50 * v * v).toFixed(1)} cents`} />
-                  <ParamKnob defaultOf={defaultOf} label="Overdrive" paramName="Overdrive" min={0} max={100} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)}%`} />
-
-                  <ParamKnob defaultOf={defaultOf} label="Gain" paramName="Gain" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Volume" paramName="Volume" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                </section>
+              )}
+              {modern && (
+                <div className="pi-hero flex items-center gap-4 px-4 py-3">
+                  <div className="h-16 w-56 flex-none"><PiKeysArt tone="tines" /></div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold" style={{ color: '#EEF1F5' }}>Piano elétrico de tines</div>
+                    <div className="pi-note">Samples e DSP do MDA ePiano · tremolo/auto-pan no CC1.</div>
+                  </div>
                 </div>
-                <p className="mt-3 text-[9px]" style={{ color: '#8E8E93' }}>
-                  Base: MDA ePiano (MIT). CC1 (modulação) controla a profundidade do tremolo/auto-pan.
-                </p>
-              </section>
-            </div>
-          ) : kind === 'reeds' ? (
-            <div className="space-y-3">
+              )}
               <section className="hw-inset p-3">
                 <div className="hw-label mb-2">Presets</div>
                 <div className="flex flex-wrap gap-1">
@@ -985,24 +1100,210 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                 </div>
               </section>
 
-              <section className="hw-inset p-3">
-                <div className="hw-label mb-2">OpenWurli — Wurlitzer 200A</div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  <ParamKnob defaultOf={defaultOf} label="Volume" paramName="Volume" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Tremolo" paramName="Tremolo Depth" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="Speaker" paramName="Speaker Character" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
-                  <ParamKnob defaultOf={defaultOf} label="MLP" paramName="MLP Corrections" min={0} max={1} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => v > 0.5 ? 'Ligado' : 'Desligado'} />
-
-                  <ParamKnob defaultOf={defaultOf} label="Hammer" paramName="Hammer Contact" min={0.5} max={2} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => v.toFixed(2)} />
-                  <ParamKnob defaultOf={defaultOf} label="Damper" paramName="Damper" min={0.25} max={4} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => v.toFixed(2)} />
-                  <ParamKnob defaultOf={defaultOf} label="Reed trim" paramName="Reed Bar Trim" min={0} max={25000} step={10} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)} Ω`} />
-                  <ParamKnob defaultOf={defaultOf} label="Noise" paramName="Noise" min={0} max={1} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => v > 0.5 ? 'Ligado' : 'Desligado'} />
-                  <ParamKnob defaultOf={defaultOf} label="Noise gain" paramName="Noise Gain" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+              {modern ? (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <section className="hw-inset p-3">
+                    <div className="hw-label mb-3">Timbre</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Dureza" paramName="Hardness" min={-50} max={50} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Brilho (agudos)" paramName="Treble Boost" min={-50} max={50} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Overdrive" paramName="Overdrive" min={0} max={100} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)}%`} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3">
+                    <div className="hw-label mb-3">Envelope</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Decaimento" paramName="Envelope Decay" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Liberação" paramName="Envelope Release" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3" data-tone="mod">
+                    <div className="hw-label mb-3">Modulação</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Modulação" paramName="Modulation" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed}
+                        display={(v) => v > 0.5001 ? `Trem ${Math.round((v - 0.5) * 200)}%` : v < 0.4999 ? `Pan ${Math.round((0.5 - v) * 200)}%` : 'Desligado'} />
+                      <div className="flex flex-col items-center gap-1">
+                        <Knob
+                          label="Taxa do LFO"
+                          value={valueOf('LFO Rate')}
+                          display={`${Math.exp(6.22 * valueOf('LFO Rate') - 2.61).toFixed(2)} Hz`}
+                          format={(position) => `${Math.exp(6.22 * position - 2.61).toFixed(2)} Hz`}
+                          onChange={(value) => void setNamed('LFO Rate', value)}
+                          onReset={() => {
+                            const fallback = defaultOf('LFO Rate');
+                            if (fallback !== undefined) void setNamed('LFO Rate', fallback);
+                          }}
+                        />
+                        <NumberField
+                          value={Math.exp(6.22 * valueOf('LFO Rate') - 2.61)}
+                          min={0.07}
+                          max={37}
+                          step={0.01}
+                          decimals={2}
+                          onChange={(hz) => void setNamed('LFO Rate', Math.max(0, Math.min(1, (Math.log(Math.max(0.001, hz)) + 2.61) / 6.22)))}
+                        />
+                      </div>
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3" data-tone="cyan">
+                    <div className="hw-label mb-3">Resposta</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Sensib. velocity" paramName="Velocity Sensitivity" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Largura estéreo" paramName="Stereo Width" min={0} max={200} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Polifonia" paramName="Polyphony" min={1} max={32} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)} vozes`} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3">
+                    <div className="hw-label mb-3">Afinação</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Afinação fina" paramName="Fine Tuning" min={-50} max={50} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)} cents`} />
+                      <ParamKnob defaultOf={defaultOf} label="Variação por nota" paramName="Random Tuning" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${(50 * v * v).toFixed(1)} cents`} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3">
+                    <div className="hw-label mb-3">Saída</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Gain" paramName="Gain" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Volume" paramName="Volume" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                    </div>
+                  </section>
+                  <p className="pi-note lg:col-span-2">
+                    Base: MDA ePiano (MIT). CC1 (modulação) controla a profundidade do tremolo/auto-pan.
+                  </p>
                 </div>
-                <p className="mt-3 text-[9px]" style={{ color: '#8E8E93' }}>
-                  Base: OpenWurli (GPL-3.0-or-later). CC1 (modulação) controla a profundidade do tremolo.
-                </p>
+              ) : (
+                <section className="hw-inset p-3">
+                  <div className="hw-label mb-2">MDA ePiano</div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <ParamKnob defaultOf={defaultOf} label="Decaimento" paramName="Envelope Decay" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Liberação" paramName="Envelope Release" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Dureza" paramName="Hardness" min={-50} max={50} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Brilho (agudos)" paramName="Treble Boost" min={-50} max={50} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+
+                    <ParamKnob defaultOf={defaultOf} label="Modulação" paramName="Modulation" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed}
+                      display={(v) => v > 0.5001 ? `Trem ${Math.round((v - 0.5) * 200)}%` : v < 0.4999 ? `Pan ${Math.round((0.5 - v) * 200)}%` : 'Desligado'} />
+                    <div className="flex flex-col items-center gap-1">
+                      <Knob
+                        label="Taxa do LFO"
+                        value={valueOf('LFO Rate')}
+                        display={`${Math.exp(6.22 * valueOf('LFO Rate') - 2.61).toFixed(2)} Hz`}
+                        format={(position) => `${Math.exp(6.22 * position - 2.61).toFixed(2)} Hz`}
+                        onChange={(value) => void setNamed('LFO Rate', value)}
+                        onReset={() => {
+                          const fallback = defaultOf('LFO Rate');
+                          if (fallback !== undefined) void setNamed('LFO Rate', fallback);
+                        }}
+                      />
+                      <NumberField
+                        value={Math.exp(6.22 * valueOf('LFO Rate') - 2.61)}
+                        min={0.07}
+                        max={37}
+                        step={0.01}
+                        decimals={2}
+                        onChange={(hz) => void setNamed('LFO Rate', Math.max(0, Math.min(1, (Math.log(Math.max(0.001, hz)) + 2.61) / 6.22)))}
+                      />
+                    </div>
+                    <ParamKnob defaultOf={defaultOf} label="Sensib. velocity" paramName="Velocity Sensitivity" min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Largura estéreo" paramName="Stereo Width" min={0} max={200} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+
+                    <ParamKnob defaultOf={defaultOf} label="Polifonia" paramName="Polyphony" min={1} max={32} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)} vozes`} />
+                    <ParamKnob defaultOf={defaultOf} label="Afinação fina" paramName="Fine Tuning" min={-50} max={50} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)} cents`} />
+                    <ParamKnob defaultOf={defaultOf} label="Variação por nota" paramName="Random Tuning" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${(50 * v * v).toFixed(1)} cents`} />
+                    <ParamKnob defaultOf={defaultOf} label="Overdrive" paramName="Overdrive" min={0} max={100} step={0.1} decimals={1} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(1)}%`} />
+
+                    <ParamKnob defaultOf={defaultOf} label="Gain" paramName="Gain" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Volume" paramName="Volume" min={0} max={1} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => `${Math.round(v * 100)}%`} />
+                  </div>
+                  <p className="mt-3 text-[9px]" style={{ color: '#8E8E93' }}>
+                    Base: MDA ePiano (MIT). CC1 (modulação) controla a profundidade do tremolo/auto-pan.
+                  </p>
+                </section>
+              )}
+            </div>
+          ) : kind === 'reeds' || rhodesWurli ? (
+            <div className="space-y-3">
+              {kind === 'tines' && (
+                <section className="hw-inset p-3">
+                  <div className="hw-label mb-2">Tipo</div>
+                  <div className="flex gap-1" role="group" aria-label="Tipo de piano elétrico">
+                    <ChoiceButton active={!rhodesWurli} onClick={() => void setNamed('Model', 0)}>Rhodes</ChoiceButton>
+                    <ChoiceButton active={rhodesWurli} onClick={() => void setNamed('Model', 1)}>Wurlitzer</ChoiceButton>
+                  </div>
+                </section>
+              )}
+              {modern && (
+                <div className="pi-hero flex items-center gap-4 px-4 py-3">
+                  <div className="h-16 w-56 flex-none"><PiKeysArt tone="reeds" /></div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold" style={{ color: '#EEF1F5' }}>Wurlitzer 200A</div>
+                    <div className="pi-note">Modelagem física (OpenWurli) · tremolo no CC1.</div>
+                  </div>
+                </div>
+              )}
+              <section className="hw-inset p-3">
+                <div className="hw-label mb-2">Presets</div>
+                <div className="flex flex-wrap gap-1">
+                  {programNames.slice(0, programCount).map((name, index) => (
+                    <ChoiceButton key={name} active={program === index} onClick={() => void changeProgram(index)}>{name}</ChoiceButton>
+                  ))}
+                </div>
               </section>
+
+              {modern ? (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <section className="hw-inset p-3">
+                    <div className="hw-label mb-3">Timbre</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Speaker" paramName={`${wurliPrefix}Speaker Character`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="Hammer" paramName={`${wurliPrefix}Hammer Contact`} min={0.5} max={2} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => v.toFixed(2)} />
+                      <ParamKnob defaultOf={defaultOf} label="Damper" paramName={`${wurliPrefix}Damper`} min={0.25} max={4} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => v.toFixed(2)} />
+                      <ParamKnob defaultOf={defaultOf} label="Reed trim" paramName={`${wurliPrefix}Reed Bar Trim`} min={0} max={25000} step={10} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)} Ω`} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3" data-tone="mod">
+                    <div className="hw-label mb-3">Modulação</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Tremolo" paramName={`${wurliPrefix}Tremolo Depth`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3" data-tone="muted">
+                    <div className="hw-label mb-3">Ruído e correções</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Noise" paramName={`${wurliPrefix}Noise`} min={0} max={1} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => v > 0.5 ? 'Ligado' : 'Desligado'} />
+                      <ParamKnob defaultOf={defaultOf} label="Noise gain" paramName={`${wurliPrefix}Noise Gain`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                      <ParamKnob defaultOf={defaultOf} label="MLP" paramName={`${wurliPrefix}MLP Corrections`} min={0} max={1} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => v > 0.5 ? 'Ligado' : 'Desligado'} />
+                    </div>
+                  </section>
+                  <section className="hw-inset p-3">
+                    <div className="hw-label mb-3">Saída</div>
+                    <div className="flex flex-wrap items-start justify-around gap-x-3 gap-y-3">
+                      <ParamKnob defaultOf={defaultOf} label="Volume" paramName={`${wurliPrefix}Volume`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    </div>
+                  </section>
+                  <p className="pi-note lg:col-span-2">
+                    Base: OpenWurli (GPL-3.0-or-later). CC1 (modulação) controla a profundidade do tremolo.
+                  </p>
+                </div>
+              ) : (
+                <section className="hw-inset p-3">
+                  <div className="hw-label mb-2">OpenWurli — Wurlitzer 200A</div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <ParamKnob defaultOf={defaultOf} label="Volume" paramName={`${wurliPrefix}Volume`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Tremolo" paramName={`${wurliPrefix}Tremolo Depth`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="Speaker" paramName={`${wurliPrefix}Speaker Character`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                    <ParamKnob defaultOf={defaultOf} label="MLP" paramName={`${wurliPrefix}MLP Corrections`} min={0} max={1} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => v > 0.5 ? 'Ligado' : 'Desligado'} />
+
+                    <ParamKnob defaultOf={defaultOf} label="Hammer" paramName={`${wurliPrefix}Hammer Contact`} min={0.5} max={2} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => v.toFixed(2)} />
+                    <ParamKnob defaultOf={defaultOf} label="Damper" paramName={`${wurliPrefix}Damper`} min={0.25} max={4} step={0.01} decimals={2} valueOf={valueOf} setNamed={setNamed} display={(v) => v.toFixed(2)} />
+                    <ParamKnob defaultOf={defaultOf} label="Reed trim" paramName={`${wurliPrefix}Reed Bar Trim`} min={0} max={25000} step={10} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)} Ω`} />
+                    <ParamKnob defaultOf={defaultOf} label="Noise" paramName={`${wurliPrefix}Noise`} min={0} max={1} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => v > 0.5 ? 'Ligado' : 'Desligado'} />
+                    <ParamKnob defaultOf={defaultOf} label="Noise gain" paramName={`${wurliPrefix}Noise Gain`} min={0} max={100} step={1} decimals={0} valueOf={valueOf} setNamed={setNamed} display={(v) => `${v.toFixed(0)}%`} />
+                  </div>
+                  <p className="mt-3 text-[9px]" style={{ color: '#8E8E93' }}>
+                    Base: OpenWurli (GPL-3.0-or-later). CC1 (modulação) controla a profundidade do tremolo.
+                  </p>
+                </section>
+              )}
             </div>
           ) : kind === 'synth2' ? (
             <Synth2Panel
@@ -1034,20 +1335,38 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
 
           {error && <div className="mt-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}
         </div>
+        )}
 
-        <footer className="flex flex-wrap items-center gap-3 px-4 py-2 text-[10px]" style={{ borderTop: '1px solid #3A3A3C', color: '#8E8E93' }}>
-          <span style={{ color: '#30D158' }}>● Ativo</span>
-          <span>
-            Polifonia {kind === 'drums'
-              ? '—'
-              : mdaKind || kind === 'synth2'
-                ? `${activeVoices ?? 0} / ${polyphonyMax}`
-                : `${polyphonyMax}/${64}`}
-          </span>
-          <span>CPU —</span>
-          <span>{CREDITS[kind] ?? `Motor: Preseter (${kind})`}</span>
-          <span className="ml-auto truncate">{assignment.name}</span>
-        </footer>
+        {modern ? (
+          <footer className="pi-footer flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-2">
+            <span className="flex items-center gap-1.5" style={{ color: '#30D158' }}>
+              <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: '#30D158', boxShadow: '0 0 6px #30D158' }} />
+              Ativo
+            </span>
+            {kind !== 'drums' && kind !== 'organ' && (
+              mdaKind || kind === 'synth2' || kind === 'sgm' || kind === 'dexed' || kind === 'zyn'
+                ? <PiVoices active={activeVoices} max={polyphonyMax} />
+                : <PiVoices active={null} max={polyphonyMax} label={`máx. ${polyphonyMax}`} />
+            )}
+            <PiLevelMeter layerId={layerId} />
+            <span className="truncate">{CREDITS[kind] ?? `Motor: Preseter (${kind})`}</span>
+            <span className="ml-auto truncate" style={{ color: '#B7BECA' }}>{assignment.name}</span>
+          </footer>
+        ) : (
+          <footer className="flex flex-wrap items-center gap-3 px-4 py-2 text-[10px]" style={{ borderTop: '1px solid #3A3A3C', color: '#8E8E93' }}>
+            <span style={{ color: '#30D158' }}>● Ativo</span>
+            <span>
+              Polifonia {kind === 'drums'
+                ? '—'
+                : mdaKind || kind === 'synth2' || kind === 'sgm'
+                  ? `${activeVoices ?? 0} / ${polyphonyMax}`
+                  : `${polyphonyMax}/${64}`}
+            </span>
+            <span>CPU —</span>
+            <span>{CREDITS[kind] ?? `Motor: Preseter (${kind})`}</span>
+            <span className="ml-auto truncate">{assignment.name}</span>
+          </footer>
+        )}
 
         <div
           className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
@@ -1076,18 +1395,23 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
     </div>
   );
 
-  // O Synth2 já tem o próprio botão MIDI; os demais ganham o learn compartilhado.
-  if (kind === 'synth2') return surface;
+  // O Synth2 clássico já tem o próprio botão MIDI; os demais (e o Synth2 no
+  // visual novo) ganham o learn compartilhado.
+  if (kind === 'synth2' && !modern) {
+    return <InstrumentSkinContext.Provider value={modern}>{surface}</InstrumentSkinContext.Provider>;
+  }
 
   return (
-    <MidiLearnProvider
-      layerId={layerId}
-      params={params}
-      mappings={mappings}
-      onLearnMapping={onLearnMapping}
-      onClearMapping={onClearMapping}
-    >
-      {surface}
-    </MidiLearnProvider>
+    <InstrumentSkinContext.Provider value={modern}>
+      <MidiLearnProvider
+        layerId={layerId}
+        params={params}
+        mappings={mappings}
+        onLearnMapping={onLearnMapping}
+        onClearMapping={onClearMapping}
+      >
+        {surface}
+      </MidiLearnProvider>
+    </InstrumentSkinContext.Provider>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ConcertMapping,
   MidiBinding,
@@ -7,7 +7,8 @@ import type {
 } from '@shared/types';
 import type { EngineParameter as EngineParam } from '@shared/engine-protocol';
 import { useAppContext } from '../../context/AppContext';
-import { ChoiceButton, Knob, NumberField } from './native-controls';
+import { ChoiceButton, InstrumentSkinContext, Knob, NumberField } from './native-controls';
+import { Synth2Modern } from './Synth2Modern';
 import { SYNTH2_SECTIONS, type Synth2Control } from './synth2Params';
 
 interface Synth2PanelProps {
@@ -21,6 +22,9 @@ interface Synth2PanelProps {
   onClearMapping?: (parameterId: string) => void;
   /** Nome do patch vindo do estado do instrumento (persistido no patch). */
   initialName?: string;
+  /** Teclado do visual novo. */
+  onNote?: (note: number, on: boolean) => void;
+  activeNotes?: Set<number>;
 }
 
 const mappingLabel = (mapping: ConcertMapping): string => {
@@ -41,8 +45,11 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
   onLearnMapping,
   onClearMapping,
   initialName,
+  onNote,
+  activeNotes,
 }) => {
   const { subscribeMidiLearn } = useAppContext();
+  const skin = useContext(InstrumentSkinContext);
   const [presets, setPresets] = useState<VstPreset[]>([]);
   const [presetQuery, setPresetQuery] = useState('');
   const [collection, setCollection] = useState('Todas');
@@ -380,8 +387,7 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
     );
   };
 
-  return (
-    <div className="flex items-start gap-3">
+  const browser = (
       <aside className="hw-inset flex w-[244px] shrink-0 flex-col gap-2 p-2">
         <div className="flex items-center justify-between">
           <span className="hw-label">Patches .sy1</span>
@@ -475,6 +481,23 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
         </div>
         {message && <p className="text-[9px]" style={{ color: '#8E8E93' }}>{message}</p>}
       </aside>
+  );
+
+  if (skin) {
+    return (
+      <Synth2Modern
+        paramOf={paramOf}
+        setNormalized={setNormalized}
+        browser={browser}
+        onNote={onNote}
+        activeNotes={activeNotes}
+      />
+    );
+  }
+
+  return (
+    <div className="flex items-start gap-3">
+      {browser}
 
       <div className="min-w-0 flex-1 space-y-3">
         {learnIndex !== null && (

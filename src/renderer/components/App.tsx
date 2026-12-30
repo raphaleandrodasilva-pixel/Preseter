@@ -306,15 +306,23 @@ const AppContent: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [concertLoaded, concertActive, concertRevision, mode, draft, currentPreset, presets, loadProgress?.active]);
 
-  const updatePresetVstParameter = async (pluginPath: string, parameterId: string, value: number) => {
-    const plugin = loadedPlugins.find((entry) => entry.path === pluginPath);
-    if (!plugin) {
+  /**
+   * `target` é o dono do parâmetro (layer, Master do Patch, Aux — o que o MIDI
+   * learn das janelas grava) ou, nos mapeamentos antigos, o caminho do plugin.
+   * Com `slot`, o parâmetro é de um efeito inserido nesse dono.
+   */
+  const updatePresetVstParameter = async (target: string, parameterId: string, value: number, slot?: number) => {
+    const byOwner = loadedPlugins.find((entry) => entry.layerId === target);
+    const plugin = byOwner ?? loadedPlugins.find((entry) => entry.path === target);
+    if (!plugin && slot === undefined) {
       setError('O plugin associado a este controle não está carregado.');
       return;
     }
+    const owner = slot !== undefined || byOwner ? target : plugin!.id;
+    const name = plugin?.name ?? target;
     try {
-      const updated = await setVstParameter(plugin.id, parameterId, value);
-      if (!updated) setError(`Não foi possível atualizar ${parameterId} de ${plugin.name}.`);
+      const updated = await setVstParameter(owner, parameterId, value, slot);
+      if (!updated) setError(`Não foi possível atualizar ${parameterId} de ${name}.`);
       else setError(null);
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : 'Erro desconhecido.';
@@ -480,7 +488,7 @@ const AppContent: React.FC = () => {
           onEditPreset={editPreset}
           onSaveDraft={(preset) => saveDraft(preset ?? null)}
           onMidiMessage={(message) => void sendMidiMessage(message)}
-          onSetVstParameter={(pluginPath, parameterId, value) => void updatePresetVstParameter(pluginPath, parameterId, value)}
+          onSetVstParameter={(target, parameterId, value, slot) => void updatePresetVstParameter(target, parameterId, value, slot)}
           onError={(message) => setError(message || null)}
         />
       </div>

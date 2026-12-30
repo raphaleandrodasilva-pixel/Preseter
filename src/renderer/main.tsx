@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './components/App';
 import './index.css';
 import './stage.css';
+import './instrument-ui.css';
 import { installRangeInputBehavior } from './services/range-input-behavior';
 
 installRangeInputBehavior();

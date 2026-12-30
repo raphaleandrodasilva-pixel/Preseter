@@ -1,7 +1,19 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { MidiLearnContext } from './midi-learn';
+import { MidiLearnContext, type MidiLearnControl } from './midi-learn';
 
 /** Controles compartilhados pelas janelas dos instrumentos nativos. */
+
+/**
+ * Visual dos instrumentos (docs/Preseter_Instrumentos_UI.md). Só a janela dos
+ * instrumentos liga; as janelas dos efeitos continuam com o visual clássico.
+ */
+export const InstrumentSkinContext = React.createContext(false);
+
+/** Arco do knob no visual dos instrumentos (azul elétrico sobre trilho escuro). */
+export const instrumentKnobArc = (position: number): string => {
+  const clamped = Math.max(0, Math.min(1, position));
+  return `conic-gradient(from -135deg, var(--pi-accent, #2F7BFF) ${Math.round(clamped * 270)}deg, #2E2E31 0 270deg, transparent 0)`;
+};
 
 /** Passo padrão da roda do mouse na posição normalizada do knob. */
 const KNOB_WHEEL_STEP = 0.01;
@@ -108,24 +120,35 @@ export const knobPositionFor = (
   let bestStart = 0;
   let bestEnd = 0;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (let i = 0; i <= 1000; i += 1) {
-    const position = i / 1000;
-    const shown = numberInText(format(position));
-    if (shown === null) continue;
-    const distance = Math.abs(shown - typed);
-    if (distance < bestDistance - 1e-9) {
-      bestDistance = distance;
-      bestStart = position;
-      bestEnd = position;
-    } else if (Math.abs(distance - bestDistance) <= 1e-9 && bestEnd >= position - 0.0011) {
-      bestEnd = position;
+  const scan = (from: number, to: number, steps: number) => {
+    const spacing = (to - from) / steps;
+    bestDistance = Number.POSITIVE_INFINITY;
+    for (let i = 0; i <= steps; i += 1) {
+      const position = from + i * spacing;
+      const shown = numberInText(format(position));
+      if (shown === null) continue;
+      const distance = Math.abs(shown - typed);
+      if (distance < bestDistance - 1e-9) {
+        bestDistance = distance;
+        bestStart = position;
+        bestEnd = position;
+      } else if (Math.abs(distance - bestDistance) <= 1e-9 && bestEnd >= position - spacing * 1.1) {
+        bestEnd = position;
+      }
     }
+  };
+  scan(0, 1, 1000);
+  // Faixas grandes (ex.: -1..65535): um passo de 0,001 pula vários valores;
+  // refina em volta do melhor ponto para acertar o número digitado.
+  if (bestDistance > 1e-9 && bestStart === bestEnd) {
+    scan(Math.max(0, bestStart - 0.001), Math.min(1, bestStart + 0.001), 2000);
+    return Math.round(((bestStart + bestEnd) / 2) * 1e6) / 1e6;
   }
   return Math.round(((bestStart + bestEnd) / 2) * 1000) / 1000;
 };
 
 /** Valor exibido embaixo do knob: um clique abre a digitação do número. */
-const KnobValue: React.FC<{
+export const KnobValue: React.FC<{
   label: string;
   display: string;
   value: number;
@@ -179,6 +202,46 @@ const KnobValue: React.FC<{
   );
 };
 
+/** Botão "MIDI" (aprender CC) embaixo dos controles. */
+export const LearnButton: React.FC<{ learn: MidiLearnControl; label: string; skin: boolean }> = ({ learn, label, skin }) => (
+  <button
+    type="button"
+    aria-label={`MIDI de ${label}`}
+    className={`rounded px-1.5 py-0.5 text-[8px] font-semibold ${skin ? 'pi-learn' : ''}`}
+    data-idle={skin && !learn.armed && !learn.mapping ? 'true' : undefined}
+    style={learn.armed
+      ? (skin ? { background: '#22D3EE', color: '#06222A' } : { background: '#FF9F0A', color: '#1C1C1E' })
+      : learn.mapping
+        ? { background: 'rgba(10,132,255,0.18)', color: '#64B5FF', border: '1px solid rgba(10,132,255,0.45)' }
+        : { background: 'rgba(255,255,255,0.04)', color: '#8E8E93', border: `1px solid ${skin ? '#2A2F38' : '#3A3A3C'}` }}
+    title={learn.armed
+      ? 'Aprender: toque um CC · Esc cancela'
+      : learn.mapping
+        ? `CC ${learn.mapping.source.controllerNumber} na ch ${(learn.mapping.source.channel ?? 0) + 1} · clique para remover`
+        : 'Aprender MIDI (próximo CC) · botão direito no controle também arma'}
+    onClick={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (learn.armed) learn.cancel();
+      else if (learn.mapping) learn.clear();
+      else learn.arm();
+    }}
+    onContextMenu={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (learn.mapping) learn.clear();
+      else if (learn.armed) learn.cancel();
+      else learn.arm();
+    }}
+  >
+    {learn.armed
+      ? 'Aprender…'
+      : learn.mapping
+        ? `CC ${learn.mapping.source.controllerNumber}`
+        : 'MIDI'}
+  </button>
+);
+
 interface KnobProps {
   label: string;
   value: number;
@@ -192,14 +255,74 @@ interface KnobProps {
   step?: number;
   /** Nome do parâmetro no motor (para o MIDI learn); padrão: o label. */
   learnKey?: string;
+  /** Rótulo acessível do controle, quando precisa ser diferente do texto visível. */
+  ariaLabel?: string;
 }
 
 export const Knob: React.FC<KnobProps> = ({
-  label, value, display, format, onChange, onReset, step = KNOB_WHEEL_STEP, learnKey,
+  label, value, display, format, onChange, onReset, step = KNOB_WHEEL_STEP, learnKey, ariaLabel,
 }) => {
   const interaction = useKnobInteraction(value, onChange, step);
   const learnLookup = useContext(MidiLearnContext);
   const learn = learnLookup?.(learnKey ?? label) ?? null;
+  const skin = useContext(InstrumentSkinContext);
+
+  const onContextMenu = learn
+    ? (event: React.MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (learn.armed) learn.cancel();
+      else learn.arm();
+    }
+    : undefined;
+  const onDoubleClick = onReset
+    ? (event: React.MouseEvent) => { event.preventDefault(); event.stopPropagation(); onReset(); }
+    : undefined;
+  const rangeInput = (
+    <input
+      ref={interaction.inputRef}
+      type="range"
+      min={0}
+      max={1}
+      step={0.001}
+      value={value}
+      onChange={(event) => onChange(Number(event.target.value))}
+      aria-label={ariaLabel ?? label}
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+    />
+  );
+  const learnButton = learn && <LearnButton learn={learn} label={label} skin={skin} />;
+
+  if (skin) {
+    // Visual dos instrumentos: rótulo em cima, knob escuro com anel azul e valor embaixo.
+    return (
+      <div className="pi-ctl flex min-w-[62px] flex-col items-center gap-1.5">
+        <span className="pi-ctl-label max-w-[84px] truncate text-center" title={label}>{label}</span>
+        <div
+          ref={interaction.containerRef}
+          className="pi-knob relative h-[46px] w-[46px] cursor-ns-resize touch-none select-none rounded-full"
+          data-knob-arc={Math.round(value * 270)}
+          style={{ background: instrumentKnobArc(value) }}
+          title={onReset ? 'Arraste para cima/baixo · duplo clique volta ao padrão' : 'Arraste para cima/baixo'}
+          onPointerDown={interaction.onPointerDown}
+          onPointerMove={interaction.onPointerMove}
+          onPointerUp={interaction.onPointerUp}
+          onPointerCancel={interaction.onPointerUp}
+          onContextMenu={onContextMenu}
+          onDoubleClick={onDoubleClick}
+        >
+          <div className="pi-knob-cap absolute inset-[3px] rounded-full" />
+          <div
+            className="absolute left-1/2 top-[8px] h-[11px] w-[2px] rounded"
+            style={{ background: '#F2F2F2', transform: `translateX(-50%) rotate(${-135 + value * 270}deg)`, transformOrigin: '50% 15px' }}
+          />
+          {rangeInput}
+        </div>
+        <KnobValue label={label} display={display} value={value} format={format} onChange={onChange} />
+        {learnButton}
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-w-[74px] flex-col items-center gap-1">
@@ -213,91 +336,46 @@ export const Knob: React.FC<KnobProps> = ({
         onPointerMove={interaction.onPointerMove}
         onPointerUp={interaction.onPointerUp}
         onPointerCancel={interaction.onPointerUp}
-        onContextMenu={learn
-          ? (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (learn.armed) learn.cancel();
-            else learn.arm();
-          }
-          : undefined}
-        onDoubleClick={onReset
-          ? (event) => { event.preventDefault(); event.stopPropagation(); onReset(); }
-          : undefined}
+        onContextMenu={onContextMenu}
+        onDoubleClick={onDoubleClick}
       >
         <div className="absolute inset-[5px] rounded-full" style={{ background: '#1C1C1E' }} />
         <div
           className="absolute left-1/2 top-[7px] h-3 w-[2px] origin-bottom rounded"
           style={{ background: '#E5E5EA', transform: `translateX(-50%) rotate(${-135 + value * 270}deg)`, transformOrigin: '50% 21px' }}
         />
-        <input
-          ref={interaction.inputRef}
-          type="range"
-          min={0}
-          max={1}
-          step={0.001}
-          value={value}
-          onChange={(event) => onChange(Number(event.target.value))}
-          aria-label={label}
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
-        />
+        {rangeInput}
       </div>
       <KnobValue label={label} display={display} value={value} format={format} onChange={onChange} />
       <span className="text-[9px]" style={{ color: '#8E8E93' }}>{label}</span>
-      {learn && (
-        <button
-          type="button"
-          aria-label={`MIDI de ${label}`}
-          className="rounded px-1.5 py-0.5 text-[8px] font-semibold"
-          style={learn.armed
-            ? { background: '#FF9F0A', color: '#1C1C1E' }
-            : learn.mapping
-              ? { background: 'rgba(10,132,255,0.18)', color: '#64B5FF', border: '1px solid rgba(10,132,255,0.45)' }
-              : { background: 'rgba(255,255,255,0.04)', color: '#8E8E93', border: '1px solid #3A3A3C' }}
-          title={learn.armed
-            ? 'Aprender: toque um CC · Esc cancela'
-            : learn.mapping
-              ? `CC ${learn.mapping.source.controllerNumber} na ch ${(learn.mapping.source.channel ?? 0) + 1} · clique para remover`
-              : 'Aprender MIDI (próximo CC) · botão direito no knob também arma'}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (learn.armed) learn.cancel();
-            else if (learn.mapping) learn.clear();
-            else learn.arm();
-          }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (learn.mapping) learn.clear();
-            else if (learn.armed) learn.cancel();
-            else learn.arm();
-          }}
-        >
-          {learn.armed
-            ? 'Aprender…'
-            : learn.mapping
-              ? `CC ${learn.mapping.source.controllerNumber}`
-              : 'MIDI'}
-        </button>
-      )}
+      {learnButton}
     </div>
   );
 };
 
-export const ChoiceButton: React.FC<{ active: boolean; onClick: () => void; children: React.ReactNode }> = ({ active, onClick, children }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={active}
-    className="rounded px-2 py-1 text-[10px] font-semibold"
-    style={active
-      ? { background: '#0A84FF', color: '#FFFFFF' }
-      : { background: 'rgba(255,255,255,0.05)', color: '#C6C6CB', border: '1px solid #3A3A3C' }}
-  >
-    {children}
-  </button>
-);
+export const ChoiceButton: React.FC<{ active: boolean; onClick: () => void; children: React.ReactNode }> = ({ active, onClick, children }) => {
+  const skin = useContext(InstrumentSkinContext);
+  if (skin) {
+    return (
+      <button type="button" onClick={onClick} aria-pressed={active} className="pi-seg">
+        {children}
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className="rounded px-2 py-1 text-[10px] font-semibold"
+      style={active
+        ? { background: '#0A84FF', color: '#FFFFFF' }
+        : { background: 'rgba(255,255,255,0.05)', color: '#C6C6CB', border: '1px solid #3A3A3C' }}
+    >
+      {children}
+    </button>
+  );
+};
 
 interface NumberFieldProps {
   value: number;

@@ -342,6 +342,7 @@ export const ChannelStrips: React.FC<ChannelStripsProps> = ({
     arch: 'x64',
   };
   const nativeEntries: VstPluginInfo[] = NATIVE_INSTRUMENTS
+    .filter((instrument) => !instrument.legacy)
     .map((instrument) => nativeInstrumentEntry(instrument.id))
     .filter((entry): entry is VstPluginInfo => entry !== null);
   const instruments = [...nativeEntries, samplerEntry, ...scannedPlugins.filter((plugin) => plugin.isInstrument)];
