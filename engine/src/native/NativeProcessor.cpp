@@ -7,6 +7,7 @@
 #include "ZynFactory.h"
 #include "SgmProcessor.h"
 #include "PianoProcessor.h"
+#include "../MasterClock.h"
 
 #include "EngineCore/InitPatch.hpp"
 #include "EngineCore/ParamFormat.hpp"
@@ -1110,11 +1111,21 @@ void NativeProcessor::processSynth2 (juce::AudioBuffer<float>& buffer, juce::Mid
         return;
     }
 
-    if (auto* head = getPlayHead())
+    /* O AudioProcessorGraph zera o playhead dos nós, então o tempo vem do
+       relógio mestre do motor (BPM do app). Playhead só como reserva. */
+    if (masterClock != nullptr)
+    {
+        synth2->setTransport (juce::jlimit (20.0, 300.0, masterClock->tempoAtBlockStart()),
+                              masterClock->ppqAtBlockStart(),
+                              masterClock->isPlayingAtBlockStart());
+    }
+    else if (auto* head = getPlayHead())
+    {
         if (auto position = head->getPosition())
             synth2->setTransport (position->getBpm().orFallback (120.0),
                                   position->getPpqPosition().orFallback (0.0),
                                   position->getIsPlaying());
+    }
 
     const bool force = synth2ForceParams.exchange (false, std::memory_order_relaxed);
     if (synth2PatchReload.exchange (false, std::memory_order_relaxed))
