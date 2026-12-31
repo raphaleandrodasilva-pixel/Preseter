@@ -3711,6 +3711,10 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
         onOpenConcertSettings={() => setConcertSettingsTab('metronome')}
         onPanic={panic}
         onOpenSettings={(tab) => setSettingsTab(tab)}
+        onSave={() => void ctx.saveConcert()}
+        onUndo={() => void ctx.undoAction()}
+        onRedo={() => void ctx.redoAction()}
+        dirty={ctx.concertDirty}
       />
       <div className="flex min-h-0 flex-1">
         {mode === 'layout' ? (

@@ -28,6 +28,12 @@ interface ModeToolbarProps {
   onOpenConcertSettings: () => void;
   onPanic: () => void;
   onOpenSettings: (tab: SettingsTab) => void;
+  /** Salvar (Ctrl+S). */
+  onSave?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  /** Há mudanças não salvas: acende o ponto do botão. */
+  dirty?: boolean;
 }
 
 const MODES: { id: ConcertMode; label: string; hint: string }[] = [
@@ -55,6 +61,10 @@ export const ModeToolbar: React.FC<ModeToolbarProps> = ({
   onOpenConcertSettings,
   onPanic,
   onOpenSettings,
+  onSave,
+  onUndo,
+  onRedo,
+  dirty = false,
 }) => {
   const midiActive = !!midiLastMessage;
   const [midiOutLit, setMidiOutLit] = useState(false);
@@ -108,6 +118,40 @@ export const ModeToolbar: React.FC<ModeToolbarProps> = ({
       <PatchLcd programNumber={programNumber} patchName={currentPresetName} tempo={tempo} />
 
       <div className="flex items-center justify-end gap-2 text-[11px]">
+        {onUndo && (
+          <button onClick={onUndo} title="Desfazer (Ctrl+Z)" aria-label="Desfazer" className="hw-squarebtn flex items-center px-2 py-1.5" style={{ color: '#C6C6CB' }}>
+            <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5.5 3 2.5 6l3 3" />
+              <path d="M2.5 6h7a4 4 0 0 1 0 8H7" />
+            </svg>
+          </button>
+        )}
+        {onRedo && (
+          <button onClick={onRedo} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer" className="hw-squarebtn flex items-center px-2 py-1.5" style={{ color: '#C6C6CB' }}>
+            <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10.5 3l3 3-3 3" />
+              <path d="M13.5 6h-7a4 4 0 0 0 0 8H9" />
+            </svg>
+          </button>
+        )}
+        {onSave && (
+          <button
+            onClick={onSave}
+            title={dirty ? 'Salvar (Ctrl+S) — há mudanças não salvas' : 'Salvar (Ctrl+S)'}
+            aria-label="Salvar"
+            className="hw-squarebtn relative flex items-center px-2.5 py-1.5"
+            style={{ color: dirty ? '#FF9F0A' : '#C6C6CB' }}
+          >
+            <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+              <path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z" />
+              <path d="M5 2.5v3.5h5.5V2.5" />
+              <rect x="4.5" y="8.5" width="7" height="5" />
+            </svg>
+            {dirty && (
+              <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full" style={{ background: '#FF9F0A', boxShadow: '0 0 5px #FF9F0A' }} />
+            )}
+          </button>
+        )}
         <button
           onClick={() => onOpenSettings('general')}
           title="Configurações"
@@ -152,6 +196,9 @@ export const ModeToolbar: React.FC<ModeToolbarProps> = ({
           <NumberField
             min={20}
             max={300}
+            live
+            stepper
+            aria-label="Tempo"
             value={tempo}
             onCommit={onTempoChange}
             className="w-12 bg-transparent text-right text-[11px] tabular-nums outline-none"

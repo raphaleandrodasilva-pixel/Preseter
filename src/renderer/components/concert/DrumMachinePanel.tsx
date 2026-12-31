@@ -707,6 +707,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
               Banco
               <NumberField
                 aria-label="Banco do kit"
+                stepper
                 min={0}
                 max={128}
                 value={kitBank}
@@ -719,6 +720,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
               Programa
               <NumberField
                 aria-label="Programa do kit"
+                stepper
                 min={0}
                 max={127}
                 value={kitProgram}
@@ -1015,6 +1017,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                 Nota
                 <NumberField
                   aria-label="Nota do sample"
+                  stepper
                   min={0}
                   max={127}
                   value={padEditor.note}
@@ -1030,6 +1033,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                 Banco
                 <NumberField
                   aria-label="Banco do sample"
+                  stepper
                   min={0}
                   max={128}
                   value={padEditor.bank}
@@ -1045,6 +1049,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
                 Programa
                 <NumberField
                   aria-label="Programa do sample"
+                  stepper
                   min={0}
                   max={127}
                   value={padEditor.program}

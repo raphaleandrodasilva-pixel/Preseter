@@ -123,6 +123,11 @@ export interface AppContextType {
   concertPath: string | null;
   /** true quando há alterações não salvas no concert. */
   concertDirty: boolean;
+  /** O mesmo que Arquivo › Salvar (Ctrl+S). */
+  saveConcert: () => Promise<void>;
+  /** O mesmo que Editar › Desfazer/Refazer (inclui o rascunho em edição). */
+  undoAction: () => Promise<void>;
+  redoAction: () => Promise<void>;
   /** Erro de Arquivo (abrir/salvar) do concert. */
   concertError: string | null;
   /** Configurações do concert (Concert Settings, Fase 2.4). */
@@ -1487,6 +1492,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [applyConcertState, openConcertState, openTemplatePicker, undo, redo]
   );
   menuHandlerRef.current = handleMenuAction;
+  const saveConcert = useCallback(() => handleMenuAction({ action: 'save' }), [handleMenuAction]);
+  const undoAction = useCallback(() => handleMenuAction({ action: 'undo' }), [handleMenuAction]);
+  const redoAction = useCallback(() => handleMenuAction({ action: 'redo' }), [handleMenuAction]);
 
   const chooseTemplate = useCallback(
     async (templateId: string) => {
@@ -2603,6 +2611,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     engineError,
     concertPath,
     concertDirty,
+    saveConcert,
+    undoAction,
+    redoAction,
     concertError,
     concertSettings,
     updateConcertSettings,
