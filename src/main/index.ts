@@ -644,6 +644,21 @@ class MainWindow {
       this.closeSplash();
     });
 
+    // A interface (renderer) caiu: sem ela não há MIDI do teclado nem tela.
+    // Recarrega sozinha; o concert e o motor vivem no processo principal.
+    // Mais de 3 quedas em 1 minuto: para, para não entrar em laço.
+    this.window.webContents.on('render-process-gone', (_event, details) => {
+      if (details.reason === 'clean-exit' || this.closing) return;
+      console.error('[Preseter] A interface caiu:', details.reason, details.exitCode);
+      const now = Date.now();
+      this.rendererCrashTimes = this.rendererCrashTimes.filter((time) => now - time < 60_000);
+      this.rendererCrashTimes.push(now);
+      if (this.rendererCrashTimes.length > 3) return;
+      setTimeout(() => {
+        if (this.window && !this.window.isDestroyed()) this.window.webContents.reload();
+      }, 300);
+    });
+
     // Enviar status inicial
     this.window.webContents.on('did-finish-load', () => {
       this.sendToRenderer('app-status-change', this.appStatus);
@@ -664,6 +679,11 @@ class MainWindow {
       void this.confirmClose();
     });
   }
+
+  /** O renderer já pediu o concert inicial (um segundo pedido é recarga). */
+  private concertInitDone = false;
+  /** Quedas recentes da interface (para não recarregar em laço). */
+  private rendererCrashTimes: number[] = [];
 
   private sendToRenderer(channel: string, data: any): void {
     this.window?.webContents.send(channel, data);
@@ -2925,6 +2945,26 @@ class MainWindow {
    * Não reabre o último concert para oferecer o seletor de templates.
    */
   private initConcert(legacy: LegacyConcertPayload): ConcertState {
+    // Interface recarregada (caiu e voltou): devolve o concert aberto, sem
+    // criar outro, e avisa qual patch está tocando.
+    if (this.concertInitDone) {
+      const state = this.concertManager.getState();
+      const presetId = this.lastLoadedPresetId;
+      if (presetId) {
+        setTimeout(() => {
+          const preset = this.concertManager.getPreset(presetId);
+          if (!preset || this.lastLoadedPresetId !== presetId) return;
+          this.sendToRenderer('preset-loaded', {
+            presetId,
+            name: preset.name,
+            programNumber: preset.programNumber,
+          });
+        }, 1500);
+      }
+      return state;
+    }
+    this.concertInitDone = true;
+
     // Concert com alterações não salvas de uma sessão que caiu: oferece recuperar.
     const recovered = this.offerConcertRecovery();
     if (recovered) {
