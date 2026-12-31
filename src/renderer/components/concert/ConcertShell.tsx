@@ -64,6 +64,7 @@ import { effectPresetValues, findEffect, type EffectDefinition } from '@shared/e
 import { AssignmentsMappingsTable } from './AssignmentsMappingsTable';
 import { PatchLibraryModal } from './PatchLibraryModal';
 import { TunerModal } from './TunerModal';
+import { externalCcParameterId } from '@shared/external-midi';
 import { ExternalMidiEditor } from './ExternalMidiEditor';
 import { ComposerCanvas } from '../composer/ComposerCanvas';
 import { ControlPalette } from '../composer/ControlPalette';
@@ -368,13 +369,17 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     setPanLaw,
     concertSettings, updateConcertSettings, midiDevices, listMidiDevices, concertRevision,
     preferences, updatePreferences, sendExternalMidi, sendMidiMessage, applyExternalMidiConfig,
-    externalMidiSetupPending, clearExternalMidiSetup,
+    externalMidiSetupPending, clearExternalMidiSetup, setExternalMidiDraftLayers,
     concertStrips, updateConcertStrips, updateSet, layout, mappings, updateMappings,
     exportPatch, importPatch, exportSet, importSet,
   } = ctx;
   const computerKeyboardMidi = preferences?.computerKeyboardMidi ?? false;
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // Timbres MIDI externos do patch em edição respondem aos controles de tela.
+  useEffect(() => {
+    setExternalMidiDraftLayers(draft?.plugins);
+  }, [draft?.plugins, setExternalMidiDraftLayers]);
   type PresetLoadResult = { ok: boolean; message: string };
   const pendingPresetRef = useRef<{
     preset: VstPreset;
@@ -1012,13 +1017,13 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
         if (!matchesMappingSource(mapping.source, event)) continue;
         const pluginPath = mapping.pluginPath
           ?? preset?.plugins?.find((assignment) => assignment.pluginId === mapping.pluginId)?.path;
-        if (!pluginPath || !mapping.parameterId) continue;
+        if ((!pluginPath && !mapping.paramOwner) || !mapping.parameterId) continue;
         const mappingMin = mapping.mappingMin ?? 0;
         const mappingMax = mapping.mappingMax ?? 1;
         // Inserts de efeito guardam o dono (layer/patch/aux) e o slot; o
         // instrumento do layer continua sendo endereçado pelo caminho.
         onSetVstParameter(
-          mapping.paramOwner ?? pluginPath,
+          mapping.paramOwner ?? pluginPath ?? '',
           mapping.parameterId,
           mappingMin + eventNormalized * (mappingMax - mappingMin),
           mapping.paramSlot
@@ -1105,6 +1110,8 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     void (async () => {
       const updates: Record<string, number> = {};
       for (const element of mapped) {
+        // CC de timbre MIDI externo: o aparelho não informa o valor; o knob fica onde está.
+        if (element.paramSlot === undefined && ctx.findExternalMidiLayer(element.paramOwner as string)) continue;
         const parameters = await getVstParameters(element.paramOwner as string, element.paramSlot);
         if (cancelled) return;
         const parameter = parameters.find((item) => String(item.index) === element.parameterId);
@@ -2341,7 +2348,7 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     const mappingMax = element.mappingMax ?? 1;
     const mapped = mappingMin + norm * (mappingMax - mappingMin);
     if (element.paramOwner) {
-      void setVstParameter(element.paramOwner, element.parameterId, mapped, element.paramSlot);
+      void setVstParameter(element.paramOwner, externalCcParameterId(element.parameterId, element.externalChannel), mapped, element.paramSlot);
     } else if (element.pluginPath) {
       onSetVstParameter(element.pluginPath, element.parameterId, mapped);
     }
@@ -2351,7 +2358,7 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
   const setMappedParameter = (element: UiElement, value: number) => {
     if (!element.parameterId) return;
     if (element.paramOwner) {
-      void setVstParameter(element.paramOwner, element.parameterId, value, element.paramSlot);
+      void setVstParameter(element.paramOwner, externalCcParameterId(element.parameterId, element.externalChannel), value, element.paramSlot);
       return;
     }
     if (element.pluginPath) {

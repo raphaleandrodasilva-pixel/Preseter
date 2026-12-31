@@ -1,4 +1,5 @@
 import { NumberField } from '../ui/NumberField';
+import { externalCcParameterName } from '@shared/external-midi';
 import { EditableValue } from '../ui/EditableValue';
 import { passesMidiThru } from '../../../shared/pedal-cc';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -136,7 +137,12 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
     });
     (draft.plugins ?? []).forEach((assignment, index) => {
       const layerId = assignment.layerId ?? `${draft.id}:layer:${index}`;
-      push(layerId, undefined, assignment.path, `${assignment.name} (instrumento)`);
+      push(
+        layerId,
+        undefined,
+        assignment.path,
+        assignment.externalMidi ? `${assignment.name} (MIDI externo)` : `${assignment.name} (instrumento)`
+      );
       for (const insert of [...(assignment.inserts ?? [])].sort((a, b) => a.slot - b.slot)) {
         push(layerId, insert.slot, insert.path, `${assignment.name} — ${insert.name}`);
       }
@@ -153,9 +159,21 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
   const [parameters, setParameters] = useState<{ id: string; name: string }[]>([]);
   const [loadingParameters, setLoadingParameters] = useState(false);
 
+  const externalTimbre = effectiveSlot === undefined
+    ? (draft.plugins ?? []).find((assignment) => assignment.layerId === effectiveOwner && assignment.externalMidi)
+    : undefined;
+  const externalOwner = externalTimbre !== undefined;
+  const externalTimbreChannel = externalTimbre?.externalMidi?.channel ?? 0;
+
   useEffect(() => {
     if (!effectiveOwner) {
       setParameters([]);
+      return;
+    }
+    if (externalOwner) {
+      // Timbre MIDI externo: os parâmetros são os 128 CCs do aparelho.
+      setParameters(Array.from({ length: 128 }, (_, cc) => ({ id: String(cc), name: externalCcParameterName(cc) })));
+      setLoadingParameters(false);
       return;
     }
     let cancelled = false;
@@ -169,7 +187,7 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
         if (!cancelled) setLoadingParameters(false);
       });
     return () => { cancelled = true; };
-  }, [effectiveOwner, effectiveSlot, getVstParameters]);
+  }, [effectiveOwner, effectiveSlot, externalOwner, getVstParameters]);
 
   if (!element) {
     return (
@@ -546,6 +564,22 @@ export const ControlInspector: React.FC<ControlInspectorProps> = ({
               </option>
               {parameters.map((parameter) => (
                 <option key={parameter.id} value={parameter.id}>{parameter.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {externalOwner && element.parameterId && (
+          <label className={classLabel}>Canal MIDI do CC
+            <select
+              className={`${classInput} mt-1`}
+              value={element.externalChannel ?? ''}
+              onChange={(event) => onUpdate(element.id, {
+                externalChannel: event.target.value === '' ? undefined : Number(event.target.value),
+              })}
+            >
+              <option value="">Do timbre ({externalTimbreChannel + 1})</option>
+              {Array.from({ length: 16 }, (_, channel) => (
+                <option key={channel} value={channel}>Canal {channel + 1}</option>
               ))}
             </select>
           </label>

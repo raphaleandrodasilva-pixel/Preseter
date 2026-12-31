@@ -1149,6 +1149,11 @@ export interface UiElement {
   paramOwner?: string;
   /** Slot de insert (0..3); ausente = instrumento do layer. */
   paramSlot?: number;
+  /**
+   * CC para timbre MIDI externo: canal de saída 0..15 deste controle.
+   * Ausente = canal do timbre.
+   */
+  externalChannel?: number;
   midiCommand?: MidiBinding;
   // Para pads de notas MIDI
   noteNumber?: number;

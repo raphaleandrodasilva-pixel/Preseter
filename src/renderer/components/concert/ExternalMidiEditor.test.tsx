@@ -22,17 +22,17 @@ function renderEditor(initialConfig: ExternalMidiConfig | null = null, initialNa
 }
 
 describe('ExternalMidiEditor', () => {
-  it('creates a timbre with a CC control', () => {
+  it('creates a timbre with port and channel only (no CC list)', () => {
     const { onSave } = renderEditor();
-    fireEvent.click(screen.getByText('+ Adicionar controle'));
+    expect(screen.queryByText('+ Adicionar controle')).toBeNull();
     fireEvent.click(screen.getByText('Salvar timbre'));
 
     expect(onSave).toHaveBeenCalledTimes(1);
     const [name, config] = onSave.mock.calls[0];
     expect(name).toBe('Motif');
     expect(config.portName).toBe('MOTIF-RACK');
-    expect(config.controls).toHaveLength(1);
-    expect(config.controls[0].message).toMatchObject({ type: 'cc', cc: 74, bits: 7 });
+    expect(config.channel).toBe(0);
+    expect(config.controls).toBeUndefined();
   });
 
   it('edits an existing program and control', () => {

@@ -105,7 +105,7 @@ export const ExternalMidiStrip: React.FC<ExternalMidiStripProps> = ({
       <div className="mt-2 min-h-0 flex-1 space-y-2 overflow-auto">
         {controls.length === 0 && (
           <div className="text-[9px]" style={{ color: '#8E8E93' }}>
-            Nenhum controle. Clique em ✎ para adicionar cutoff, resonance etc.
+            Os controles da tela mandam CC para este timbre: no inspetor, escolha o timbre e o CC.
           </div>
         )}
         {controls.map((control) => {
@@ -153,7 +153,7 @@ export const ExternalMidiStrip: React.FC<ExternalMidiStripProps> = ({
             event.stopPropagation();
             onEdit();
           }}
-          title="Configurar porta, programa e controles MIDI"
+          title="Configurar porta, canal e programa"
         >
           Editar MIDI
         </button>

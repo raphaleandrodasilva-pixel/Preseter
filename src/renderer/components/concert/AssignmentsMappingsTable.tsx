@@ -12,6 +12,7 @@ import type {
   VstPluginInfo,
 } from '@shared/types';
 import { effectDisplayName } from '@shared/effects/catalog';
+import { externalCcParameterName } from '@shared/external-midi';
 import { ModalShell } from '../ui/ModalShell';
 
 interface AssignmentsMappingsTableProps {
@@ -37,7 +38,15 @@ interface ParameterTarget {
   path: string;
   owner?: string;
   slot?: number;
+  /** Timbre MIDI externo: os parâmetros são os CCs do aparelho. */
+  external?: boolean;
 }
+
+/** Os 128 CCs de um timbre MIDI externo, como parâmetros mapeáveis. */
+const EXTERNAL_CC_PARAMETERS = Array.from({ length: 128 }, (_, cc) => ({
+  id: String(cc),
+  name: externalCcParameterName(cc),
+}));
 
 type TargetKind = 'element' | 'parameter' | 'action';
 type Level = 'concert' | 'set' | 'patch';
@@ -126,8 +135,12 @@ export const AssignmentsMappingsTable: React.FC<AssignmentsMappingsTableProps> =
   const parameterTargets = useMemo<ParameterTarget[]>(() => {
     const list: ParameterTarget[] = [];
     for (const [index, assignment] of (currentPatch?.plugins ?? []).entries()) {
-      if (assignment.role !== 'instrument' || assignment.externalMidi) continue;
+      if (assignment.role !== 'instrument') continue;
       const owner = assignment.layerId ?? `${currentPatch?.id}:layer:${index}`;
+      if (assignment.externalMidi) {
+        list.push({ key: `external:${owner}`, label: `${assignment.name} (MIDI externo)`, path: '', owner, external: true });
+        continue;
+      }
       list.push({ key: assignment.path, label: assignment.name, path: assignment.path });
       for (const insert of [...(assignment.inserts ?? [])].sort((a, b) => a.slot - b.slot)) {
         list.push({
@@ -172,6 +185,7 @@ export const AssignmentsMappingsTable: React.FC<AssignmentsMappingsTableProps> =
   const pluginPath = selectedTarget?.path ?? '';
 
   const parameters = useMemo(() => {
+    if (selectedTarget?.external) return EXTERNAL_CC_PARAMETERS;
     const scanned = scannedPlugins.find((plugin) => plugin.path === pluginPath)?.parameters ?? [];
     if (scanned.length > 0) return scanned;
     // Instrumentos nativos (e VST recém-carregados) expõem os parâmetros só
@@ -180,7 +194,7 @@ export const AssignmentsMappingsTable: React.FC<AssignmentsMappingsTableProps> =
       (plugin) => plugin.path === pluginPath || plugin.id === pluginPath
     );
     return loaded?.parameters ?? [];
-  }, [scannedPlugins, loadedPlugins, pluginPath]);
+  }, [scannedPlugins, loadedPlugins, pluginPath, selectedTarget?.external]);
 
   const addMapping = () => {
     const source: MidiBinding = {

@@ -230,6 +230,34 @@ describe('AssignmentsMappingsTable', () => {
     ]);
   });
 
+  it('aceita timbre MIDI externo como destino e lista os CCs', () => {
+    const externalPatch = createPreset({
+      id: 'preset-ext',
+      name: 'Patch externo',
+      plugins: [
+        {
+          pluginId: 'external-midi:ext-1',
+          layerId: 'ext-1',
+          name: 'Motif',
+          path: '',
+          role: 'instrument',
+          externalMidi: { portName: 'MOTIF-RACK', channel: 0 },
+        },
+      ],
+    });
+    const { onChange } = setup({ currentPatch: externalPatch, presets: [externalPatch], scannedPlugins: [] });
+
+    select('Destino', 'parameter');
+    select('Plugin', 'external:ext-1');
+    expect(screen.getByRole('option', { name: 'CC 74 · Cutoff' })).toBeInTheDocument();
+
+    select('Parâmetro', '74');
+    fireEvent.click(screen.getByText('Adicionar'));
+    expect(onChange).toHaveBeenLastCalledWith([
+      expect.objectContaining({ pluginPath: '', paramOwner: 'ext-1', parameterId: '74' }),
+    ]);
+  });
+
   it('lista inserts de efeito e grava dono + slot no mapeamento', () => {
     const currentPatch = createPreset({
       id: 'preset-fx',

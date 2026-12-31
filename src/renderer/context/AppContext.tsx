@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   Preset,
+  PresetPluginAssignment,
   PresetSet,
   VstPluginInfo,
   VstScanReport,
@@ -68,7 +69,12 @@ const isEditingText = (): boolean => {
   if (!(active instanceof HTMLInputElement)) return false;
   return ['text', 'search', 'number', 'url', 'email', ''].includes(active.type);
 };
-import { buildExternalMidiLoadSteps, type ExternalMidiConfig } from '@shared/external-midi';
+import {
+  buildExternalCcMessage,
+  buildExternalMidiLoadSteps,
+  externalCcParameterName,
+  type ExternalMidiConfig,
+} from '@shared/external-midi';
 
 /** Instantâneo do concert para o desfazer/refazer (Fase 2.5). */
 interface ConcertSnapshot {
@@ -223,6 +229,13 @@ export interface AppContextType {
   sendExternalMidi: (portName: string, message: number[]) => Promise<boolean>;
   /** Envia a cena completa de um timbre MIDI externo (programa + controles). */
   applyExternalMidiConfig: (config: ExternalMidiConfig) => Promise<void>;
+  /**
+   * Layers do patch em edição: timbres MIDI externos ainda não salvos também
+   * respondem aos controles de tela e mapeamentos.
+   */
+  setExternalMidiDraftLayers: (plugins: PresetPluginAssignment[] | null | undefined) => void;
+  /** Config do timbre MIDI externo de um layer (patch em edição ou atual). */
+  findExternalMidiLayer: (layerId: string) => ExternalMidiConfig | undefined;
   /** Panic do motor: all notes off + all sound off em todos os canais. */
   enginePanic: () => Promise<boolean>;
   /** Assina mensagens MIDI brutas (MIDI Learn). Retorna unsubscribe. */
@@ -641,6 +654,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (config) await applyExternalMidiConfig(config);
     }
   }, [preferences?.externalMidiEnabled, applyExternalMidiConfig]);
+
+  const externalDraftLayersRef = useRef<PresetPluginAssignment[]>([]);
+  const setExternalMidiDraftLayers = useCallback((plugins: PresetPluginAssignment[] | null | undefined) => {
+    externalDraftLayersRef.current = plugins ?? [];
+  }, []);
+  const findExternalMidiLayer = useCallback((layerId: string): ExternalMidiConfig | undefined => {
+    for (const list of [externalDraftLayersRef.current, currentPresetRef.current?.plugins ?? []]) {
+      const found = list.find((assignment) => assignment.layerId === layerId && assignment.externalMidi);
+      if (found) return found.externalMidi;
+    }
+    return undefined;
+  }, []);
 
   const applyExternalMidiRef = useRef(applyExternalMidiForPreset);
   useEffect(() => {
@@ -2020,6 +2045,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setVstParameter = useCallback(
     async (pluginId: string, paramId: string, value: number, slot?: number): Promise<boolean> => {
+      // Timbre MIDI externo: o "parâmetro" é um CC enviado à porta/canal dele.
+      const external = slot === undefined ? findExternalMidiLayer(pluginId) : undefined;
+      if (external) {
+        const message = buildExternalCcMessage(external, paramId, value);
+        return message ? sendExternalMidi(external.portName, message) : false;
+      }
       try {
         const result = slot === undefined
           ? await window.electronAPI.vstSetParam(pluginId, paramId, value)
@@ -2045,17 +2076,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return false;
       }
     },
-    []
+    [findExternalMidiLayer, sendExternalMidi]
   );
 
   const getVstParameters = useCallback(async (ownerId: string, slot?: number): Promise<EngineParameter[]> => {
+    if (slot === undefined && findExternalMidiLayer(ownerId)) {
+      // Timbre MIDI externo: os parâmetros são os 128 CCs do aparelho.
+      return Array.from({ length: 128 }, (_, cc) => ({
+        index: cc,
+        id: String(cc),
+        name: externalCcParameterName(cc),
+        label: '',
+        value: 0,
+        defaultValue: 0,
+        text: '',
+        stepCount: 0,
+        automatable: true,
+      }) as EngineParameter);
+    }
     try {
       return await window.electronAPI.vstParams(ownerId, slot);
     } catch (error) {
       setMidiError(error instanceof Error ? error.message : 'Falha ao listar os parâmetros do plugin.');
       return [];
     }
-  }, []);
+  }, [findExternalMidiLayer]);
 
   const refreshCollectionStatus = useCallback(async (): Promise<CollectionItemStatus[]> => {
     try {
@@ -2635,6 +2680,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unloadVstPlugin,
     setVstParameter,
     getVstParameters,
+    setExternalMidiDraftLayers,
+    findExternalMidiLayer,
     collectionStatus,
     collectionProgress,
     refreshCollectionStatus,

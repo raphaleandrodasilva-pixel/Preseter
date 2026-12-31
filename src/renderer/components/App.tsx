@@ -312,6 +312,11 @@ const AppContent: React.FC = () => {
    * Com `slot`, o parâmetro é de um efeito inserido nesse dono.
    */
   const updatePresetVstParameter = async (target: string, parameterId: string, value: number, slot?: number) => {
+    // Timbre MIDI externo: não há plugin carregado; o contexto envia o CC.
+    if (slot === undefined && context.findExternalMidiLayer(target)) {
+      await setVstParameter(target, parameterId, value);
+      return;
+    }
     const byOwner = loadedPlugins.find((entry) => entry.layerId === target);
     const plugin = byOwner ?? loadedPlugins.find((entry) => entry.path === target);
     if (!plugin && slot === undefined) {

@@ -165,7 +165,7 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
   const [bankLsb, setBankLsb] = useState(initialConfig?.program?.bankLsb?.toString() ?? '');
   const [program, setProgram] = useState(initialConfig?.program?.pc?.toString() ?? '');
   const [receiveNotes, setReceiveNotes] = useState(initialConfig?.receiveNotes !== false);
-  const [controls, setControls] = useState<ControlDraft[]>(() =>
+  const [controls] = useState<ControlDraft[]>(() =>
     (initialConfig?.controls ?? []).map(draftFromControl)
   );
   const [error, setError] = useState<string | null>(null);
@@ -182,35 +182,6 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
     if (portName || portOptions.length === 0) return;
     setPortName(portOptions[0]);
   }, [portName, portOptions]);
-
-  const patchControl = (id: string, update: Partial<ControlDraft>) => {
-    setControls((previous) => previous.map((item) => (item.id === id ? { ...item, ...update } : item)));
-  };
-
-  const addControl = () => {
-    setControls((previous) => [
-      ...previous,
-      {
-        id: nextId(),
-        name: `Controle ${previous.length + 1}`,
-        type: 'cc',
-        cc: 74,
-        msb: 0,
-        lsb: 0,
-        bits: 7,
-        template: 'F0 43 10 4C 00 00 00 00 F7',
-        valueOffset: 4,
-        valueBytes: 1,
-        min: 0,
-        max: 127,
-        default: 64,
-      },
-    ]);
-  };
-
-  const removeControl = (id: string) => {
-    setControls((previous) => previous.filter((item) => item.id !== id));
-  };
 
   const handleSave = () => {
     setError(null);
@@ -280,7 +251,7 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
           <div>
             <h3 className="text-[13px] font-semibold text-white">{title}</h3>
             <p className="mt-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-              O timbre envia banco, programa e os controles para a porta escolhida.
+              O timbre envia banco e programa para a porta escolhida e toca as notas do teclado.
               Nada é enviado se o MIDI externo estiver desligado nas Configurações.
             </p>
           </div>
@@ -400,205 +371,11 @@ export const ExternalMidiEditor: React.FC<ExternalMidiEditorProps> = ({
           </div>
         )}
 
-        <div className="mt-5 flex items-center justify-between">
-          <h4 className="hw-label">Controles</h4>
-          <button
-            className="rounded px-2.5 py-1 text-[11px] font-semibold"
-            style={{ background: '#0A84FF', color: '#FFFFFF' }}
-            onClick={addControl}
-          >
-            + Adicionar controle
-          </button>
-        </div>
-
-        <div className="mt-2 space-y-2">
-          {controls.length === 0 && (
-            <p className="text-[11px]" style={{ color: '#9A9AA0' }}>
-              Nenhum controle. Adicione um knob e escolha o comando MIDI (ex.: CC 74 para cutoff).
-            </p>
-          )}
-          {controls.map((control, index) => (
-            <div
-              key={control.id}
-              className="rounded-lg border p-2"
-              style={{ background: '#18181A', borderColor: '#3A3A3C' }}
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-semibold" style={{ color: '#8E8E93' }}>
-                  #{index + 1}
-                </span>
-                <input
-                  className={`${inputClass} mt-0 flex-1`}
-                  style={inputStyle}
-                  value={control.name}
-                  onChange={(event) => patchControl(control.id, { name: event.target.value })}
-                  placeholder="Cutoff"
-                />
-                <select
-                  className={`${inputClass} mt-0 w-[90px]`}
-                  style={inputStyle}
-                  value={control.type}
-                  onChange={(event) => patchControl(control.id, { type: event.target.value as ControlType })}
-                >
-                  <option value="cc">CC</option>
-                  <option value="nrpn">NRPN</option>
-                  <option value="rpn">RPN</option>
-                  <option value="sysex">SysEx</option>
-                </select>
-                <button
-                  className="rounded px-1.5 py-1 text-xs"
-                  style={{ color: '#FF8A80' }}
-                  onClick={() => removeControl(control.id)}
-                  title="Remover controle"
-                >
-                  🗑
-                </button>
-              </div>
-
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-6">
-                {control.type === 'cc' && (
-                  <>
-                    <label className={labelClass} style={labelStyle}>
-                      CC
-                      <NumberField
-                        className={inputClass}
-                        style={inputStyle}
-                        min={0}
-                        max={127}
-                        value={control.cc}
-                        onCommit={(value) => patchControl(control.id, { cc: value })}
-                      />
-                    </label>
-                    <label className={labelClass} style={labelStyle}>
-                      Bits
-                      <select
-                        className={inputClass}
-                        style={inputStyle}
-                        value={control.bits}
-                        onChange={(event) => patchControl(control.id, {
-                          bits: Number(event.target.value) === 14 ? 14 : 7,
-                        })}
-                      >
-                        <option value={7}>7 bits</option>
-                        <option value={14}>14 bits</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-
-                {(control.type === 'nrpn' || control.type === 'rpn') && (
-                  <>
-                    <label className={labelClass} style={labelStyle}>
-                      MSB
-                      <NumberField
-                        className={inputClass}
-                        style={inputStyle}
-                        min={0}
-                        max={127}
-                        value={control.msb}
-                        onCommit={(value) => patchControl(control.id, { msb: value })}
-                      />
-                    </label>
-                    <label className={labelClass} style={labelStyle}>
-                      LSB
-                      <NumberField
-                        className={inputClass}
-                        style={inputStyle}
-                        min={0}
-                        max={127}
-                        value={control.lsb}
-                        onCommit={(value) => patchControl(control.id, { lsb: value })}
-                      />
-                    </label>
-                    <label className={labelClass} style={labelStyle}>
-                      Bits
-                      <select
-                        className={inputClass}
-                        style={inputStyle}
-                        value={control.bits}
-                        onChange={(event) => patchControl(control.id, {
-                          bits: Number(event.target.value) === 14 ? 14 : 7,
-                        })}
-                      >
-                        <option value={7}>7 bits</option>
-                        <option value={14}>14 bits</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-
-                {control.type === 'sysex' && (
-                  <>
-                    <label className={`${labelClass} col-span-2 sm:col-span-3`} style={labelStyle}>
-                      Template hex
-                      <input
-                        className={inputClass}
-                        style={inputStyle}
-                        value={control.template}
-                        onChange={(event) => patchControl(control.id, { template: event.target.value })}
-                        placeholder="F0 43 10 4C 00 00 00 00 F7"
-                      />
-                    </label>
-                    <label className={labelClass} style={labelStyle}>
-                      Offset do valor
-                      <NumberField
-                        className={inputClass}
-                        style={inputStyle}
-                        min={1}
-                        value={control.valueOffset}
-                        onCommit={(value) => patchControl(control.id, { valueOffset: value })}
-                      />
-                    </label>
-                    <label className={labelClass} style={labelStyle}>
-                      Bytes do valor
-                      <select
-                        className={inputClass}
-                        style={inputStyle}
-                        value={control.valueBytes}
-                        onChange={(event) => patchControl(control.id, {
-                          valueBytes: Number(event.target.value) as 1 | 2 | 3 | 4,
-                        })}
-                      >
-                        <option value={1}>1</option>
-                        <option value={2}>2</option>
-                        <option value={3}>3</option>
-                        <option value={4}>4</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-
-                <label className={labelClass} style={labelStyle}>
-                  Mín.
-                  <NumberField
-                    className={inputClass}
-                    style={inputStyle}
-                    value={control.min}
-                    onCommit={(value) => patchControl(control.id, { min: value })}
-                  />
-                </label>
-                <label className={labelClass} style={labelStyle}>
-                  Máx.
-                  <NumberField
-                    className={inputClass}
-                    style={inputStyle}
-                    value={control.max}
-                    onCommit={(value) => patchControl(control.id, { max: value })}
-                  />
-                </label>
-                <label className={labelClass} style={labelStyle}>
-                  Padrão
-                  <NumberField
-                    className={inputClass}
-                    style={inputStyle}
-                    value={control.default}
-                    onCommit={(value) => patchControl(control.id, { default: value })}
-                  />
-                </label>
-              </div>
-            </div>
-          ))}
-        </div>
+        <p className="mt-4 text-[10px]" style={{ color: '#9A9AA0' }}>
+          Para mexer nos parâmetros do aparelho, use os controles da tela: no inspetor
+          do controle escolha este timbre e o CC (ex.: CC 74 · Cutoff). O Mapeamento
+          também aceita o timbre como destino.
+        </p>
 
         {error && (
           <div className="mt-3 rounded-lg border border-red-800 bg-red-950/60 px-3 py-2 text-[11px] text-red-200">

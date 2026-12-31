@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ExternalMidiConfig, ExternalMidiControl } from './external-midi';
 import {
+  buildExternalCcMessage,
+  externalCcParameterId,
+  externalCcParameterName,
   DEFAULT_PROGRAM_DELAY_MS,
   MIDI_MAX_14BIT,
   buildCcMessages,
@@ -294,5 +297,37 @@ describe('normalizeExternalMidiConfig', () => {
       channel: 0,
       enabled: false,
     });
+  });
+});
+
+describe('CC de timbre externo (controles de tela e mapeamentos)', () => {
+  const config: ExternalMidiConfig = { portName: 'MOTIF-RACK', channel: 2 };
+
+  it('envia o CC no canal do timbre com o valor 0..1 escalado para 0..127', () => {
+    expect(buildExternalCcMessage(config, '74', 0)).toEqual([0xb2, 74, 0]);
+    expect(buildExternalCcMessage(config, '74', 0.5)).toEqual([0xb2, 74, 64]);
+    expect(buildExternalCcMessage(config, '74', 1)).toEqual([0xb2, 74, 127]);
+    expect(buildExternalCcMessage(config, '7', 3)).toEqual([0xb2, 7, 127]);
+  });
+
+  it('não envia com timbre desligado, sem porta ou CC inválido', () => {
+    expect(buildExternalCcMessage({ ...config, enabled: false }, '74', 1)).toBeNull();
+    expect(buildExternalCcMessage({ ...config, portName: ' ' }, '74', 1)).toBeNull();
+    expect(buildExternalCcMessage(config, '128', 1)).toBeNull();
+    expect(buildExternalCcMessage(config, 'cutoff', 1)).toBeNull();
+    expect(buildExternalCcMessage(null, '74', 1)).toBeNull();
+  });
+
+  it('controle com canal próprio manda o CC nesse canal', () => {
+    expect(externalCcParameterId('74', 5)).toBe('74@5');
+    expect(externalCcParameterId('74@5', 1)).toBe('74@1');
+    expect(externalCcParameterId('74')).toBe('74');
+    expect(buildExternalCcMessage(config, '74@5', 1)).toEqual([0xb5, 74, 127]);
+    expect(buildExternalCcMessage(config, '74@16', 1)).toBeNull();
+  });
+
+  it('nomeia os CCs usuais', () => {
+    expect(externalCcParameterName(74)).toBe('CC 74 · Cutoff');
+    expect(externalCcParameterName(3)).toBe('CC 3');
   });
 });

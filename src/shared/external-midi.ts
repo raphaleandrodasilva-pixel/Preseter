@@ -537,3 +537,66 @@ export function normalizeExternalMidiConfig(value: unknown): ExternalMidiConfig 
 
   return config;
 }
+
+/** Nomes usuais dos CCs, para a lista de parâmetros de um timbre externo. */
+const COMMON_CC_NAMES: Record<number, string> = {
+  0: 'Banco MSB',
+  1: 'Modulação',
+  2: 'Sopro',
+  4: 'Pedal',
+  5: 'Tempo do portamento',
+  7: 'Volume',
+  8: 'Balanço',
+  10: 'Pan',
+  11: 'Expressão',
+  32: 'Banco LSB',
+  64: 'Sustain',
+  65: 'Portamento',
+  66: 'Sostenuto',
+  67: 'Soft',
+  71: 'Ressonância',
+  72: 'Release',
+  73: 'Attack',
+  74: 'Cutoff',
+  75: 'Decay',
+  91: 'Reverb',
+  93: 'Chorus',
+  94: 'Detune',
+};
+
+/** Nome do parâmetro "CC n" de um timbre externo (ex.: "CC 74 · Cutoff"). */
+export function externalCcParameterName(cc: number): string {
+  const name = COMMON_CC_NAMES[cc];
+  return name ? `CC ${cc} · ${name}` : `CC ${cc}`;
+}
+
+/**
+ * Id do parâmetro CC com canal próprio: "74" (canal do timbre) ou "74@2"
+ * (canal 3 na UI). Usado pelos controles de tela com canal definido.
+ */
+export function externalCcParameterId(parameterId: string, channel?: number): string {
+  if (channel === undefined) return parameterId;
+  return `${parameterId.split('@')[0]}@${clampMidiChannel(channel)}`;
+}
+
+/**
+ * Control Change de um controle de tela/mapeamento para o timbre externo.
+ * `parameterId` é o número do CC (0..127), opcionalmente com o canal
+ * ("74@2"); sem canal, vale o do timbre. `normalized` vai de 0 a 1.
+ * Retorna null quando o timbre está desligado, sem porta ou o CC é inválido.
+ */
+export function buildExternalCcMessage(
+  config: ExternalMidiConfig | null | undefined,
+  parameterId: string,
+  normalized: number
+): number[] | null {
+  if (!config || config.enabled === false || !hasPort(config)) return null;
+  const match = /^(\d{1,3})(?:@(\d{1,2}))?$/.exec(parameterId.trim());
+  if (!match) return null;
+  const cc = Number(match[1]);
+  if (cc > 127) return null;
+  const channel = match[2] !== undefined ? Number(match[2]) : config.channel;
+  if (channel > 15) return null;
+  const ratio = isFiniteNumber(normalized) ? Math.min(1, Math.max(0, normalized)) : 0;
+  return [statusByte(channel, 0xb0), cc, Math.round(ratio * MIDI_MAX_7BIT)];
+}
