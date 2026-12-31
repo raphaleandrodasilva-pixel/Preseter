@@ -23,6 +23,9 @@ export interface RawMidiEvent {
   poly?: boolean;
 }
 
+/** Janela para reconhecer o eco de uma porta (loopback chega em poucos ms). */
+const ECHO_WINDOW_MS = 80;
+
 export class WebMidiService {
   private access: MIDIAccess | null = null;
   private accessPromise: Promise<MIDIAccess> | null = null;
@@ -39,6 +42,12 @@ export class WebMidiService {
   private readonly bankLsb = new Array<number>(16).fill(0);
   /** Filtros de entrada por dispositivo (vindos das preferências). */
   private inputFilters: MidiInputFilter[] = [];
+  /**
+   * Mensagens enviadas há pouco, por porta + bytes. Uma porta que devolve na
+   * entrada o que recebe (Midi Through, aparelho com MIDI Thru/eco) faria o
+   * app tocar e reenviar a mesma nota sem fim; o eco é descartado.
+   */
+  private readonly recentSent = new Map<string, { count: number; at: number }>();
 
   constructor(
     private readonly onProgramChange: (program: number, channel: number, bank: number, deviceName: string) => void,
@@ -73,6 +82,41 @@ export class WebMidiService {
     else if (status === 0xc0) kind = 'pc';
     if (!kind) return false;
     return isMidiBlocked(filter, kind, data[1] ?? 0);
+  }
+
+  /** Registra uma mensagem enviada para reconhecer o eco dela na entrada. */
+  private rememberSent(portName: string, message: number[]): void {
+    const now = performance.now();
+    const key = `${portName}|${message.join(',')}`;
+    const entry = this.recentSent.get(key);
+    if (entry && now - entry.at < ECHO_WINDOW_MS) {
+      entry.count = Math.min(entry.count + 1, 64);
+      entry.at = now;
+    } else {
+      this.recentSent.set(key, { count: 1, at: now });
+    }
+    if (this.recentSent.size > 512) {
+      for (const [item, value] of this.recentSent) {
+        if (now - value.at >= ECHO_WINDOW_MS) this.recentSent.delete(item);
+      }
+    }
+  }
+
+  /** true quando a mensagem é o eco de algo que o app acabou de mandar para a mesma porta. */
+  private isEchoOfSent(data: Uint8Array, deviceId?: string): boolean {
+    if (this.recentSent.size === 0 || !deviceId) return false;
+    const name = this.inputs.get(deviceId)?.name;
+    if (!name) return false;
+    const key = `${name}|${Array.from(data).join(',')}`;
+    const entry = this.recentSent.get(key);
+    if (!entry) return false;
+    if (performance.now() - entry.at >= ECHO_WINDOW_MS) {
+      this.recentSent.delete(key);
+      return false;
+    }
+    entry.count -= 1;
+    if (entry.count <= 0) this.recentSent.delete(key);
+    return true;
   }
 
   /** Avisa quando uma porta é conectada/desconectada ou trocada pelo sistema. */
@@ -247,6 +291,7 @@ export class WebMidiService {
 
     await output.open();
     output.send(message);
+    this.rememberSent(output.name || '', message);
     return true;
   }
 
@@ -272,6 +317,7 @@ export class WebMidiService {
 
     await output.open();
     output.send(message);
+    this.rememberSent(output.name || '', message);
     return true;
   }
 
@@ -331,6 +377,7 @@ export class WebMidiService {
 
   private handleMessage(data: Uint8Array, deviceId?: string): void {
     if (data.length < 2) return;
+    if (this.isEchoOfSent(data, deviceId)) return;
     if (this.isFiltered(data, deviceId)) return;
 
     const channel = data[0] & 0x0f;

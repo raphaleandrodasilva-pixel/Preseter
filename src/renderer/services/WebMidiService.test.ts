@@ -325,3 +325,51 @@ describe('WebMidiService filtro de entrada por dispositivo', () => {
     expect(events).toHaveLength(1);
   });
 });
+
+describe('WebMidiService eco da própria saída', () => {
+  function emit(input: FakePort, bytes: number[]): void {
+    input.onmidimessage?.({ data: new Uint8Array(bytes) });
+  }
+
+  async function loopback() {
+    // Porta que devolve na entrada o que recebe (Midi Through / MIDI Thru).
+    const input = port('thru-in', 'Midi Through Port-0', 'input');
+    const output = port('thru-out', 'Midi Through Port-0', 'output');
+    const other = port('keys-in', 'Keys', 'input');
+    vi.mocked(navigator.requestMIDIAccess).mockResolvedValue(accessWith([input, other], [output]));
+    const { midi, programs } = service();
+    await midi.listDevices();
+    await midi.openPort('thru-in', 'input');
+    await midi.openPort('keys-in', 'input');
+    const events: RawMidiEvent[] = [];
+    midi.onRawMessage((event) => events.push(event));
+    return { midi, input, other, programs, events };
+  }
+
+  it('descarta o eco de uma nota e de um Program Change enviados para a mesma porta', async () => {
+    const { midi, input, programs, events } = await loopback();
+    await midi.sendToPortName('Midi Through Port-0', [0x92, 54, 100]);
+    await midi.sendToPortName('Midi Through Port-0', [0xc2, 5]);
+    emit(input, [0x92, 54, 100]);
+    emit(input, [0xc2, 5]);
+    expect(events).toEqual([]);
+    expect(programs).not.toHaveBeenCalled();
+
+    // Cada envio consome um eco só: a segunda chegada é do usuário.
+    emit(input, [0x92, 54, 100]);
+    expect(events).toHaveLength(1);
+  });
+
+  it('não descarta a mesma mensagem vinda de outra porta nem fora da janela', async () => {
+    const { midi, input, other, events } = await loopback();
+    await midi.sendToPortName('Midi Through Port-0', [0x90, 60, 90]);
+    emit(other, [0x90, 60, 90]);
+    expect(events).toHaveLength(1);
+
+    const now = performance.now();
+    const spy = vi.spyOn(performance, 'now').mockReturnValue(now + 500);
+    emit(input, [0x90, 60, 90]);
+    spy.mockRestore();
+    expect(events).toHaveLength(2);
+  });
+});
