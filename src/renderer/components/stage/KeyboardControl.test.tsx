@@ -43,6 +43,15 @@ describe('KeyboardControl', () => {
     expect(d4).not.toHaveClass('stg-keylit');
   });
 
+  it('does not retrigger a key the same pointer already holds', () => {
+    const onNoteOn = vi.fn();
+    render(<KeyboardControl onNoteOn={onNoteOn} />);
+    const c4 = screen.getByTitle('C4 (60)');
+    fireEvent.pointerDown(c4, { pointerId: 1, buttons: 1 });
+    fireEvent.pointerEnter(c4, { pointerId: 1, buttons: 1 });
+    expect(onNoteOn).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores pointer input when non-interactive', () => {
     const onNoteOn = vi.fn();
     render(<KeyboardControl interactive={false} onNoteOn={onNoteOn} />);

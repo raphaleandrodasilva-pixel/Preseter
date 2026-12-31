@@ -210,6 +210,10 @@ export const KeyboardControl: React.FC<KeyboardControlProps> = ({
   const press = (note: number, pointerId: number) => {
     if (!interactive) return;
     const prev = pointerNotes.current.get(pointerId);
+    // A mesma tecla já segurada por este ponteiro (o pointerenter chega logo
+    // depois do pointerdown/capture) não redispara: num aparelho externo um
+    // segundo note on empilha vozes.
+    if (prev === note) return;
     if (prev !== undefined && prev !== note) {
       onNoteOff?.(prev);
       setHeld((heldPrev) => {
