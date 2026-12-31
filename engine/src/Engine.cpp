@@ -1769,10 +1769,12 @@ private:
                 device.renderBlock();
                 next += 1000.0 * (double) device.block / device.rate;
                 const auto now = juce::Time::getMillisecondCounterHiRes();
-                if (next > now)
-                    juce::Thread::sleep ((int) juce::jmax (0.0, std::floor (next - now)));
-                else if (now - next > 250.0)
+                if (now - next > 250.0)
                     next = now; // não tenta recuperar atraso grande de uma vez
+                // Dorme sempre (no mínimo 1 ms): atrasado, o laço emendava blocos
+                // sem bloquear e, com a thread em tempo real, passava dos 200 ms
+                // de CPU contínua que o kernel tolera (SIGKILL).
+                juce::Thread::sleep ((int) juce::jmax (1.0, std::floor (next - now)));
             }
         }
 
@@ -1829,6 +1831,210 @@ public:
     }
 };
 
+#if JUCE_LINUX
+/**
+ * Dispositivo JACK que nunca informa buffer 0 na partida do áudio.
+ *
+ * Pelo PipeWire-JACK, logo depois de ativar o cliente o `jack_get_buffer_size`
+ * às vezes devolve 0 (bem mais em duplex). O `CallbackMaxSizeEnforcer` do
+ * AudioDeviceManager guarda esse valor como tamanho máximo do bloco e o laço
+ * `position += 0` nunca termina: a thread de áudio ficava presa a 100%, parar o
+ * áudio travava e, em tempo real, o kernel matava o motor na abertura do app. O
+ * grafo também era preparado com bloco 0.
+ *
+ * Durante a notificação de partida o tamanho vem do último valor válido (ou do
+ * pedido); fora dela o valor real continua visível, para o app perceber o
+ * "buffer 0" e tentar de novo como antes.
+ */
+class SafeBufferJackDevice final : public juce::AudioIODevice,
+                                   private juce::AudioIODeviceCallback
+{
+public:
+    explicit SafeBufferJackDevice (std::unique_ptr<juce::AudioIODevice> innerDevice)
+        : juce::AudioIODevice (innerDevice->getName(), innerDevice->getTypeName()),
+          inner (std::move (innerDevice)) {}
+
+    ~SafeBufferJackDevice() override
+    {
+        inner->close();
+    }
+
+    juce::AudioIODevice* getInner() const noexcept { return inner.get(); }
+
+    juce::StringArray getOutputChannelNames() override { return inner->getOutputChannelNames(); }
+    juce::StringArray getInputChannelNames() override { return inner->getInputChannelNames(); }
+    std::optional<juce::BigInteger> getDefaultOutputChannels() const override { return inner->getDefaultOutputChannels(); }
+    std::optional<juce::BigInteger> getDefaultInputChannels() const override { return inner->getDefaultInputChannels(); }
+    juce::Array<double> getAvailableSampleRates() override { return inner->getAvailableSampleRates(); }
+    juce::Array<int> getAvailableBufferSizes() override { return inner->getAvailableBufferSizes(); }
+    int getDefaultBufferSize() override { return inner->getDefaultBufferSize(); }
+
+    juce::String open (const juce::BigInteger& inputChannels, const juce::BigInteger& outputChannels,
+                       double sampleRate, int bufferSizeSamples) override
+    {
+        requestedBlock = bufferSizeSamples;
+        return inner->open (inputChannels, outputChannels, sampleRate, bufferSizeSamples);
+    }
+
+    void close() override { inner->close(); }
+    bool isOpen() override { return inner->isOpen(); }
+
+    void start (juce::AudioIODeviceCallback* callback) override
+    {
+        // O interno sempre recebe este objeto como callback; se já estiver
+        // tocando, o `start` do JUCE ignoraria a troca. Para antes (avisa o
+        // callback anterior) e então liga o novo.
+        if (inner->isPlaying())
+            inner->stop();
+        {
+            const juce::ScopedLock lock (callbackLock);
+            outer = callback;
+        }
+        // O JACK do JUCE chama `audioDeviceAboutToStart` passando o próprio
+        // dispositivo; repassamos com este, que nunca diz bloco 0.
+        if (callback != nullptr)
+            inner->start (this);
+    }
+
+    void stop() override
+    {
+        inner->stop();
+        const juce::ScopedLock lock (callbackLock);
+        outer = nullptr;
+    }
+
+    bool isPlaying() override { return inner->isPlaying(); }
+    juce::String getLastError() override { return inner->getLastError(); }
+
+    int getCurrentBufferSizeSamples() override
+    {
+        const int raw = inner->getCurrentBufferSizeSamples();
+        if (raw > 0)
+        {
+            lastGoodBlock = raw;
+            return raw;
+        }
+        if (! starting)
+            return raw;
+        if (lastGoodBlock > 0)
+            return lastGoodBlock;
+        return requestedBlock > 0 ? requestedBlock : 1024;
+    }
+
+    double getCurrentSampleRate() override { return inner->getCurrentSampleRate(); }
+    int getCurrentBitDepth() override { return inner->getCurrentBitDepth(); }
+    juce::BigInteger getActiveOutputChannels() const override { return inner->getActiveOutputChannels(); }
+    juce::BigInteger getActiveInputChannels() const override { return inner->getActiveInputChannels(); }
+    int getOutputLatencyInSamples() override { return inner->getOutputLatencyInSamples(); }
+    int getInputLatencyInSamples() override { return inner->getInputLatencyInSamples(); }
+    juce::AudioWorkgroup getWorkgroup() const override { return inner->getWorkgroup(); }
+    bool hasControlPanel() const override { return inner->hasControlPanel(); }
+    bool showControlPanel() override { return inner->showControlPanel(); }
+    bool setAudioPreprocessingEnabled (bool enabled) override { return inner->setAudioPreprocessingEnabled (enabled); }
+    int getXRunCount() const noexcept override { return inner->getXRunCount(); }
+
+private:
+    void audioDeviceAboutToStart (juce::AudioIODevice*) override
+    {
+        juce::AudioIODeviceCallback* target = nullptr;
+        {
+            const juce::ScopedLock lock (callbackLock);
+            target = outer;
+        }
+        if (target == nullptr)
+            return;
+        starting = true;
+        target->audioDeviceAboutToStart (this);
+        starting = false;
+    }
+
+    void audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs,
+                                           float* const* outputs, int numOutputs, int numSamples,
+                                           const juce::AudioIODeviceCallbackContext& context) override
+    {
+        // O JACK do JUCE já chama isto com a trava dele; esta só protege a troca
+        // de `outer` (start/stop na thread de mensagens).
+        const juce::ScopedLock lock (callbackLock);
+        if (outer != nullptr)
+            outer->audioDeviceIOCallbackWithContext (inputs, numInputs, outputs, numOutputs,
+                                                     numSamples, context);
+        else
+            for (int channel = 0; channel < numOutputs; ++channel)
+                if (outputs[channel] != nullptr)
+                    juce::FloatVectorOperations::clear (outputs[channel], numSamples);
+    }
+
+    void audioDeviceStopped() override
+    {
+        juce::AudioIODeviceCallback* target = nullptr;
+        {
+            const juce::ScopedLock lock (callbackLock);
+            target = outer;
+        }
+        if (target != nullptr)
+            target->audioDeviceStopped();
+    }
+
+    void audioDeviceError (const juce::String& message) override
+    {
+        juce::AudioIODeviceCallback* target = nullptr;
+        {
+            const juce::ScopedLock lock (callbackLock);
+            target = outer;
+        }
+        if (target != nullptr)
+            target->audioDeviceError (message);
+    }
+
+    std::unique_ptr<juce::AudioIODevice> inner;
+    juce::CriticalSection callbackLock;
+    juce::AudioIODeviceCallback* outer = nullptr;
+    int requestedBlock = 0;
+    int lastGoodBlock = 0;
+    bool starting = false;
+};
+
+/** Tipo "JACK" do JUCE com os dispositivos embrulhados em `SafeBufferJackDevice`. */
+class SafeBufferJackType final : public juce::AudioIODeviceType,
+                                 private juce::AudioIODeviceType::Listener
+{
+public:
+    explicit SafeBufferJackType (std::unique_ptr<juce::AudioIODeviceType> innerType)
+        : juce::AudioIODeviceType (innerType->getTypeName()), inner (std::move (innerType))
+    {
+        inner->addListener (this);
+    }
+
+    ~SafeBufferJackType() override { inner->removeListener (this); }
+
+    void scanForDevices() override { inner->scanForDevices(); }
+    juce::StringArray getDeviceNames (bool wantInputNames) const override { return inner->getDeviceNames (wantInputNames); }
+    int getDefaultDeviceIndex (bool forInput) const override { return inner->getDefaultDeviceIndex (forInput); }
+    bool hasSeparateInputsAndOutputs() const override { return inner->hasSeparateInputsAndOutputs(); }
+
+    int getIndexOfDevice (juce::AudioIODevice* device, bool asInput) const override
+    {
+        if (auto* wrapped = dynamic_cast<SafeBufferJackDevice*> (device))
+            device = wrapped->getInner();
+        return inner->getIndexOfDevice (device, asInput);
+    }
+
+    juce::AudioIODevice* createDevice (const juce::String& outputDeviceName,
+                                       const juce::String& inputDeviceName) override
+    {
+        std::unique_ptr<juce::AudioIODevice> device (inner->createDevice (outputDeviceName, inputDeviceName));
+        if (device == nullptr)
+            return nullptr;
+        return new SafeBufferJackDevice (std::move (device));
+    }
+
+private:
+    void audioDeviceListChanged() override { callDeviceChangeListeners(); }
+
+    std::unique_ptr<juce::AudioIODeviceType> inner;
+};
+#endif
+
 void PreseterAudioDeviceManager::createAudioDeviceTypes (
     juce::OwnedArray<juce::AudioIODeviceType>& types)
 {
@@ -1850,6 +2056,16 @@ void PreseterAudioDeviceManager::createAudioDeviceTypes (
     addIfAvailable (juce::AudioIODeviceType::createAudioIODeviceType_DirectSound());
    #else
     juce::AudioDeviceManager::createAudioDeviceTypes (types);
+   #endif
+
+   #if JUCE_LINUX
+    for (int i = 0; i < types.size(); ++i)
+    {
+        if (types[i]->getTypeName() != "JACK")
+            continue;
+        std::unique_ptr<juce::AudioIODeviceType> jack (types.removeAndReturn (i));
+        types.insert (i, new SafeBufferJackType (std::move (jack)));
+    }
    #endif
 }
 

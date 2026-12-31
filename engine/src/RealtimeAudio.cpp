@@ -34,6 +34,11 @@ void setState (State s, int prio = 0) noexcept
 }
 
 #if JUCE_LINUX
+/** Espera depois do primeiro callback antes de pedir tempo real: a abertura do
+    stream (PipeWire-JACK negociando portas e buffers na mesma thread) passava
+    de 100 ms de CPU seguida e, em tempo real, derrubava o motor no boot. */
+constexpr int kSettleMs = 1500;
+
 void onRealtimeCpuExceeded (int) noexcept
 {
     // Async-signal-safe: só syscalls e atômicos.
@@ -42,10 +47,33 @@ void onRealtimeCpuExceeded (int) noexcept
     {
         sched_param param {};
         param.sched_priority = 0;
-        sched_setscheduler ((pid_t) tid, SCHED_OTHER, &param);
+        // O rtkit liga SCHED_RESET_ON_FORK; sem privilégio não dá para desligar
+        // a flag, então pedir só SCHED_OTHER falhava com EPERM, a thread seguia
+        // em tempo real e o kernel matava o motor (SIGKILL) aos 200 ms.
+        int policy = SCHED_OTHER;
+       #ifdef SCHED_RESET_ON_FORK
+        policy |= SCHED_RESET_ON_FORK;
+       #endif
+        if (sched_setscheduler ((pid_t) tid, policy, &param) != 0)
+            sched_setscheduler ((pid_t) tid, SCHED_OTHER, &param);
     }
     currentState.store ((int) State::demoted, std::memory_order_relaxed);
     currentPriority.store (0, std::memory_order_relaxed);
+}
+
+/** Teto de CPU contínua em tempo real. Também reaplicado antes de cada pedido ao
+    rtkit: depois do primeiro SIGXCPU o kernel sobe o limite suave em 1 s, que
+    passa do teto duro, e a próxima trava viraria SIGKILL direto. */
+void applyRtTimeLimits() noexcept
+{
+    rlimit current {};
+    if (getrlimit (RLIMIT_RTTIME, &current) != 0)
+        return;
+    rlimit limit {};
+    limit.rlim_max = current.rlim_max == RLIM_INFINITY ? kRtTimeHardUs
+                                                       : std::min (current.rlim_max, kRtTimeHardUs);
+    limit.rlim_cur = std::min (kRtTimeSoftUs, limit.rlim_max);
+    setrlimit (RLIMIT_RTTIME, &limit);
 }
 
 bool isRealtimePolicy (int policy) noexcept
@@ -78,16 +106,7 @@ void installSafetyLimits()
     action.sa_handler = onRealtimeCpuExceeded;
     sigemptyset (&action.sa_mask);
     sigaction (SIGXCPU, &action, nullptr);
-
-    rlimit current {};
-    if (getrlimit (RLIMIT_RTTIME, &current) == 0)
-    {
-        rlimit limit {};
-        limit.rlim_max = current.rlim_max == RLIM_INFINITY ? kRtTimeHardUs
-                                                           : std::min (current.rlim_max, kRtTimeHardUs);
-        limit.rlim_cur = std::min (kRtTimeSoftUs, limit.rlim_max);
-        setrlimit (RLIMIT_RTTIME, &limit);
-    }
+    applyRtTimeLimits();
    #endif
 }
 
@@ -140,6 +159,18 @@ void requestWhenAudioStarts()
         const long tid = audioTid.load (std::memory_order_relaxed);
         if (tid <= 0 || (State) currentState.load() != State::pending)
             return;
+
+        // Deixa a abertura do stream assentar antes de virar tempo real.
+        for (int waited = 0; waited < kSettleMs; waited += 50)
+        {
+            juce::Thread::sleep (50);
+            if (audioTid.load (std::memory_order_relaxed) != tid)
+                return; // o áudio reiniciou: a próxima chamada cuida da thread nova
+        }
+        if ((State) currentState.load() != State::pending)
+            return;
+
+        applyRtTimeLimits();
         requestedTid.store (tid);
 
         // Mesmo pedido que o PipeWire faz ao rtkit. Roda fora do áudio; o
