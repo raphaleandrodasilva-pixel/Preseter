@@ -97,6 +97,12 @@ export interface VstPluginInfo {
   pianoPath?: string;
   /** Preseter Piano: erro de carga (Salamander ausente etc.). */
   pianoError?: string;
+  /** Preseter Piano: carregando um modelo agora. */
+  pianoLoading?: boolean;
+  /** Preseter Piano: modelo carregado (índice de PIANO_MODELS; -1 = nenhum). */
+  pianoModel?: number;
+  /** Preseter Piano: quais modelos têm a biblioteca na pasta de sons. */
+  pianoAvailable?: boolean[];
 }
 
 /** De onde veio um preset de VST exibido nos Timbres. */

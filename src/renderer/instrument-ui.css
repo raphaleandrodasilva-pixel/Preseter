@@ -995,3 +995,10 @@
   background: #121213;
 }
 .pi-window .pi-sgm-fx-title { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: var(--pi-accent); white-space: nowrap; }
+
+/* ---- Preseter Piano: modelos e efeitos de palco --------------------------- */
+.pi-piano-model { min-width: 62px; }
+.pi-piano-model[data-absent] { opacity: 0.5; border-style: dashed; }
+.pi-piano-model[data-absent][aria-pressed='true'] { opacity: 0.85; }
+.pi-fx-switch { padding: 2px 8px; font-size: 9px; letter-spacing: 0.06em; }
+.pi-fx-switch[aria-pressed='true'] { color: #ffd2a3; }

@@ -197,6 +197,79 @@ describe('NativeInstrumentWindow — visual dos instrumentos', () => {
   });
 });
 
+describe('NativeInstrumentWindow — Preseter Piano (painel de palco)', () => {
+  const STAGE_PARAMS = [
+    ...PIANO_PARAMS,
+    'Piano Model', 'Timbre',
+    'EQ On', 'EQ Bass', 'EQ Mid', 'EQ Mid Freq', 'EQ Treble',
+    'Comp On', 'Comp Amount',
+    'Mod On', 'Mod Type', 'Mod Rate', 'Mod Depth',
+    'Delay On', 'Delay Time', 'Delay Feedback', 'Delay Mix', 'Delay Ping Pong',
+    'Reverb On', 'Reverb Type', 'Reverb Amount', 'Reverb Tone',
+    'Peak Control',
+  ];
+  const indexOf = (name: string) => String(STAGE_PARAMS.indexOf(name));
+
+  function renderStage(available = [true, true, false, true, true]) {
+    vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
+    vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(STAGE_PARAMS));
+    vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
+      { ...pluginFor('preseter.piano', ['Concert Grand', 'Brilhante']), pianoLoaded: true, pianoModel: 0, pianoAvailable: available },
+    ]);
+    render(
+      <AppProvider><ThemeReady>
+        <NativeInstrumentWindow kind="piano" layerId="patch:layer:0" assignment={assignmentFor('preseter.piano')} onClose={vi.fn()} onSave={vi.fn()} onOpenStore={vi.fn()} />
+      </ThemeReady></AppProvider>
+    );
+  }
+
+  it('troca o modelo, o timbre, o toque e a proteção de pico', async () => {
+    renderStage();
+    const models = await screen.findByRole('group', { name: 'Modelo de piano' });
+    await waitFor(() => expect(within(models).getByRole('button', { name: 'Grand' })).toHaveAttribute('aria-pressed', 'true'));
+    // O piano consulta o estado dos modelos ao abrir.
+    await waitFor(() => expect(window.electronAPI.pianoLibrary).toHaveBeenCalledWith('patch:layer:0'));
+
+    fireEvent.click(within(models).getByRole('button', { name: 'Upright' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Piano Model'), 0.75));
+
+    // Modelo sem biblioteca: marcado e com o aviso da Loja.
+    fireEvent.click(within(models).getByRole('button', { name: 'C3' }));
+    expect(await screen.findByText('· não baixado')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir Loja' })).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Timbre' })).getByRole('button', { name: 'Bright' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Timbre'), 1));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Toque' })).getByRole('button', { name: 'Pesado' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Velocity Curve'), 2 / 3));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Proteção de pico' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Peak Control'), 1));
+    expect(screen.getByLabelText('Vozes')).toBeInTheDocument();
+  });
+
+  it('página FX: liga os efeitos e escolhe tipo e divisão do delay', async () => {
+    renderStage();
+    await screen.findByRole('group', { name: 'Modelo de piano' });
+    fireEvent.click(screen.getByRole('button', { name: 'FX' }));
+    for (const [label, name] of [['EQ', 'EQ On'], ['compressor', 'Comp On'], ['modulação', 'Mod On'], ['delay', 'Delay On'], ['reverb', 'Reverb On']]) {
+      const toggle = await screen.findByRole('button', { name: `Ligar ${label}` });
+      expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(toggle);
+      await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf(name), 1));
+    }
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tipo de modulação' })).getByRole('button', { name: 'Chorus' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Mod Type'), 2 / 3));
+    fireEvent.change(screen.getByLabelText('Divisão do delay'), { target: { value: '5' } });
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Delay Time'), 5 / 7));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Tipo de reverb' })).getByRole('button', { name: 'Hall' }));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Reverb Type'), 1));
+    for (const label of ['Grave', 'Médio', 'Freq. médio', 'Agudo', 'Quantidade', 'Velocidade', 'Profundidade', 'Repetições', 'Mix', 'Brilho']) {
+      expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('NativeInstrumentWindow — instrumentos MDA', () => {
   it('mostra as seções e os 15 knobs do Preseter Piano (Salamander)', async () => {
     vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(PIANO_PARAMS));

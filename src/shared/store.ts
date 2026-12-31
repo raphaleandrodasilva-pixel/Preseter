@@ -250,6 +250,7 @@ const STORE_URL_HOSTS = [
   'software.opensuse.org',
   'download.opensuse.org',
   'plogue.com',
+  'keypleezer.com',
 ];
 
 export function storeOsForPlatform(platform: string): StoreOs {

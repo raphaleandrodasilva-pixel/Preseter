@@ -102,6 +102,7 @@ import { isNativeInstrumentId } from '../shared/native-instruments';
 import { validateProgramNumber, DEFAULT_MIDI_CHANNEL, CONCERT_FILE_EXTENSION } from '../shared/constants';
 import { defaultDrumKit } from './drum-kit';
 import { SAMPLE_LIBRARY_FILES } from '../shared/collection-presets';
+import { resolvePianoLibraries } from '../shared/piano-models';
 import { buildModelPatch, listPatchModels, patchForConcert, readPatchesFromFile, summarizeFilePatches, type FilePatchSummary } from './concert/patch-wizard';
 
 /**
@@ -1006,6 +1007,9 @@ class MainWindow {
       if (pluginPath === 'preseter.piano' && !options.samplePath) {
         options.samplePath = path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.salamander.path);
       }
+      if (pluginPath === 'preseter.piano' && !options.pianoLibraries) {
+        options.pianoLibraries = this.pianoLibraryPaths();
+      }
       // Todo layer novo entra direto no Master do Patch (Output 1 interno).
       const loaded = await this.vstManager.loadPlugin(pluginPath, layerId, minNote, maxNote, pinned === true, options);
       if (loaded.layerId) {
@@ -1077,6 +1081,18 @@ class MainWindow {
         };
       }
     });
+
+    // Preseter Piano: estado dos modelos (e caminhos de novo, caso a Loja tenha
+    // baixado uma biblioteca depois que o piano carregou).
+    ipcMain.handle('piano-library', async (_event, layerId: string) => {
+      try {
+        const plugin = await this.vstManager.configurePiano(layerId, { libraries: this.pianoLibraryPaths() });
+        return plugin ? { ok: true as const, plugin } : { ok: false as const, error: 'O Preseter Piano não está carregado neste layer.' };
+      } catch (error) {
+        return { ok: false as const, error: error instanceof Error ? error.message : 'Falha ao consultar o piano.' };
+      }
+    });
+
 
     ipcMain.handle('zyn-import-preset', async (event, layerId: string) => {
       const picked = await this.showOpenDialogFor(event, {
@@ -1818,6 +1834,11 @@ class MainWindow {
     });
   }
 
+  /** Caminhos dos modelos do Preseter Piano na pasta de sons (ver shared/piano-models). */
+  private pianoLibraryPaths(): string[] {
+    return resolvePianoLibraries(this.soundsFolder(), (file) => fs.existsSync(file), path.join);
+  }
+
   /** Soma dos transposes do patch, do set e do concert (Fase 3.4). */
   private patchTranspose(preset: Preset): number {
     const concert = this.concertManager.getState().settings.midi.transpose ?? 0;
@@ -2183,7 +2204,10 @@ class MainWindow {
                     ? { samplePath: path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.sgm.path) }
                     : {}),
                   ...(nativePiano
-                    ? { samplePath: path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.salamander.path) }
+                    ? {
+                        samplePath: path.join(this.soundsFolder(), SAMPLE_LIBRARY_FILES.salamander.path),
+                        pianoLibraries: this.pianoLibraryPaths(),
+                      }
                     : {}),
                 }
               : (options.allowAdopt === false ? { noAdopt: true } : {})

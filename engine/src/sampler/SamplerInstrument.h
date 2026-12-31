@@ -153,6 +153,8 @@ public:
     int getPresetBank (int index) const;
     int getPresetProgram (int index) const;
     bool isLoaded() const noexcept { return loaded; }
+    /** Valores iniciais dos CCs (set_cc/set_hdcc do SFZ); −1 = não definido. */
+    const std::array<int, 128>& getInitialCc() const noexcept { return initialCc; }
 
 private:
     void normalizePresets();
@@ -189,6 +191,13 @@ private:
      */
     bool collectSampleFiles = false;
     juce::StringArray sampleFilesToPrewarm;
+    std::array<int, 128> initialCc = makeUnsetCc();
+    static std::array<int, 128> makeUnsetCc()
+    {
+        std::array<int, 128> values;
+        values.fill (-1);
+        return values;
+    }
 };
 
 /** Pasta de cache dos samples convertidos. */

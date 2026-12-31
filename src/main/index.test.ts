@@ -28,7 +28,7 @@ afterAll(() => {
 
 describe('main process IPC wiring', () => {
   it('registers the complete renderer contract', () => {
-    expect(handlers.size).toBe(149);
+    expect(handlers.size).toBe(150);
     for (const channel of [
       'patch-models',
       'diagnostics-export',
@@ -86,6 +86,7 @@ describe('main process IPC wiring', () => {
       'vst-set-program',
       'dexed-import-cartridge',
       'zyn-import-preset',
+      'piano-library',
       'vst-voices',
       'collection-readiness',
       'store-download',

@@ -3,8 +3,9 @@ import type { EngineParameter } from '@shared/engine-protocol';
 import { ChoiceButton, Knob, KnobValue, LearnButton, NumberField } from './native-controls';
 import { MidiLearnContext } from './midi-learn';
 import {
-  INSTRUMENT_PHOTOS, PiFader, PiHSlider, PiHeroArt, PiPanel, PiPhoto, PiShell, PiTabBar, type PiPage,
+  INSTRUMENT_PHOTOS, PIANO_MODEL_PHOTOS, PiFader, PiHSlider, PiHeroArt, PiPanel, PiPhoto, PiShell, PiTabBar, type PiPage,
 } from './instrument-ui';
+import { PIANO_MODELS } from '@shared/piano-models';
 import {
   DRAW_BARS, DRAW_BAR_CAPS, JX_MODES, LESLIE_PARAM, ORGAN_FILTER_TYPES, bipolar, dxTime, envelopePath, jxModeActive,
   jxModeOf, pct, pctOrOff,
@@ -34,6 +35,18 @@ export interface LayoutProps {
   /** Teclado do rodapé: toca no canal do patch. */
   onNote?: (note: number, on: boolean) => void;
   activeNotes?: Set<number>;
+  /** Preseter Piano: estado dos modelos (vem do motor). */
+  piano?: PianoStatus;
+  /** Abre a Loja (modelo de piano sem a biblioteca baixada). */
+  onOpenStore?: () => void;
+}
+
+export interface PianoStatus {
+  /** Modelo carregado agora (-1 = nenhum). */
+  model?: number;
+  loading?: boolean;
+  available?: boolean[];
+  error?: string;
 }
 
 type Ctl = Pick<LayoutProps, 'valueOf' | 'setNamed' | 'defaultOf'>;
@@ -140,26 +153,133 @@ const dbText = (min: number, max: number, off?: number) => (v: number) => {
   const db = lin(min, max)(v);
   return off !== undefined && db <= off ? 'Off' : `${db.toFixed(1)} dB`;
 };
-const VELOCITY_CURVES = ['Suave', 'Normal', 'Firme', 'Fixa'];
+/** Toque (parâmetro Velocity Curve): leve toca forte com pouca força; pesado pede mais força. */
+const TOUCH_CURVES = ['Leve', 'Normal', 'Pesado', 'Fixo'];
+const TIMBRES = ['Normal', 'Soft', 'Mid', 'Bright'];
 /** Ruídos e ressonância: 0..1 vira o ganho do CC do Salamander (2·v); 0,5 = nível original. */
 const noiseLevel = (v: number) => (v < 0.005 ? 'Off' : `${(20 * Math.log10(2 * v)).toFixed(1)} dB`);
+/** Faixa logarítmica (a mesma conta do motor). */
+const logScale = (min: number, max: number) => (v: number) => min * Math.pow(max / min, v);
+const hz = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)} kHz` : `${Math.round(value)} Hz`);
+const signedDb = (min: number, max: number) => (v: number) => {
+  const db = lin(min, max)(v);
+  return `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
+};
+
+/** Escolha entre N posições de um parâmetro em degraus (0..N-1 ↔ 0..1). */
+const Steps: React.FC<{ c: Ctl; name: string; labels: string[]; label: string; disabled?: (index: number) => boolean }> = ({
+  c, name, labels, label, disabled,
+}) => {
+  const count = labels.length - 1;
+  const current = Math.round(c.valueOf(name) * count);
+  return (
+    <div className="flex flex-wrap gap-1" role="group" aria-label={label}>
+      {labels.map((text, index) => (
+        <button
+          key={text}
+          type="button"
+          className="pi-seg"
+          aria-pressed={current === index}
+          disabled={disabled?.(index)}
+          onClick={() => void c.setNamed(name, count > 0 ? index / count : 0)}
+          onDoubleClick={resetOf(c, name)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/** Liga/desliga no cabeçalho de um bloco de efeito. */
+const FxSwitch: React.FC<{ c: Ctl; name: string; label: string }> = ({ c, name, label }) => {
+  const on = c.valueOf(name) > 0.5;
+  return (
+    <button
+      type="button"
+      className="pi-seg pi-fx-switch"
+      aria-pressed={on}
+      aria-label={`Ligar ${label}`}
+      onClick={() => void c.setNamed(name, on ? 0 : 1)}
+    >
+      {on ? 'ON' : 'OFF'}
+    </button>
+  );
+};
+
+/** Seletor de modelo do Preseter Piano, com o estado de cada biblioteca. */
+const PianoModels: React.FC<{ c: LayoutProps }> = ({ c }) => {
+  const count = PIANO_MODELS.length - 1;
+  const chosen = Math.round(c.valueOf('Piano Model') * count);
+  const status = c.piano;
+  const loaded = status?.model ?? -1;
+  const missing = status?.available ? status.available[chosen] === false : false;
+  const loading = status?.loading === true || (!missing && loaded !== chosen && loaded >= 0);
+  const info = PIANO_MODELS[chosen];
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Modelo de piano">
+        {PIANO_MODELS.map((model, index) => {
+          const absent = status?.available ? status.available[index] === false : false;
+          return (
+            <button
+              key={model.name}
+              type="button"
+              className="pi-seg pi-piano-model"
+              aria-pressed={chosen === index}
+              data-absent={absent || undefined}
+              title={`${model.name} — ${model.detail}${absent ? ' (baixe na Loja)' : ''}`}
+              onClick={() => void c.setNamed('Piano Model', count > 0 ? index / count : 0)}
+            >
+              {model.short}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex min-w-0 items-center gap-2 text-[10px]" style={{ color: '#8c8c90' }} aria-live="polite">
+        <span className="truncate">{info?.detail}</span>
+        {missing ? (
+          <>
+            <span style={{ color: '#FFB74D' }}>· não baixado</span>
+            {c.onOpenStore && <button type="button" className="pi-seg" onClick={c.onOpenStore}>Abrir Loja</button>}
+          </>
+        ) : loading ? (
+          <span style={{ color: '#f0b47a' }}>· carregando…</span>
+        ) : null}
+      </div>
+    </div>
+  );
+};
 
 const PianoMain: React.FC<LayoutProps> = (props) => {
   const c = props;
   const [tab, setTab] = useState('performance');
-  const curve = Math.round(c.valueOf('Velocity Curve') * 3);
   return (
-    <div className="grid h-full grid-cols-[200px_minmax(0,1fr)_170px] grid-rows-[minmax(0,1fr)_auto_auto] gap-2.5">
+    <div className="grid h-full grid-cols-[200px_minmax(0,1fr)_170px] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-2.5">
+      <PiPanel className="col-span-3 !py-2.5">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+          <PianoModels c={c} />
+          <div className="flex flex-col gap-1.5">
+            <span className="pi-ctl-label uppercase tracking-[0.06em]">Timbre</span>
+            <Steps c={c} name="Timbre" labels={TIMBRES} label="Timbre" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="pi-ctl-label uppercase tracking-[0.06em]">Toque</span>
+            <Steps c={c} name="Velocity Curve" labels={TOUCH_CURVES} label="Toque" />
+          </div>
+        </div>
+      </PiPanel>
+
       <PiPanel title="Microfones">
         <div className="flex justify-around">
-          <PF c={c} label="Close" name="Close" format={dbText(-60, 6, -59.9)} height={150} accent />
-          <PF c={c} label="Room" name="Room" format={dbText(-60, 0, -59.9)} height={150} />
-          <PF c={c} label="Amb" name="Amb" format={dbText(-60, 0, -59.9)} height={150} />
+          <PF c={c} label="Close" name="Close" format={dbText(-60, 6, -59.9)} height={130} accent />
+          <PF c={c} label="Room" name="Room" format={dbText(-60, 0, -59.9)} height={130} />
+          <PF c={c} label="Amb" name="Amb" format={dbText(-60, 0, -59.9)} height={130} />
         </div>
       </PiPanel>
 
       <PiHeroArt className="relative row-span-2">
-        <PiPhoto src={INSTRUMENT_PHOTOS.piano} />
+        <PiPhoto src={PIANO_MODEL_PHOTOS[props.piano?.model ?? 0] ?? INSTRUMENT_PHOTOS.piano} />
         <PiTabBar
           className="floating"
           tabs={[{ id: 'performance', label: 'Performance' }, { id: 'tone', label: 'Tone' }, { id: 'details', label: 'Details' }]}
@@ -169,15 +289,24 @@ const PianoMain: React.FC<LayoutProps> = (props) => {
       </PiHeroArt>
 
       <PiPanel title="Ressonâncias" className="row-span-1">
-        <div className="flex flex-col items-center gap-4">
+        <div className="flex items-start justify-center gap-3">
           <PK c={c} label="String" name="String Resonance" format={noiseLevel} />
           <PK c={c} label="Key Off" name="Key Off" format={noiseLevel} />
         </div>
       </PiPanel>
 
       <PiPanel title="Master">
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-2">
           <PK c={c} label="Volume" name="Master" format={dbText(-24, 6)} />
+          <button
+            type="button"
+            className="pi-seg"
+            aria-pressed={c.valueOf('Peak Control') > 0.5}
+            title="Desligada, o piano sai sem compressão nenhuma (mais baixo, com toda a dinâmica). Ligada, +8 dB e só os picos comprimidos."
+            onClick={() => void c.setNamed('Peak Control', c.valueOf('Peak Control') > 0.5 ? 0 : 1)}
+          >
+            Proteção de pico
+          </button>
         </div>
       </PiPanel>
 
@@ -190,23 +319,13 @@ const PianoMain: React.FC<LayoutProps> = (props) => {
       <PiPanel className="col-span-3 !py-3">
         {tab === 'performance' ? (
           <div className="flex items-stretch">
-            <StripCell label="Velocity Curve">
-              <select
-                className="pi-select"
-                aria-label="Velocity Curve"
-                value={curve}
-                onChange={(event) => void c.setNamed('Velocity Curve', Number(event.target.value) / 3)}
-              >
-                {VELOCITY_CURVES.map((name, index) => <option key={name} value={index}>{name}</option>)}
-              </select>
-            </StripCell>
             <StripCell label="Dynamic Range"><PS c={c} label="Dynamic Range" name="Dynamic Range" format={(v) => pct(v)} bare /></StripCell>
             <StripCell label="Release"><PS c={c} label="Release" name="Release" format={(v) => `${(3 * v * v).toFixed(2)} s`} bare /></StripCell>
-            <StripCell label="Voices" last><PS c={c} label="Voices" name="Polyphony" format={(v) => `${Math.round(lin(16, 256)(v))}`} bare /></StripCell>
+            <StripCell label="Vozes" last><PS c={c} label="Vozes" name="Polyphony" format={(v) => `${Math.round(lin(16, 256)(v))}`} bare /></StripCell>
           </div>
         ) : tab === 'tone' ? (
           <div className="flex items-stretch">
-            <StripCell label="Brilho"><PS c={c} label="Brilho" name="Brightness" format={(v) => `${lin(-12, 12)(v) > 0 ? '+' : ''}${lin(-12, 12)(v).toFixed(1)} dB`} bare /></StripCell>
+            <StripCell label="Brilho"><PS c={c} label="Brilho" name="Brightness" format={signedDb(-12, 12)} bare /></StripCell>
             <StripCell label="Largura estéreo" last><PS c={c} label="Largura estéreo" name="Stereo Width" format={(v) => `${Math.round(200 * v)}%`} bare /></StripCell>
           </div>
         ) : (
@@ -215,6 +334,69 @@ const PianoMain: React.FC<LayoutProps> = (props) => {
             <StripCell label="Transpose" last><PS c={c} label="Transpose" name="Transpose" format={(v) => `${Math.round(lin(-24, 24)(v))} st`} bare /></StripCell>
           </div>
         )}
+      </PiPanel>
+    </div>
+  );
+};
+
+const DELAY_DIVISIONS = ['1/16', '1/8T', '1/8', '1/8.', '1/4T', '1/4', '1/4.', '1/2'];
+
+/** Efeitos de palco do piano, na ordem da cadeia: EQ → Comp → Mod → Delay → Reverb. */
+const PianoFx: React.FC<LayoutProps> = (props) => {
+  const c = props;
+  const delayIndex = Math.round(c.valueOf('Delay Time') * (DELAY_DIVISIONS.length - 1));
+  return (
+    <div className="grid h-full auto-rows-min grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-2.5">
+      <PiPanel title="EQ" right={<FxSwitch c={c} name="EQ On" label="EQ" />}>
+        <div className={row}>
+          <PK c={c} label="Grave" name="EQ Bass" format={signedDb(-15, 15)} />
+          <PK c={c} label="Médio" name="EQ Mid" format={signedDb(-15, 15)} />
+          <PK c={c} label="Freq. médio" name="EQ Mid Freq" format={(v) => hz(logScale(200, 8000)(v))} />
+          <PK c={c} label="Agudo" name="EQ Treble" format={signedDb(-15, 15)} />
+        </div>
+      </PiPanel>
+
+      <PiPanel title="Compressor" right={<FxSwitch c={c} name="Comp On" label="compressor" />}>
+        <div className={row}>
+          <PK c={c} label="Quantidade" name="Comp Amount" format={(v) => pct(v)} />
+        </div>
+      </PiPanel>
+
+      <PiPanel title="Modulação" right={<FxSwitch c={c} name="Mod On" label="modulação" />}>
+        <Steps c={c} name="Mod Type" labels={['Tremolo', 'Pan', 'Chorus', 'Phaser']} label="Tipo de modulação" />
+        <div className={`${row} mt-3`}>
+          <PK c={c} label="Velocidade" name="Mod Rate" format={(v) => `${logScale(0.1, 10)(v).toFixed(2)} Hz`} />
+          <PK c={c} label="Profundidade" name="Mod Depth" format={(v) => pct(v)} />
+        </div>
+      </PiPanel>
+
+      <PiPanel title="Delay" right={<FxSwitch c={c} name="Delay On" label="delay" />}>
+        <div className="flex items-center gap-2">
+          <select
+            className="pi-select"
+            aria-label="Divisão do delay"
+            value={delayIndex}
+            onChange={(event) => void c.setNamed('Delay Time', Number(event.target.value) / (DELAY_DIVISIONS.length - 1))}
+          >
+            {DELAY_DIVISIONS.map((name, index) => <option key={name} value={index}>{name}</option>)}
+          </select>
+          <span className="text-[10px]" style={{ color: '#8c8c90' }}>no BPM do app</span>
+        </div>
+        <div className={`${row} mt-3`}>
+          <PK c={c} label="Repetições" name="Delay Feedback" format={(v) => pct(0.9 * v)} />
+          <PK c={c} label="Mix" name="Delay Mix" format={(v) => pct(v)} />
+        </div>
+        <div className="mt-2">
+          <Steps c={c} name="Delay Ping Pong" labels={['Estéreo', 'Ping-pong']} label="Modo do delay" />
+        </div>
+      </PiPanel>
+
+      <PiPanel title="Reverb" right={<FxSwitch c={c} name="Reverb On" label="reverb" />}>
+        <Steps c={c} name="Reverb Type" labels={['Room', 'Stage', 'Hall']} label="Tipo de reverb" />
+        <div className={`${row} mt-3`}>
+          <PK c={c} label="Quantidade" name="Reverb Amount" format={(v) => pct(v)} />
+          <PK c={c} label="Brilho" name="Reverb Tone" format={(v) => pct(v)} />
+        </div>
       </PiPanel>
     </div>
   );
@@ -816,8 +998,9 @@ const ABOUT: Record<LayoutKind, { title: string; text: React.ReactNode }> = {
     title: 'Sobre o Preseter Piano',
     text: (
       <>
-        <p>Piano acústico tocado com o Salamander Grand Piano V3 (Yamaha C5, Alexander Holm, CC-BY 3.0), da pasta de sons do Preseter. 16 camadas de velocity, ruído de soltar a tecla, ressonância das cordas e ruído do pedal.</p>
-        <p>Close é o som direto; Room e Amb são duas salas de reverb. CC64 segura (e toca o ruído do pedal) e CC7 ajusta o volume.</p>
+        <p>Piano de palco com cinco modelos, cada um tocado por uma biblioteca livre baixada pela Loja: cauda Salamander (Yamaha C5, Alexander Holm, CC BY 3.0), cauda Steinway (Splendid Grand, AKAI, domínio público), cauda C3 (Headroom Piano, Bengt Nilsson, CC BY 4.0), armário (LivingRoom Upright, Anders Eklöv / KeyPleezer, CC BY-SA 4.0) e elétrico de cauda (CP80, Greg Sullivan, CC BY 3.0).</p>
+        <p>Timbre muda o caráter (Soft, Mid, Bright) e Toque muda a resposta ao teclado. Close é o som direto; Room e Amb são duas salas. A página FX tem EQ, compressor, modulação, delay no BPM do app e reverb, nessa ordem, todos opcionais. CC64 segura e CC7 ajusta o volume.</p>
+        <p>Sem compressão nenhuma por padrão: o piano sai com toda a dinâmica e por isso mais baixo que os outros instrumentos. “Proteção de pico” (em Master) soma 8 dB e comprime só os picos.</p>
       </>
     ),
   },
@@ -864,7 +1047,11 @@ const ABOUT: Record<LayoutKind, { title: string; text: React.ReactNode }> = {
 };
 
 const PAGES: Record<LayoutKind, PiPage[]> = {
-  piano: [{ id: 'main', label: 'Main', icon: 'main' }, { id: 'info', label: 'Info', icon: 'info' }],
+  piano: [
+    { id: 'main', label: 'Main', icon: 'main' },
+    { id: 'fx', label: 'FX', icon: 'fx' },
+    { id: 'info', label: 'Info', icon: 'info' },
+  ],
   tines: [{ id: 'main', label: 'Main', icon: 'main' }, { id: 'info', label: 'Info', icon: 'info' }],
   reeds: [{ id: 'main', label: 'Main', icon: 'main' }, { id: 'info', label: 'Info', icon: 'info' }],
   organ: [
@@ -894,6 +1081,7 @@ export const ModernInstrumentBody: React.FC<LayoutProps> = (props) => {
     <PiShell pages={PAGES[props.kind]} page={page} onPage={setPage} onNote={props.onNote} activeNotes={props.activeNotes} wheels={props.kind !== 'piano'}>
       {page === 'main' && <Main {...props} />}
       {page === 'fx' && props.kind === 'organ' && <OrganFx {...props} />}
+      {page === 'fx' && props.kind === 'piano' && <PianoFx {...props} />}
       {page === 'edit' && props.kind === 'organ' && <OrganEdit {...props} />}
       {page === 'info' && (
         <PiPanel title={ABOUT[props.kind].title} className="max-w-[720px]">

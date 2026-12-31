@@ -94,6 +94,12 @@ export interface EngineLoadedPlugin {
   pianoLoaded?: boolean;
   pianoPath?: string;
   pianoError?: string;
+  /** Preseter Piano: carregando um modelo agora. */
+  pianoLoading?: boolean;
+  /** Preseter Piano: modelo carregado (índice de PIANO_MODELS; -1 = nenhum). */
+  pianoModel?: number;
+  /** Preseter Piano: quais modelos têm a biblioteca na pasta de sons. */
+  pianoAvailable?: boolean[];
 }
 
 export interface EngineParameter {
@@ -398,6 +404,8 @@ export interface EngineCommands {
   dexedReload: { args: { layerId?: string }; result: EngineLoadedPlugin };
   /** Preseter Zyn: relê os presets .xiz e devolve o layer atualizado. */
   zynReload: { args: { layerId?: string }; result: EngineLoadedPlugin };
+  /** Preseter Piano: caminhos dos modelos (opcional) e espera da carga; devolve o layer. */
+  pianoLibrary: { args: { layerId?: string; libraries?: string[]; waitMs?: number }; result: EngineLoadedPlugin };
   /** Preseter Synth2: aplica um patch .sy1 (texto) no layer. */
   synth2LoadPatch: { args: { layerId?: string; data: string; name?: string }; result: EngineLoadedPlugin };
   /** Preseter Synth2: exporta os valores atuais como .sy1 (texto). */

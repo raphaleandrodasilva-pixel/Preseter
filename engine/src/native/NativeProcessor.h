@@ -124,6 +124,9 @@ public:
     juce::var describeSgm() const;
     /** Preseter Piano: carrega o Salamander Grand Piano (SFZ). */
     bool loadPianoLibrary (const juce::File& file, juce::String& error);
+    /** Preseter Piano: caminhos dos modelos e espera da carga. */
+    bool setPianoLibraryPaths (const juce::StringArray& paths);
+    bool waitPianoLoad (int timeoutMs);
     juce::var describePiano() const;
 
     /** Preseter Dexed: relê os cartuchos .syx do disco. */

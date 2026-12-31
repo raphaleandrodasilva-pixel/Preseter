@@ -103,6 +103,16 @@ export const CREDITS: CreditGroup[] = [
         license: 'Domínio público',
         use: 'Piano acústico opcional da Loja',
       },
+      {
+        name: 'Headroom Piano — Yamaha C3 (Bengt Nilsson, mapa SFZ de kinwie)',
+        license: 'CC BY 4.0',
+        use: 'Modelo C3 do Preseter Piano (opcional da Loja)',
+      },
+      {
+        name: 'LivingRoom Upright Piano · Micro SFZ (Anders Eklöv / KeyPleezer, keypleezer.com)',
+        license: 'CC BY-SA 4.0 (amostras) · domínio público (SFZ)',
+        use: 'Modelo Upright do Preseter Piano (opcional da Loja)',
+      },
     ],
   },
   {

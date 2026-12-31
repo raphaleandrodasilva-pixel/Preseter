@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validateEngineResult } from '../shared/engine-validate';
 import { SGM_PROGRAMS } from '../shared/sgm-programs';
 import { SGM_PERFORMANCES } from '../shared/sgm-performances';
+import { resolvePianoLibraries } from '../shared/piano-models';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const ENGINE = process.env.PRESETER_ENGINE
@@ -223,6 +224,56 @@ describe.skipIf(!ENABLED)('motor (integração)', () => {
 
   // Precisa da biblioteca SGM-V2.01 (PRESETER_SOUNDS ou ~/PreseterSons).
   const SGM_FILE = path.join(process.env.PRESETER_SOUNDS || path.join(os.homedir(), 'PreseterSons'), 'Archive/SGM/SGM-V2.01.sf2');
+  // Preseter Piano: Salamander e Splendid na pasta de sons (as outras bibliotecas são opcionais).
+  const PIANO_LIBS = resolvePianoLibraries(
+    process.env.PRESETER_SOUNDS || path.join(os.homedir(), 'PreseterSons'), (file) => fs.existsSync(file), path.join,
+  );
+  it.skipIf(!PIANO_LIBS.slice(0, 2).every((file) => fs.existsSync(file)))('Piano: troca de modelo em segundo plano, salva o modelo e os efeitos', async () => {
+    await engine.request('load', {
+      plugin: 'preseter.piano', layerId: 'piano', samplePath: PIANO_LIBS[0], pianoLibraries: PIANO_LIBS,
+    }, 120_000);
+    const value = (list: Awaited<ReturnType<typeof paramsOf>>, name: string) => list.find((item) => item.name === name)?.value ?? NaN;
+    const indexOf = (list: Awaited<ReturnType<typeof paramsOf>>, name: string) => list.find((item) => item.name === name)?.index;
+    let params = await paramsOf(engine, 'piano');
+    // Sem compressão por padrão: proteção de pico e efeitos desligados.
+    for (const name of ['Peak Control', 'Comp On', 'EQ On', 'Mod On', 'Delay On', 'Reverb On']) expect(value(params, name), name).toBe(0);
+    let info = await engine.request('pianoLibrary', { layerId: 'piano' });
+    expect(info.pianoModel).toBe(0);
+
+    await engine.request('setParam', { layerId: 'piano', index: indexOf(params, 'Piano Model'), value: 0.25 });
+    await engine.request('setParam', { layerId: 'piano', index: indexOf(params, 'Reverb On'), value: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    info = await engine.request('pianoLibrary', { layerId: 'piano', waitMs: 60_000 }, 70_000);
+    expect(info.pianoModel).toBe(1);
+    expect(info.pianoError ?? '').toBe('');
+    // A troca acontece sem parar o motor: ainda responde e toca.
+    await engine.request('noteOn', { note: 60, velocity: 100 });
+    await engine.request('noteOff', { note: 60 });
+
+    const state = await engine.request('getState', { layerId: 'piano' });
+    await engine.request('load', {
+      plugin: 'preseter.piano', layerId: 'piano2', samplePath: PIANO_LIBS[0], pianoLibraries: PIANO_LIBS,
+    }, 120_000);
+    await engine.request('setState', { layerId: 'piano2', data: state.data });
+    params = await paramsOf(engine, 'piano2');
+    expect(value(params, 'Piano Model')).toBeCloseTo(0.25, 3);
+    expect(value(params, 'Reverb On')).toBe(1);
+    info = await engine.request('pianoLibrary', { layerId: 'piano2', waitMs: 60_000 }, 70_000);
+    expect(info.pianoModel).toBe(1);
+
+    // Programa de palco liga os efeitos; programa clássico volta sem efeitos e mantém o modelo.
+    const names = info.programNames ?? [];
+    await engine.request('setProgram', { layerId: 'piano2', index: names.indexOf('Palco · Pop') });
+    params = await paramsOf(engine, 'piano2');
+    expect(value(params, 'Comp On')).toBe(1);
+    await engine.request('setProgram', { layerId: 'piano2', index: 0 });
+    params = await paramsOf(engine, 'piano2');
+    for (const name of ['Comp On', 'EQ On', 'Mod On', 'Delay On', 'Reverb On']) expect(value(params, name), name).toBe(0);
+    expect(value(params, 'Piano Model')).toBeCloseTo(0.25, 3);
+    await engine.request('unload', { layerId: 'piano' });
+    await engine.request('unload', { layerId: 'piano2' });
+  }, 300_000);
+
   it.skipIf(!fs.existsSync(SGM_FILE))('SGM: performance de arp liga arp/FX gerais, salva e programa volta limpo', async () => {
     await engine.request('load', { plugin: 'preseter.sgm', layerId: 'sgm', samplePath: SGM_FILE }, 120_000);
     const arpIndex = SGM_PERFORMANCES.findIndex((item) => item.parts.some((part) => part.arpMode > 0));

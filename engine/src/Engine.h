@@ -196,6 +196,8 @@ public:
     juce::String reloadDexedBank (const juce::String& layerId, juce::var& result);
     /** Relê os presets .xiz de um Zyn nativo e devolve o layer atualizado. */
     juce::String reloadZynBank (const juce::String& layerId, juce::var& result);
+    /** Preseter Piano: caminhos dos modelos e (opcional) espera da carga. */
+    juce::String configurePiano (const juce::String& layerId, const juce::var& message, juce::var& result);
     /** Diagnóstico Z0 do Preseter Zyn: lista de programas com caminho/tamanho/gzip. */
     juce::var describeZynPrograms (const juce::String& layerId = {}) const;
     /** Diagnóstico Z0 do Preseter Zyn: último perfil de carga + contadores. */

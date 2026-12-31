@@ -754,6 +754,21 @@ export class VstManager extends EventEmitter {
     return this.loadedPlugins.get(plugin.layerId) ?? null;
   }
 
+  /**
+   * Preseter Piano: atualiza os caminhos dos modelos e devolve o estado (modelo carregado, carregando, disponíveis). Sem espera:
+   * a carga roda numa thread do motor e a janela consulta de novo.
+   */
+  async configurePiano(
+    layerOrPluginId: string,
+    options: { libraries?: string[] } = {},
+  ): Promise<VstPluginInfo | null> {
+    const plugin = this.findLoadedPlugin(layerOrPluginId);
+    if (!plugin?.layerId) return null;
+    const result = await this.engine.request('pianoLibrary', { layerId: plugin.layerId, ...options }, 10_000);
+    await this.refreshLoadedPlugin(plugin.layerId, result);
+    return this.loadedPlugins.get(plugin.layerId) ?? null;
+  }
+
   /** Preseter Synth2: aplica um patch .sy1 (texto) e recarrega os parâmetros. */
   async loadSynth2Patch(layerOrPluginId: string, text: string, name = 'INIT'): Promise<boolean> {
     const plugin = this.findLoadedPlugin(layerOrPluginId);
@@ -1220,6 +1235,15 @@ export class VstManager extends EventEmitter {
         : undefined,
       pianoError: 'pianoError' in plugin && typeof plugin.pianoError === 'string'
         ? plugin.pianoError
+        : undefined,
+      pianoLoading: 'pianoLoading' in plugin && typeof plugin.pianoLoading === 'boolean'
+        ? plugin.pianoLoading
+        : undefined,
+      pianoModel: 'pianoModel' in plugin && typeof plugin.pianoModel === 'number'
+        ? plugin.pianoModel
+        : undefined,
+      pianoAvailable: 'pianoAvailable' in plugin && Array.isArray(plugin.pianoAvailable)
+        ? plugin.pianoAvailable.map((value) => value === true)
         : undefined,
     };
   }

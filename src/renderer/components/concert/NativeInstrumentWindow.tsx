@@ -12,6 +12,7 @@ import { ZynPanel } from './ZynPanel';
 import { SgmPanel } from './SgmPanel';
 import { LAYOUT_KINDS, ModernInstrumentBody, type LayoutKind } from './instrument-layouts';
 import { SGM_PROGRAMS } from '@shared/sgm-programs';
+import { PIANO_MODELS } from '@shared/piano-models';
 import { SGM_PERFORMANCES } from '@shared/sgm-performances';
 import {
   DRAW_BARS, DRAW_BAR_CAPS, JX_MODES, ORGAN_FILTER_TYPES, bipolar, dxTime, envelopePath, jxModeOf, pct, pctOrOff,
@@ -41,7 +42,7 @@ const TITLES: Record<NativeInstrumentKind, { name: string; badge: string; subtit
   organ: { name: 'Preseter Organ', badge: 'Cópia tonewheel — um manual', subtitle: 'Órgão tonewheel nativo' },
   tines: { name: 'Preseter Rhodes', badge: 'RHODES · WURLITZER', subtitle: 'Piano elétrico: tines (MDA ePiano) ou Wurlitzer 200A (OpenWurli)' },
   reeds: { name: 'Preseter Wurly (antigo)', badge: 'OPENWURLI', subtitle: 'Wurlitzer 200A — hoje faz parte do Preseter Rhodes' },
-  piano: { name: 'Preseter Piano', badge: 'SALAMANDER', subtitle: 'Salamander Grand Piano · 15 parâmetros' },
+  piano: { name: 'Preseter Piano', badge: 'PIANO', subtitle: 'Piano por samples · palco e efeitos' },
   dx: { name: 'Preseter DX10', badge: 'MDA DX10', subtitle: 'FM de 2 operadores · 16 parâmetros' },
   dexed: { name: 'Preseter Dexed', badge: 'DEXED', subtitle: 'FM de 6 operadores estilo DX7 · cartuchos .syx' },
   zyn: { name: 'Preseter Zyn', badge: 'ZYN', subtitle: 'Additive · subtrativo · PADsynth · presets .xiz' },
@@ -52,7 +53,6 @@ const TITLES: Record<NativeInstrumentKind, { name: string; badge: string; subtit
 };
 
 const CREDITS: Partial<Record<NativeInstrumentKind, string>> = {
-  piano: 'Salamander Grand Piano V3 · Alexander Holm',
   dx: 'Baseado em mda DX10 · Paul Kellett',
   dexed: 'Motor: Dexed 1.1.0 · Pascal Gauthier · GPL-3.0',
   zyn: 'Motor: ZynAddSubFX 3.0.7 · Nasca Octavian Paul · GPL-2.0-or-later',
@@ -211,8 +211,8 @@ const MdaPanel: React.FC<{
 
         <MdaSection title="Sobre" tone="muted">
           <p className="text-[9px] leading-relaxed" style={{ color: '#8E8E93' }}>
-            Piano acústico tocado com o Salamander Grand Piano V3 (Yamaha C5, Alexander Holm, CC-BY 3.0),
-            da pasta de sons do Preseter. Close é o som direto; Room e Amb são duas salas de reverb.
+            Piano por samples com 5 modelos (Salamander, Steinway, C3, armário e CP80), baixados pela Loja
+            na pasta de sons do Preseter; troque o modelo e os efeitos no visual novo. Close é o som direto; Room e Amb são duas salas de reverb.
             CC64 segura (e toca o ruído do pedal) e CC7 ajusta o volume. Vozes ativas: {voices}.
           </p>
         </MdaSection>
@@ -399,13 +399,14 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   const resizeRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
 
   const plugin = loadedPlugins.find((item) => item.layerId === layerId);
-  // Preseter Piano sem o Salamander Grand Piano na pasta de sons.
+  // Preseter Piano sem nenhuma biblioteca carregada (o modelo escolhido falta
+  // e nada tocou ainda). Modelo ausente com outro tocando aparece no painel.
   const pianoMissing = kind === 'piano' && plugin !== undefined
-    && (plugin.pianoLoaded === false || Boolean(plugin.pianoError));
+    && (plugin.pianoLoaded === false || (Boolean(plugin.pianoError) && (plugin.pianoModel ?? -1) < 0));
   const pianoNotice = (
     <div className="m-2 flex items-center gap-3 rounded-lg px-3 py-2 text-[11px]" style={{ background: 'rgba(255,159,10,0.12)', border: '1px solid rgba(255,159,10,0.45)', color: '#FFD79A' }}>
       <div className="min-w-0 flex-1">
-        <div className="font-semibold">Salamander Grand Piano não encontrado.</div>
+        <div className="font-semibold">Biblioteca do piano não encontrada.</div>
         <div className="truncate" style={{ color: '#FFB74D' }}>{plugin?.pianoError || 'Instale o Salamander Grand Piano pela Loja para ouvir o Preseter Piano.'}</div>
       </div>
       {onOpenStore && <button type="button" className="pi-btn pi-btn-primary" onClick={onOpenStore}>Abrir Loja</button>}
@@ -414,7 +415,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   const program = plugin?.program ?? assignment.programIndex ?? 0;
   const mdaKind = kind === 'piano' || kind === 'dx' || kind === 'jx';
   const programCount = plugin?.programCount
-    ?? (kind === 'piano' ? 6 : kind === 'tines' ? 8 : kind === 'dx' ? 32 : kind === 'jx' ? 52 : kind === 'dexed' ? 32 : kind === 'zyn' ? 1 : kind === 'drums' ? 1 : kind === 'sgm' ? SGM_PROGRAMS.length + SGM_PERFORMANCES.length : 4);
+    ?? (kind === 'piano' ? 17 : kind === 'tines' ? 8 : kind === 'dx' ? 32 : kind === 'jx' ? 52 : kind === 'dexed' ? 32 : kind === 'zyn' ? 1 : kind === 'drums' ? 1 : kind === 'sgm' ? SGM_PROGRAMS.length + SGM_PERFORMANCES.length : 4);
 
   useEffect(() => {
     if (kind === 'dexed' && plugin?.programNames?.length) {
@@ -510,6 +511,30 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   /** Padrão (normalizado) do parâmetro, para o duplo clique nos knobs. */
   const defaultOf = (name: string) => param(name)?.defaultValue;
 
+  // Preseter Piano: o modelo carrega numa thread do motor. Ao abrir, atualiza
+  // os caminhos (a Loja pode ter baixado algo) e, enquanto o modelo escolhido
+  // não estiver carregado, consulta o estado de novo.
+  const pianoWanted = kind === 'piano' && param('Piano Model')
+    ? Math.round(valueOf('Piano Model') * 4)
+    : -1;
+  const pianoAbsent = pianoWanted >= 0 && plugin?.pianoAvailable?.[pianoWanted] === false;
+  const pianoPending = pianoWanted >= 0 && !pianoAbsent
+    && (plugin?.pianoLoading === true || plugin?.pianoModel !== pianoWanted);
+  useEffect(() => {
+    if (kind !== 'piano') return;
+    void window.electronAPI.pianoLibrary?.(layerId);
+  }, [kind, layerId]);
+  useEffect(() => {
+    if (!pianoPending) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      if (tries > 120) window.clearInterval(timer);
+      void window.electronAPI.pianoLibrary?.(layerId);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [pianoPending, pianoWanted, layerId]);
+
   const setNamed = async (name: string, value: number) => {
     const target = param(name);
     if (!target) return;
@@ -583,7 +608,13 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
     void sendMidiMessage([on ? 0x90 | channel : 0x80 | channel, note & 0x7f, on ? 100 : 0]);
   };
 
-  const title = TITLES[kind];
+  const pianoModelInfo = kind === 'piano' && typeof plugin?.pianoModel === 'number' && plugin.pianoModel >= 0
+    ? PIANO_MODELS[plugin.pianoModel]
+    : undefined;
+  const title = kind === 'piano'
+    ? { ...TITLES.piano, badge: pianoModelInfo ? pianoModelInfo.short.toUpperCase() : TITLES.piano.badge, subtitle: pianoModelInfo ? `${pianoModelInfo.name} · palco e efeitos` : 'Piano por samples · 5 modelos · palco e efeitos' }
+    : TITLES[kind];
+  const credit = kind === 'piano' ? (pianoModelInfo?.detail ?? 'Piano por samples (SFZ)') : CREDITS[kind];
   // Preseter Rhodes: o modelo Wurlitzer usa os controles do Wurly com "Wurli " no nome.
   const rhodesWurli = kind === 'tines' && params.some((param) => param.name === 'Model') && valueOf('Model') >= 0.5;
   const wurliPrefix = kind === 'tines' ? 'Wurli ' : '';
@@ -826,6 +857,13 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                 changeProgram={changeProgram}
                 onNote={playNote}
                 activeNotes={activeNotes}
+                piano={kind === 'piano' ? {
+                  model: plugin?.pianoModel,
+                  loading: plugin?.pianoLoading,
+                  available: plugin?.pianoAvailable,
+                  error: plugin?.pianoError,
+                } : undefined}
+                onOpenStore={onOpenStore}
               />
             </div>
             {error && <div className="m-2 rounded px-2 py-1 text-[10px]" style={{ background: '#3A1417', color: '#FF8A8A' }}>{error}</div>}
@@ -1349,7 +1387,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                 : <PiVoices active={null} max={polyphonyMax} label={`máx. ${polyphonyMax}`} />
             )}
             <PiLevelMeter layerId={layerId} />
-            <span className="truncate">{CREDITS[kind] ?? `Motor: Preseter (${kind})`}</span>
+            <span className="truncate">{credit ?? `Motor: Preseter (${kind})`}</span>
             <span className="ml-auto truncate" style={{ color: '#B7BECA' }}>{assignment.name}</span>
           </footer>
         ) : (
@@ -1363,7 +1401,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
                   : `${polyphonyMax}/${64}`}
             </span>
             <span>CPU —</span>
-            <span>{CREDITS[kind] ?? `Motor: Preseter (${kind})`}</span>
+            <span>{credit ?? `Motor: Preseter (${kind})`}</span>
             <span className="ml-auto truncate">{assignment.name}</span>
           </footer>
         )}

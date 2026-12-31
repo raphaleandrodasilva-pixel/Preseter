@@ -879,6 +879,15 @@ void CommandRouter::handleLine (const juce::String& line)
         return;
     }
 
+    if (cmd == "pianoLibrary")
+    {
+        juce::var result;
+        const auto error = engine.configurePiano (message["layerId"].toString(), message, result);
+        if (error.isNotEmpty()) fail (id, error);
+        else                    ok (id, result);
+        return;
+    }
+
     if (cmd == "zynReload")
     {
         juce::var result;

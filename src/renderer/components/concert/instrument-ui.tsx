@@ -7,9 +7,30 @@ import { useMidiWheels } from '../../hooks/useMidiWheels';
 import pianoPhoto from '../../assets/instruments/piano.jpg';
 import electricPianoPhoto from '../../assets/instruments/electric-piano.jpg';
 import organPhoto from '../../assets/instruments/organ.jpg';
+import pianoC5Photo from '../../assets/instruments/piano-c5.jpg';
+import pianoC3Photo from '../../assets/instruments/piano-c3.jpg';
+import pianoUprightPhoto from '../../assets/instruments/piano-upright.jpg';
+import pianoCp80Photo from '../../assets/instruments/piano-cp80.jpg';
 
 /** Fotos dos instrumentos (recortadas de docs/Virtual Instrument Plugin Showcase.png). */
-export const INSTRUMENT_PHOTOS = { piano: pianoPhoto, electricPiano: electricPianoPhoto, organ: organPhoto } as const;
+export const INSTRUMENT_PHOTOS = {
+  piano: pianoPhoto,
+  pianoC5: pianoC5Photo,
+  pianoC3: pianoC3Photo,
+  pianoUpright: pianoUprightPhoto,
+  pianoCp80: pianoCp80Photo,
+  electricPiano: electricPianoPhoto,
+  organ: organPhoto,
+} as const;
+
+/** Foto de cada modelo do Preseter Piano (mesma ordem do parâmetro "Piano Model"). */
+export const PIANO_MODEL_PHOTOS = [
+  pianoPhoto,
+  pianoC5Photo,
+  pianoC3Photo,
+  pianoUprightPhoto,
+  pianoCp80Photo,
+] as const;
 
 /** Foto do instrumento cobrindo o quadro, com vinheta escura nas bordas. */
 export const PiPhoto: React.FC<{ src: string; position?: string }> = ({ src, position = '50% 50%' }) => (

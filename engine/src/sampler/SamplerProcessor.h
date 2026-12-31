@@ -86,6 +86,20 @@ public:
     }
     /** Limite do release (s) ao soltar a nota; 0 = sem limite. O SGM usa no
         arpejador/gate para cada passo soltar mesmo em pads de release longo. */
+    /**
+     * Sensibilidade ao toque fixa para todas as regiões (0..1), no lugar do
+     * amp_veltrack do arquivo; −1 volta ao do arquivo. O Preseter Piano usa
+     * nas bibliotecas que só ligam a sensibilidade por CC (Splendid, CP80).
+     */
+    void setVelTrackOverride (float value) noexcept { velTrackOverride.store (value); }
+    /** Abafa a cauda das notas (tira o chiado de fundo de samples ruidosos): o corte
+        de cada voz desce de `startHz` até `floorHz` com constante `seconds`. 0 = desligado. */
+    void setTailDamping (float seconds, float startHz = 16000.0f, float floorHz = 3000.0f) noexcept
+    {
+        tailStartHz.store (startHz);
+        tailFloorHz.store (floorHz);
+        tailSeconds.store (juce::jmax (0.0f, seconds));
+    }
     void setReleaseCap (float seconds) noexcept { releaseCap.store (seconds, std::memory_order_relaxed); }
     float cappedRelease (float seconds) const noexcept
     {
@@ -157,6 +171,9 @@ private:
         float gainRight = 0.707f;
         float cutoff = 20000.0f;
         float resonance = 0.0f;
+        /** Idade da voz (s) e corte aplicado agora (abafamento da cauda). */
+        float age = 0.0f;
+        float appliedCutoff = 20000.0f;
         Envelope envelope;
         Svf filter;
         /** Estado do filtro do canal direito (samples estéreo). */
@@ -233,6 +250,10 @@ private:
     std::atomic<bool> extendedSfz { false };
     /** Estado do modo SFZ completo (só a thread de áudio mexe). */
     int ccState[128] {};
+    std::atomic<float> velTrackOverride { -1.0f };
+    std::atomic<float> tailSeconds { 0.0f };
+    std::atomic<float> tailStartHz { 16000.0f };
+    std::atomic<float> tailFloorHz { 3000.0f };
     float noteVelocity[128] {};
     juce::int64 noteOnClock[128] {};
     int noteChannel[128] {};

@@ -337,7 +337,10 @@ NativeProcessor::NativeProcessor (NativeKind kindToUse, juce::String stable, juc
     delegatedMidi.ensureSize (4096);
     levelTrimGain = juce::Decibels::decibelsToGain (levelTrimDb (kind));
     handlesMidiVolume = handlesMidiVolumeFor (kind);
-    usesOutputPeakControl = kind != NativeKind::tines && kind != NativeKind::drums;
+    // O Preseter Piano tem a própria proteção de pico, opcional (o usuário
+    // ouviu a compressão fixa no piano e pediu que ela fosse escolha dele).
+    usesOutputPeakControl = kind != NativeKind::tines && kind != NativeKind::drums
+                         && kind != NativeKind::mdaPiano;
     if (kind == NativeKind::organ)
         setBfree = std::make_unique<SetBfreeOrgan>();
     else if (kind == NativeKind::tines)
@@ -1822,6 +1825,23 @@ bool NativeProcessor::loadPianoLibrary (const juce::File& file, juce::String& er
     return false;
 }
 
+bool NativeProcessor::setPianoLibraryPaths (const juce::StringArray& paths)
+{
+    if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
+    {
+        piano->setLibraryPaths (paths);
+        return true;
+    }
+    return false;
+}
+
+bool NativeProcessor::waitPianoLoad (int timeoutMs)
+{
+    if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
+        return piano->waitForLoad (timeoutMs);
+    return false;
+}
+
 juce::var NativeProcessor::describePiano() const
 {
     if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
@@ -1899,6 +1919,8 @@ void NativeProcessor::setMasterClock (const MasterClock* clockToUse)
         drumSequencer->setMasterClock (clockToUse);
     if (auto* sgm = dynamic_cast<SgmProcessor*> (delegatedProcessor.get()))
         sgm->setMasterClock (clockToUse);
+    if (auto* piano = dynamic_cast<PianoProcessor*> (delegatedProcessor.get()))
+        piano->setMasterClock (clockToUse);
 }
 
 void NativeProcessor::setDrumSequencerEnabled (bool shouldBeEnabled)

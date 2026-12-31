@@ -3829,6 +3829,14 @@ void Engine::loadNative (const juce::String& nativeId, const juce::String& reque
                 juce::String pianoError;
                 processor->loadPianoLibrary (juce::File (pianoPath), pianoError);
             }
+            // Modelos do painel de palco (caminhos resolvidos pelo main).
+            if (auto* list = options.getProperty ("pianoLibraries", juce::var()).getArray())
+            {
+                juce::StringArray paths;
+                for (const auto& item : *list)
+                    paths.add (item.toString());
+                processor->setPianoLibraryPaths (paths);
+            }
         }
 
         if (nativeId == "preseter.sgm")
@@ -3951,6 +3959,29 @@ juce::String Engine::reloadZynBank (const juce::String& layerId, juce::var& resu
     auto* native = layers[(size_t) index].native;
     if (! native->reloadZynBank())
         return utf8 ("Este instrumento não é um Preseter Zyn.");
+
+    result = describeLoadedPlugin (layerId);
+    return {};
+}
+
+juce::String Engine::configurePiano (const juce::String& layerId, const juce::var& message, juce::var& result)
+{
+    const int index = findLayer (resolveLayerId (layerId));
+    if (index < 0 || layers[(size_t) index].native == nullptr
+        || layers[(size_t) index].native->getStableId() != "preseter.piano")
+        return utf8 ("Este layer não é um Preseter Piano.");
+
+    auto* native = layers[(size_t) index].native;
+    if (auto* list = message.getProperty ("libraries", juce::var()).getArray())
+    {
+        juce::StringArray paths;
+        for (const auto& item : *list)
+            paths.add (item.toString());
+        native->setPianoLibraryPaths (paths);
+    }
+    const int wait = (int) message.getProperty ("waitMs", 0);
+    if (wait > 0)
+        native->waitPianoLoad (juce::jmin (wait, 120000));
 
     result = describeLoadedPlugin (layerId);
     return {};
@@ -5154,6 +5185,10 @@ juce::var Engine::describeLoadedPlugin (const juce::String& requestedLayerId) co
                 result.set ("pianoLoaded", object->getProperty ("loaded"));
                 result.set ("pianoPath", object->getProperty ("path"));
                 result.set ("pianoError", object->getProperty ("error"));
+                result.set ("pianoLoading", object->getProperty ("loading"));
+                result.set ("pianoModel", object->getProperty ("model"));
+                result.set ("pianoModels", object->getProperty ("models"));
+                result.set ("pianoAvailable", object->getProperty ("available"));
             }
         }
         if (layer.native->getStableId() == "preseter.sgm")

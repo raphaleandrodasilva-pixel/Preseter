@@ -4108,6 +4108,173 @@
       ]
     },
     {
+      "id": "headroom-piano",
+      "type": "library",
+      "name": "Headroom Piano · Yamaha C3 (SFZ)",
+      "category": "Pianos",
+      "author": "Bengt Nilsson",
+      "description": "Piano de cauda Yamaha C3 com dois microfones e 5 camadas de velocity, em SFZ.",
+      "version": "atual",
+      "tier": "verified",
+      "source": "github",
+      "license": "CC BY 4.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano/blob/master/LICENSE",
+      "page": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano",
+      "tags": [
+        "piano",
+        "SFZ",
+        "Yamaha C3",
+        "acústico"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Mapeado em SFZ por kinwie com permissão do autor. Usado no Preseter Piano (modelo C3).",
+      "format": "SFZ",
+      "approxBytes": 140543996,
+      "variants": [
+        {
+          "os": "windows",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano/archive/refs/heads/master.zip",
+          "fileName": "BengtNilsson.HeadroomPiano-master.zip",
+          "page": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano",
+          "approxBytes": 140543996,
+          "destSubfolder": "Headroom",
+          "soundfontPatterns": [
+            "Headroom Piano (NoFX).sfz"
+          ],
+          "resolve": "head"
+        },
+        {
+          "os": "linux",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano/archive/refs/heads/master.zip",
+          "fileName": "BengtNilsson.HeadroomPiano-master.zip",
+          "page": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano",
+          "approxBytes": 140543996,
+          "destSubfolder": "Headroom",
+          "soundfontPatterns": [
+            "Headroom Piano (NoFX).sfz"
+          ],
+          "resolve": "head"
+        },
+        {
+          "os": "mac",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano/archive/refs/heads/master.zip",
+          "fileName": "BengtNilsson.HeadroomPiano-master.zip",
+          "page": "https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano",
+          "approxBytes": 140543996,
+          "destSubfolder": "Headroom",
+          "soundfontPatterns": [
+            "Headroom Piano (NoFX).sfz"
+          ],
+          "resolve": "head"
+        }
+      ]
+    },
+    {
+      "id": "livingroom-upright",
+      "type": "library",
+      "name": "LivingRoom Upright · Micro (SFZ)",
+      "category": "Pianos",
+      "author": "KeyPleezer (Anders Eklöv)",
+      "description": "Piano de armário vintage com amostras completas de pedal solto e pedal pressionado, 2 camadas de velocity com transição suave, em SFZ/FLAC.",
+      "version": "1.0.0",
+      "tier": "verified",
+      "source": "official",
+      "license": "CC BY-SA 4.0",
+      "licenseKind": "free",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "page": "https://keypleezer.com/livingroom-upright-piano/free-edition/micro-sfz/",
+      "tags": [
+        "piano",
+        "SFZ",
+        "armário",
+        "acústico"
+      ],
+      "essential": false,
+      "defaultSelected": false,
+      "thumbnail": {
+        "kind": "generated"
+      },
+      "notes": "Amostras de Anders Eklöv / KeyPleezer (CC BY-SA 4.0), SFZ em domínio público. Usado no Preseter Piano (modelo Upright).",
+      "format": "SFZ",
+      "approxBytes": 93260520,
+      "variants": [
+        {
+          "os": "windows",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://downloads.keypleezer.com/dl-free-version-micro-sfz/v100/livingroom-upright-piano-micro-sfz.zip",
+          "fileName": "livingroom-upright-piano-micro-sfz.zip",
+          "page": "https://keypleezer.com/livingroom-upright-piano/free-edition/micro-sfz/",
+          "approxBytes": 93260520,
+          "destSubfolder": "LivingRoom",
+          "soundfontPatterns": [
+            "KeyPleezer LivingRoom Upright - Free Micro SFZ - vel XFades.sfz"
+          ]
+        },
+        {
+          "os": "linux",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://downloads.keypleezer.com/dl-free-version-micro-sfz/v100/livingroom-upright-piano-micro-sfz.zip",
+          "fileName": "livingroom-upright-piano-micro-sfz.zip",
+          "page": "https://keypleezer.com/livingroom-upright-piano/free-edition/micro-sfz/",
+          "approxBytes": 93260520,
+          "destSubfolder": "LivingRoom",
+          "soundfontPatterns": [
+            "KeyPleezer LivingRoom Upright - Free Micro SFZ - vel XFades.sfz"
+          ]
+        },
+        {
+          "os": "mac",
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "format": "SFZ",
+          "kind": "soundfont-zip",
+          "url": "https://downloads.keypleezer.com/dl-free-version-micro-sfz/v100/livingroom-upright-piano-micro-sfz.zip",
+          "fileName": "livingroom-upright-piano-micro-sfz.zip",
+          "page": "https://keypleezer.com/livingroom-upright-piano/free-edition/micro-sfz/",
+          "approxBytes": 93260520,
+          "destSubfolder": "LivingRoom",
+          "soundfontPatterns": [
+            "KeyPleezer LivingRoom Upright - Free Micro SFZ - vel XFades.sfz"
+          ]
+        }
+      ]
+    },
+    {
       "id": "cardinal",
       "type": "plugin",
       "name": "Cardinal",

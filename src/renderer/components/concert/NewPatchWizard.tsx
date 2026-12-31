@@ -19,9 +19,9 @@ interface NewPatchWizardProps {
 }
 
 const TABS: Array<[WizardTab, string]> = [
+  ['empty', 'Vazio'],
   ['model', 'Modelo pronto'],
   ['file', 'De um arquivo'],
-  ['empty', 'Vazio'],
 ];
 
 const errorText = (error: unknown) =>
@@ -40,7 +40,7 @@ export const NewPatchWizard: React.FC<NewPatchWizardProps> = ({
   onDone,
   onClose,
 }) => {
-  const [tab, setTab] = useState<WizardTab>('model');
+  const [tab, setTab] = useState<WizardTab>('empty');
   const [models, setModels] = useState<PatchModel[]>([]);
   const [category, setCategory] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);

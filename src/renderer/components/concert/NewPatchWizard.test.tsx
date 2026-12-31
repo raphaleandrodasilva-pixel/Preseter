@@ -18,6 +18,7 @@ describe('NewPatchWizard', () => {
     render(
       <NewPatchWizard onCreateFromModel={onCreateFromModel} onImportFromFile={vi.fn()} onCreateEmpty={vi.fn()} onDone={onDone} onClose={onClose} />
     );
+    fireEvent.click(screen.getByRole('tab', { name: 'Modelo pronto' }));
     fireEvent.click(await screen.findByText('Órgãos'));
     fireEvent.click(screen.getByText('B3'));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith([created]));
@@ -32,9 +33,17 @@ describe('NewPatchWizard', () => {
     render(
       <NewPatchWizard onCreateFromModel={onCreateFromModel} onImportFromFile={vi.fn()} onCreateEmpty={vi.fn()} onDone={vi.fn()} onClose={onClose} />
     );
+    fireEvent.click(screen.getByRole('tab', { name: 'Modelo pronto' }));
     fireEvent.click(await screen.findByText('Grand'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Falta instalar: Salamander');
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('abre na aba Vazio, a primeira', () => {
+    render(<NewPatchWizard onCreateFromModel={vi.fn()} onImportFromFile={vi.fn()} onCreateEmpty={vi.fn()} onDone={vi.fn()} onClose={vi.fn()} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs[0]).toHaveTextContent('Vazio');
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
 
   it('importa os patches marcados de um arquivo', async () => {

@@ -84,6 +84,8 @@ export interface ElectronAPI {
   vstSetProgram: (layerId: string, index: number) => Promise<VstPluginInfo | null>;
   dexedImportCartridge: (layerId: string) => Promise<{ ok: boolean; error?: string; plugin?: VstPluginInfo | null }>;
   zynImportPreset: (layerId: string) => Promise<{ ok: boolean; error?: string; plugin?: VstPluginInfo | null }>;
+  /** Preseter Piano: estado dos modelos (carregado, carregando, disponíveis). */
+  pianoLibrary: (layerId: string) => Promise<{ ok: boolean; error?: string; plugin?: VstPluginInfo | null }>;
   /** Vozes ativas do instrumento nativo (painel do instrumento). */
   vstVoices: (layerId: string) => Promise<number>;
   vstUnload: (pluginId: string) => Promise<boolean>;

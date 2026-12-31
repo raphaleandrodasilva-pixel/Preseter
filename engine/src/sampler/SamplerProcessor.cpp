@@ -352,6 +352,15 @@ void SamplerProcessor::installInstrument (std::shared_ptr<sampler::Instrument> l
         previous = std::move (instrument);
         instrument = std::move (loaded);
         resetVoices();
+        // Modo SFZ completo: os CCs partem dos valores iniciais do arquivo
+        // (set_cc/set_hdcc), como num player SFZ. O modo comum não muda.
+        if (extendedSfz.load() && instrument != nullptr)
+        {
+            const auto& initial = instrument->getInitialCc();
+            for (size_t cc = 0; cc < initial.size(); ++cc)
+                if (initial[cc] >= 0 && cc != 64)
+                    ccState[cc] = initial[cc];
+        }
     }
     // `previous` é liberado aqui, fora da trava.
 }
@@ -753,7 +762,9 @@ void SamplerProcessor::startRegionVoice (int r, int note, int channel, float vel
                 * (region.sampleRate > 0.0 ? region.sampleRate / currentSampleRate : 1.0);
 
     const float velocityCurve = std::pow (juce::jlimit (0.0f, 1.0f, velocity), 1.6f);
-    const float velTrack = juce::jlimit (0.0f, 1.0f, region.velTrack * velTrackScale);
+    const float overrideTrack = velTrackOverride.load();
+    const float baseTrack = overrideTrack >= 0.0f ? overrideTrack : region.velTrack;
+    const float velTrack = juce::jlimit (0.0f, 1.0f, baseTrack * velTrackScale);
     const float velGain = (1.0f - velTrack) + velTrack * velocityCurve;
 
     voice.gain = region.gain * velGain
@@ -770,6 +781,8 @@ void SamplerProcessor::startRegionVoice (int r, int note, int channel, float vel
     voice.filterRight.reset();
     voice.filter.set (voice.cutoff, 0.707f + voice.resonance * 9.0f, currentSampleRate);
     voice.filterRight = voice.filter;
+    voice.age = 0.0f;
+    voice.appliedCutoff = voice.cutoff;
 
     // Disparos de release/CC são one-shot: sem o release extra do usuário
     // (eles tocam até o fim do sample).
@@ -988,6 +1001,10 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
     const float expressionStep = (expression - expressionStart) / (float) numSamples;
     expressionSmoothed = expression;
 
+    const float tailTau = tailSeconds.load (std::memory_order_relaxed);
+    const float tailStart = tailStartHz.load (std::memory_order_relaxed);
+    const float tailFloor = tailFloorHz.load (std::memory_order_relaxed);
+
     int active = 0;
     for (auto& voice : voices)
     {
@@ -1043,6 +1060,21 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
                 return sample->at (base + ch);
             return (sample->at (base) + sample->at (base + 1)) * 0.5f;
         };
+
+        if (tailTau > 0.0f)
+        {
+            // Abafamento da cauda: o corte desce com a idade da voz (o ataque fica intacto).
+            const float target = juce::jmin (voice.cutoff,
+                                             tailFloor + (tailStart - tailFloor) * std::exp (-voice.age / tailTau));
+            if (std::abs (target - voice.appliedCutoff) > voice.appliedCutoff * 0.02f)
+            {
+                voice.appliedCutoff = target;
+                const float q = 0.707f + voice.resonance * 9.0f;
+                voice.filter.set (target, q, currentSampleRate);
+                voice.filterRight.set (target, q, currentSampleRate);
+            }
+            voice.age += (float) (numSamples / currentSampleRate);
+        }
 
         for (int i = 0; i < numSamples; ++i)
         {

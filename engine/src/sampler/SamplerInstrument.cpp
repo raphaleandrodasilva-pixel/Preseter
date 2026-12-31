@@ -686,6 +686,7 @@ void Instrument::resetLoadState()
     sampleByPath.clear();
     programs.clear();
     missingSamples.clear();
+    initialCc.fill (-1);
     selectedProgram = 0;
     loaded = false;
 }
@@ -777,6 +778,7 @@ std::shared_ptr<Instrument> Instrument::cloneForProgram (int bank, int program) 
     copy->name = name;
     copy->format = format;
     copy->loaded = loaded;
+    copy->initialCc = initialCc;
     copy->selectedProgram = selectedProgram;
     copy->presets = presets;
     copy->regions = regions;
@@ -1219,6 +1221,18 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
                 value = value.substring (1, value.length() - 1);
             if (key == "default_path")
                 state.defaultPath = value;
+            // Valor inicial dos CCs (<control> set_ccN / set_hdccN): o modo SFZ
+            // completo parte deles (ex.: volume dos microfones do Headroom).
+            if (key.startsWith ("set_hdcc") || key.startsWith ("set_cc"))
+            {
+                const bool hd = key.startsWith ("set_hdcc");
+                const int cc = key.substring (hd ? 8 : 6).getIntValue();
+                if (cc >= 0 && cc < 128)
+                {
+                    const double raw = parseNumber (value, 0);
+                    initialCc[(size_t) cc] = juce::jlimit (0, 127, (int) std::round (hd ? raw * 127.0 : raw));
+                }
+            }
             if (sectionKind == Section::region)      state.region.set (key, value);
             else if (sectionKind == Section::global) state.global.set (key, value);
             else if (sectionKind == Section::master) state.master.set (key, value);
@@ -1388,7 +1402,12 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
             }
         }
 
-        region.gain = (float) std::pow (10.0, parseNumber (ops.get ("volume", "0"), 0) / 20.0);
+        // volume da região + group_volume/master_volume/global_volume (SFZ v2).
+        const double volumeDb = parseNumber (ops.get ("volume", "0"), 0)
+                              + parseNumber (ops.get ("group_volume", "0"), 0)
+                              + parseNumber (ops.get ("master_volume", "0"), 0)
+                              + parseNumber (ops.get ("global_volume", "0"), 0);
+        region.gain = (float) std::pow (10.0, volumeDb / 20.0);
         region.pan = juce::jlimit (-1.0f, 1.0f, (float) parseNumber (ops.get ("pan", "0"), 0) / 100.0f);
         region.attack = juce::jmax (0.0f, (float) parseNumber (ops.get ("ampeg_attack", "0"), 0));
         region.decay = juce::jmax (0.0f, (float) parseNumber (ops.get ("ampeg_decay", "0"), 0));
@@ -1492,7 +1511,34 @@ bool Instrument::loadSfz (const juce::File& file, juce::String& error)
             // `<group> #include "vel_01.txt" lovel=1 hivel=26 #include "region.txt"`.
             while (true)
             {
-                const int includeAt = line.indexOfIgnoreCase ("#include");
+                // `#define` no meio da linha (Headroom Piano:
+                // `<region> #define $KEY 21 lokey=21 #include "sample.txt"`):
+                // vale para o resto da linha e para os includes seguintes.
+                const int defineAt = line.indexOfIgnoreCase ("#define");
+                const int includeFirst = line.indexOfIgnoreCase ("#include");
+                if (defineAt >= 0 && (includeFirst < 0 || defineAt < includeFirst))
+                {
+                    const auto before = line.substring (0, defineAt).trim();
+                    if (before.isNotEmpty())
+                        applyOps (before);
+                    auto rest = line.substring (defineAt + 7).trim();
+                    if (rest.startsWithChar ('$'))
+                    {
+                        int end = 1;
+                        while (end < rest.length()
+                               && (juce::CharacterFunctions::isLetterOrDigit (rest[end]) || rest[end] == '_'))
+                            ++end;
+                        const auto macro = rest.substring (1, end);
+                        rest = rest.substring (end).trim();
+                        const int space = rest.indexOfChar (' ');
+                        state.macros[macro] = space < 0 ? rest : rest.substring (0, space);
+                        rest = space < 0 ? juce::String() : rest.substring (space + 1);
+                    }
+                    line = rest.trim();
+                    continue;
+                }
+
+                const int includeAt = includeFirst;
                 if (includeAt < 0)
                     break;
 
