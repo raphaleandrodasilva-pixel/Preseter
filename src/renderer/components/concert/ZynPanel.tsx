@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { EngineParameter } from '@shared/engine-protocol';
 import { ChoiceButton, InstrumentSkinContext, Knob } from './native-controls';
 import { PiFader, PiHSlider, PiPanel, PiShell, type PiPage } from './instrument-ui';
@@ -558,6 +558,35 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
     ? pendingProgram
     : currentEntry?.index ?? -1;
 
+  /** ↑ ↓ no programa (ou na busca) passam pelos programas visíveis do banco. */
+  const onProgramKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (event.altKey) return; // Alt+↓ abre a lista do select.
+    event.preventDefault();
+    event.stopPropagation();
+    if (visibleEntries.length === 0) return;
+    const delta = event.key === 'ArrowDown' ? 1 : -1;
+    const at = visibleEntries.findIndex((entry) => entry.index === selectedProgram);
+    const next = at < 0
+      ? (delta > 0 ? 0 : visibleEntries.length - 1)
+      : (at + delta + visibleEntries.length) % visibleEntries.length;
+    changeProgram(visibleEntries[next].index);
+  };
+
+  // Na tela nova a lista só existe na página Presets: já abre com foco na
+  // lista, para as setas funcionarem sem clicar.
+  const programListRef = useRef<HTMLDivElement | null>(null);
+  const focusProgramListOnOpen = useCallback((node: HTMLDivElement | null) => {
+    programListRef.current = node;
+    if (node && skin) node.focus({ preventScroll: true });
+  }, [skin]);
+
+  // A lista acompanha o programa atual (setas, ◀ ▶ ou troca pelo select).
+  useEffect(() => {
+    const row = programListRef.current?.querySelector<HTMLElement>('[data-current-program="true"]');
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedProgram, bankIndex]);
+
   // U5: motor ausente no preset (o motor devolve `available: false`) ou
   // desligado no painel esmaece os controles que não teriam efeito.
   const engineOn = (prefix: 'AD' | 'SUB' | 'PAD') => {
@@ -587,25 +616,6 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
               ))}
             </select>
           </label>
-          <label className="min-w-0 flex-[2] text-[10px]" style={{ color: '#9A9AA0' }}>
-            Programa
-            <select
-              aria-label="Programa do Zyn"
-              aria-busy={loading}
-              className="hw-inset mt-1 w-full px-2 py-1.5 text-[11px] text-white"
-              value={selectedProgram}
-              onChange={(event) => changeProgram(Number(event.target.value))}
-            >
-              {!currentEntry && !(loading && pendingProgram !== null) && (
-                <option value={-1}>Escolha um programa…</option>
-              )}
-              {visibleEntries.map((entry) => (
-                <option key={`${entry.index}-${entry.name}`} value={entry.index}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             type="button"
             className="rounded-lg px-3 py-1.5 text-[10px] font-semibold disabled:opacity-40"
@@ -621,6 +631,7 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
           <input
             type="search"
             aria-label="Buscar programa do Zyn"
+            onKeyDown={onProgramKeyDown}
             placeholder="Buscar programa…"
             className="hw-inset min-w-0 flex-1 px-2 py-1 text-[10px] text-white"
             value={search}
@@ -636,6 +647,45 @@ export const ZynPanel: React.FC<ZynPanelProps> = ({
               Carregando…
             </span>
           )}
+        </div>
+
+        {/* Lista sempre aberta: clicar num programa carrega e a lista continua aqui. */}
+        <div
+          ref={focusProgramListOnOpen}
+          tabIndex={0}
+          role="listbox"
+          aria-label="Programa do Zyn"
+          title="Setas ↑ ↓ trocam o programa"
+          aria-busy={loading}
+          onKeyDown={onProgramKeyDown}
+          className="mt-2 max-h-[340px] overflow-y-auto rounded outline-none"
+          style={{ background: 'rgba(0,0,0,0.18)', border: '1px solid #2C2C2E' }}
+        >
+          {visibleEntries.length === 0 && (
+            <p className="p-2 text-[10px]" style={{ color: '#8E8E93' }}>Nenhum programa.</p>
+          )}
+          {visibleEntries.map((entry) => {
+            const current = entry.index === selectedProgram;
+            return (
+              <button
+                key={`${entry.index}-${entry.name}`}
+                type="button"
+                role="option"
+                aria-selected={current}
+                data-current-program={current ? 'true' : undefined}
+                data-program-index={entry.index}
+                onClick={() => changeProgram(entry.index)}
+                className="block w-full truncate border-b px-2 py-1 text-left text-[11px]"
+                style={{
+                  borderColor: '#2C2C2E',
+                  background: current ? 'rgba(255,159,10,0.14)' : 'transparent',
+                  color: current ? '#FFB74D' : '#E5E5EA',
+                }}
+              >
+                {entry.name}
+              </button>
+            );
+          })}
         </div>
 
         {importMessage && (

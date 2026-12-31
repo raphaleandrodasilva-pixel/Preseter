@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ZynPanel } from './ZynPanel';
 import type { EngineParameter } from '@shared/engine-protocol';
 
@@ -43,11 +43,45 @@ describe('ZynPanel', () => {
     );
 
     expect(screen.getByLabelText('Banco do Zyn')).toHaveValue('0');
-    expect(screen.getByLabelText('Programa do Zyn')).toHaveValue('1');
-    expect(screen.getByText('DX Rhodes 2')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'DX Rhodes 2' })).toHaveAttribute('aria-selected', 'true');
 
-    fireEvent.change(screen.getByLabelText('Programa do Zyn'), { target: { value: '0' } });
+    fireEvent.click(document.querySelector('[data-program-index="0"]') as HTMLElement);
     expect(onProgram).toHaveBeenCalledWith(0);
+  });
+
+  it('setas ↑ ↓ carregam o programa vizinho do banco, sem chegar ao atalho global', async () => {
+    const onProgram = vi.fn().mockResolvedValue(undefined);
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    render(
+      <ZynPanel
+        params={[]}
+        program={0}
+        programNames={names}
+        onChange={() => undefined}
+        onProgram={onProgram}
+        onImport={() => undefined}
+      />
+    );
+    const select = screen.getByLabelText('Programa do Zyn');
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    expect(onProgram).toHaveBeenLastCalledWith(1);
+    fireEvent.keyDown(select, { key: 'ArrowUp' });
+    // A troca em andamento termina antes da próxima (fila de 1).
+    await waitFor(() => expect(onProgram).toHaveBeenCalledTimes(2));
+    window.removeEventListener('keydown', onWindowKey);
+    expect(onWindowKey).not.toHaveBeenCalled();
+  });
+
+  it('lista de programas fica aberta: clicar carrega o programa', () => {
+    const onProgram = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ZynPanel params={[]} program={0} programNames={names}
+        onChange={() => undefined} onProgram={onProgram} onImport={() => undefined} />
+    );
+    fireEvent.click(screen.getByRole('option', { name: 'DX Rhodes 2' }));
+    expect(onProgram).toHaveBeenCalledWith(1);
+    expect(screen.getByRole('listbox', { name: 'Programa do Zyn' })).toBeInTheDocument();
   });
 
   it('dispara a importação de preset', () => {

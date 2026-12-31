@@ -88,9 +88,7 @@ describe('ZynPanel — banco e programa (Z1)', () => {
     fireEvent.change(screen.getByLabelText('Banco do Zyn'), { target: { value: '5' } });
 
     const target = banks[5].entries[1] ?? banks[5].entries[0];
-    fireEvent.change(screen.getByLabelText('Programa do Zyn'), {
-      target: { value: String(target.index) },
-    });
+    fireEvent.click(document.querySelector(`[data-program-index="${target.index}"]`) as HTMLElement);
 
     expect(onProgram).toHaveBeenCalledWith(target.index);
     expect(screen.getByLabelText('Banco do Zyn')).toHaveValue('5');
@@ -150,11 +148,11 @@ describe('ZynPanel — banco e programa (Z1)', () => {
 
     const first = banks[5].entries[0];
     const last = banks[5].entries[2] ?? banks[5].entries[1];
-    fireEvent.change(screen.getByLabelText('Programa do Zyn'), { target: { value: String(first.index) } });
+    fireEvent.click(document.querySelector(`[data-program-index="${first.index}"]`) as HTMLElement);
     expect(onProgram).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Carregando…')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Programa do Zyn'), { target: { value: String(last.index) } });
+    fireEvent.click(document.querySelector(`[data-program-index="${last.index}"]`) as HTMLElement);
     // Ainda está carregando o primeiro; o segundo fica na fila.
     expect(onProgram).toHaveBeenCalledTimes(1);
 

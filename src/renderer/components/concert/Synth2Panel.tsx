@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ConcertMapping,
   MidiBinding,
@@ -10,6 +10,7 @@ import { useAppContext } from '../../context/AppContext';
 import { ChoiceButton, InstrumentSkinContext, Knob, NumberField } from './native-controls';
 import { Synth2Modern } from './Synth2Modern';
 import { SYNTH2_SECTIONS, type Synth2Control } from './synth2Params';
+import { SYNTH2_CATEGORIES, synth2Category } from './synth2Categories';
 
 interface Synth2PanelProps {
   layerId: string;
@@ -53,6 +54,7 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
   const [presets, setPresets] = useState<VstPreset[]>([]);
   const [presetQuery, setPresetQuery] = useState('');
   const [collection, setCollection] = useState('Todas');
+  const [category, setCategory] = useState('Todas');
   const [currentName, setCurrentName] = useState(initialName || 'INIT');
   const [saveName, setSaveName] = useState('');
   const [learnIndex, setLearnIndex] = useState<number | null>(null);
@@ -131,8 +133,8 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
         || (!mapping.paramOwner && mapping.pluginPath === 'preseter.synth2'))
     );
 
-  const applyPreset = async (preset: VstPreset) => {
-    if (busy) return;
+  const applyPreset = async (preset: VstPreset): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true);
     setMessage(`Aplicando “${preset.name}”…`);
     try {
@@ -142,8 +144,10 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
       setSaveName(preset.name);
       await onRefresh();
       setMessage(`Patch “${preset.name}” carregado.`);
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha ao aplicar o patch.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -254,16 +258,94 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
     if (!collections.includes(collection)) setCollection('Todas');
   }, [collections, collection]);
 
+  useEffect(() => {
+    if (category === 'Todas') return;
+    const exists = category === 'Favoritos'
+      ? presets.some((preset) => preset.favorite)
+      : presets.some((preset) => synth2Category(preset.name) === category);
+    if (!exists) setCategory('Todas');
+  }, [presets, category]);
+
+  const inCollection = useMemo(
+    () => presets.filter((preset) => collection === 'Todas' || (preset.collection || 'Patches') === collection),
+    [presets, collection],
+  );
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const preset of inCollection) {
+      const key = synth2Category(preset.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [inCollection]);
+
   const visiblePresets = useMemo(() => {
     const term = presetQuery.trim().toLowerCase();
-    return presets
-      .filter((preset) => collection === 'Todas' || (preset.collection || 'Patches') === collection)
-      .filter((preset) => !term || `${preset.name} ${preset.category} ${preset.collection ?? ''}`.toLowerCase().includes(term))
-      .sort((a, b) => {
-        if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
-  }, [presets, collection, presetQuery]);
+    return inCollection
+      .filter((preset) => category === 'Todas'
+        || (category === 'Favoritos' ? preset.favorite : synth2Category(preset.name) === category))
+      .filter((preset) => !term || `${preset.name} ${synth2Category(preset.name)} ${preset.collection ?? ''}`.toLowerCase().includes(term))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [inCollection, category, presetQuery]);
+
+  /** Lista agrupada: favoritos no topo, depois uma seção por categoria. */
+  const presetGroups = useMemo(() => {
+    if (category !== 'Todas') return [{ title: null as string | null, items: visiblePresets }];
+    const groups: { title: string | null; items: VstPreset[] }[] = [];
+    const favorites = visiblePresets.filter((preset) => preset.favorite);
+    if (favorites.length > 0) groups.push({ title: '★ Favoritos', items: favorites });
+    for (const name of SYNTH2_CATEGORIES) {
+      const items = visiblePresets.filter((preset) => synth2Category(preset.name) === name);
+      if (items.length > 0) groups.push({ title: name, items });
+    }
+    return groups;
+  }, [visiblePresets, category]);
+
+  /** Ordem dos botões ◀ ▶: a mesma da lista (por categoria), sem repetir favoritos. */
+  const navOrder = useMemo(() => {
+    const seen = new Set<string>();
+    const order: VstPreset[] = [];
+    for (const group of presetGroups) {
+      if (group.title === '★ Favoritos') continue;
+      for (const preset of group.items) {
+        if (seen.has(preset.id)) continue;
+        seen.add(preset.id);
+        order.push(preset);
+      }
+    }
+    return order.length > 0 ? order : visiblePresets;
+  }, [presetGroups, visiblePresets]);
+
+  const stepPreset = (delta: number) => {
+    if (busy || navOrder.length === 0) return;
+    const current = navOrder.findIndex((preset) => preset.name === currentName);
+    const next = current < 0
+      ? (delta > 0 ? 0 : navOrder.length - 1)
+      : (current + delta + navOrder.length) % navOrder.length;
+    void applyPreset(navOrder[next]);
+  };
+
+  /** ↑ ↓ na lista (ou na busca) trocam de patch sem mudar o patch do concert. */
+  const onListKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    event.stopPropagation();
+    stepPreset(event.key === 'ArrowDown' ? 1 : -1);
+  };
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const row = listRef.current?.querySelector<HTMLElement>('[data-current-patch="true"]');
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [currentName, category]);
+
+  // Na tela moderna a lista só existe na página Patches: já abre com foco,
+  // para as setas funcionarem sem clicar.
+  const focusListOnOpen = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node;
+    if (node && skin) node.focus({ preventScroll: true });
+  }, [skin]);
 
   const setNormalized = (name: string, value: number) => {
     void onChange(name, Math.max(0, Math.min(1, value)));
@@ -401,33 +483,70 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
             + Pasta
           </button>
         </div>
-        <div className="rounded px-2 py-1 text-[10px] font-semibold" style={{ background: 'rgba(10,132,255,0.16)', color: '#9CC7FF' }}>
-          {currentName}
+        <div className={skin ? 'hidden' : 'flex items-center gap-1'}>
+          <button type="button" aria-label="Patch anterior" title="Patch anterior" disabled={busy} onClick={() => stepPreset(-1)} className="rounded px-1.5 py-1 text-[10px]" style={{ background: 'rgba(255,255,255,0.05)', color: '#C6C6CB', border: '1px solid #3A3A3C' }}>◀</button>
+          <button type="button" aria-label="Próximo patch" title="Próximo patch" disabled={busy} onClick={() => stepPreset(1)} className="rounded px-1.5 py-1 text-[10px]" style={{ background: 'rgba(255,255,255,0.05)', color: '#C6C6CB', border: '1px solid #3A3A3C' }}>▶</button>
+          <div className="min-w-0 flex-1 truncate rounded px-2 py-1 text-[10px] font-semibold" style={{ background: 'rgba(10,132,255,0.16)', color: '#9CC7FF' }}>
+            {currentName}
+          </div>
         </div>
         <input
           value={presetQuery}
           onChange={(event) => setPresetQuery(event.target.value)}
+          onKeyDown={onListKeyDown}
           placeholder="Buscar patch…"
           className="hw-inset px-2 py-1 text-[10px] text-white"
           aria-label="Buscar patch do Synth2"
         />
         <select
-          value={collection}
-          onChange={(event) => setCollection(event.target.value)}
+          value={category}
+          onChange={(event) => setCategory(event.target.value)}
           className="hw-inset px-2 py-1 text-[10px] text-white"
-          aria-label="Pasta do patch"
+          aria-label="Categoria do patch"
         >
-          {collections.map((name) => <option key={name} value={name}>{name}</option>)}
+          <option value="Todas">Todas as categorias ({inCollection.length})</option>
+          {inCollection.some((preset) => preset.favorite) && <option value="Favoritos">★ Favoritos</option>}
+          {SYNTH2_CATEGORIES.filter((name) => categoryCounts.has(name)).map((name) => (
+            <option key={name} value={name}>{name} ({categoryCounts.get(name)})</option>
+          ))}
         </select>
-        <div className="max-h-[310px] overflow-y-auto rounded" style={{ background: 'rgba(0,0,0,0.18)' }}>
+        {collections.length > 2 && (
+          <select
+            value={collection}
+            onChange={(event) => setCollection(event.target.value)}
+            className="hw-inset px-2 py-1 text-[10px] text-white"
+            aria-label="Pasta do patch"
+          >
+            {collections.map((name) => <option key={name} value={name}>{name === 'Todas' ? 'Todas as pastas' : name}</option>)}
+          </select>
+        )}
+        <div
+          ref={focusListOnOpen}
+          tabIndex={0}
+          onKeyDown={onListKeyDown}
+          aria-label="Lista de patches (setas ↑ ↓ trocam o patch)"
+          className="max-h-[310px] overflow-y-auto rounded outline-none"
+          style={{ background: 'rgba(0,0,0,0.18)' }}
+        >
           {visiblePresets.length === 0 && (
             <p className="p-2 text-[9px]" style={{ color: '#8E8E93' }}>
               Nenhum patch .sy1. Use “Importar” ou “+ Pasta”.
             </p>
           )}
-          {visiblePresets.map((preset) => (
+          {presetGroups.map((group) => (
+            <React.Fragment key={group.title ?? 'lista'}>
+              {group.title && (
+                <div
+                  className="sticky top-0 z-[1] px-1.5 py-1 text-[9px] font-semibold uppercase tracking-wider"
+                  style={{ background: '#1C1C1E', color: '#FF9F0A', borderBottom: '1px solid #2C2C2E' }}
+                >
+                  {group.title} <span style={{ color: '#636366' }}>{group.items.length}</span>
+                </div>
+              )}
+              {group.items.map((preset) => (
             <div
               key={preset.id}
+              data-current-patch={preset.name === currentName && group.title !== '★ Favoritos' ? 'true' : undefined}
               className="group flex items-center gap-1 border-b px-1.5 py-1 text-[10px]"
               style={{ borderColor: '#2C2C2E' }}
             >
@@ -452,6 +571,8 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
               </button>
               {preset.readOnly && <span className="text-[8px]" style={{ color: '#636366' }} title="Pasta externa (somente leitura)">🔒</span>}
             </div>
+              ))}
+            </React.Fragment>
           ))}
         </div>
 
@@ -489,6 +610,11 @@ export const Synth2Panel: React.FC<Synth2PanelProps> = ({
         paramOf={paramOf}
         setNormalized={setNormalized}
         browser={browser}
+        currentName={currentName}
+        currentCategory={currentName === 'INIT' ? undefined : synth2Category(currentName)}
+        onPrev={() => stepPreset(-1)}
+        onNext={() => stepPreset(1)}
+        busy={busy}
         onNote={onNote}
         activeNotes={activeNotes}
       />

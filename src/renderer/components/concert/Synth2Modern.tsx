@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { EngineParameter as EngineParam } from '@shared/engine-protocol';
 import { Knob } from './native-controls';
-import { PiFader, PiHSlider, PiPanel, PiShell, PiTabBar, type PiPage } from './instrument-ui';
+import { INSTRUMENT_PHOTOS, PiFader, PiHSlider, PiHeroArt, PiPanel, PiPhoto, PiShell, PiTabBar, type PiPage } from './instrument-ui';
 import { SYNTH2_SECTIONS, type Synth2Control } from './synth2Params';
 
 /**
@@ -14,6 +14,11 @@ interface Synth2ModernProps {
   paramOf: (name: string) => EngineParam | undefined;
   setNormalized: (name: string, value: number) => void;
   browser: React.ReactNode;
+  currentName?: string;
+  currentCategory?: string;
+  onPrev?: () => void;
+  onNext?: () => void;
+  busy?: boolean;
   learnBanner?: React.ReactNode;
   onNote?: (note: number, on: boolean) => void;
   activeNotes?: Set<number>;
@@ -39,7 +44,7 @@ const WaveIcon: React.FC<{ wave: string }> = ({ wave }) => (
   </svg>
 );
 
-export const Synth2Modern: React.FC<Synth2ModernProps> = ({ paramOf, setNormalized, browser, learnBanner, onNote, activeNotes }) => {
+export const Synth2Modern: React.FC<Synth2ModernProps> = ({ paramOf, setNormalized, browser, currentName, currentCategory, onPrev, onNext, busy, learnBanner, onNote, activeNotes }) => {
   const [page, setPage] = useState('main');
   const [tab, setTab] = useState('main');
 
@@ -276,9 +281,18 @@ export const Synth2Modern: React.FC<Synth2ModernProps> = ({ paramOf, setNormaliz
 
   return (
     <PiShell pages={pages} page={page} onPage={setPage} onNote={onNote} activeNotes={activeNotes}>
+      <div className="flex h-full min-h-0 flex-col">
       {learnBanner}
+      {onPrev && onNext && (
+        <div className="mb-2 flex items-center gap-2 px-1">
+          <button type="button" className="pi-seg" aria-label="Patch anterior" title="Patch anterior" disabled={busy} onClick={onPrev}>◀</button>
+          <button type="button" className="pi-seg" aria-label="Próximo patch" title="Próximo patch" disabled={busy} onClick={onNext}>▶</button>
+          <span className="ml-2 min-w-0 truncate text-[14px] font-semibold" style={{ color: '#ececee' }}>{currentName}</span>
+          {currentCategory && <span className="pi-note">{currentCategory}</span>}
+        </div>
+      )}
       {page === 'main' && (
-        <div className="flex h-full flex-col gap-2.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5">
           <div className="min-h-0 flex-1 overflow-auto">
             {tab === 'main' ? mainTab : tab === 'mod' ? modTab : fxTab}
           </div>
@@ -289,7 +303,14 @@ export const Synth2Modern: React.FC<Synth2ModernProps> = ({ paramOf, setNormaliz
           />
         </div>
       )}
-      {page === 'patches' && <div className="pi-synth2-browser max-w-[420px]">{browser}</div>}
+      {page === 'patches' && (
+        <div className="flex min-h-0 flex-1 gap-2.5">
+          <div className="pi-synth2-browser min-h-0 w-[420px] max-w-[45%] shrink-0 overflow-auto">{browser}</div>
+          <PiHeroArt className="min-h-[240px] min-w-0 flex-1">
+            <PiPhoto src={INSTRUMENT_PHOTOS.synth2} />
+          </PiHeroArt>
+        </div>
+      )}
       {page === 'info' && (
         <PiPanel title="Sobre o Preseter Synth2" className="max-w-[720px]">
           <p className="text-[12px] leading-relaxed" style={{ color: '#b5b5b8' }}>
@@ -300,6 +321,7 @@ export const Synth2Modern: React.FC<Synth2ModernProps> = ({ paramOf, setNormaliz
           </p>
         </PiPanel>
       )}
+      </div>
     </PiShell>
   );
 };
