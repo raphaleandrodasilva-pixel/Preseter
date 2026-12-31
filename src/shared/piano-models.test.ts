@@ -4,8 +4,8 @@ import { PIANO_MODELS, resolvePianoLibraries } from './piano-models';
 import catalog from '../../store/store-catalog.json';
 
 describe('modelos do Preseter Piano', () => {
-  it('tem os cinco modelos na ordem do motor, todos com item na Loja', () => {
-    expect(PIANO_MODELS.map((model) => model.short)).toEqual(['Grand', 'Steinway', 'C3', 'Upright', 'CP80']);
+  it('tem os quatro modelos na ordem do motor, todos com item na Loja', () => {
+    expect(PIANO_MODELS.map((model) => model.short)).toEqual(['Grand', 'Steinway', 'C3', 'Upright']);
     const ids = new Set((catalog as { items: Array<{ id: string }> }).items.map((item) => item.id));
     for (const model of PIANO_MODELS) expect(ids.has(model.storeId)).toBe(true);
   });
@@ -14,7 +14,7 @@ describe('modelos do Preseter Piano', () => {
     const sounds = '/sons';
     const existing = new Set([path.join(sounds, 'Splendid/SplendidGrandPiano-master/Splendid Grand Piano.sfz')]);
     const paths = resolvePianoLibraries(sounds, (file) => existing.has(file), path.join);
-    expect(paths).toHaveLength(5);
+    expect(paths).toHaveLength(4);
     expect(paths[1]).toBe(path.join(sounds, 'Splendid/SplendidGrandPiano-master/Splendid Grand Piano.sfz'));
     // Nenhum existe: o caminho padrão (o motor avisa "baixe na Loja").
     expect(paths[0]).toBe(path.join(sounds, 'Salamander/SalamanderGrandPiano-master/Salamander Grand Piano V3.sfz'));

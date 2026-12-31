@@ -25,8 +25,8 @@ struct PianoModel
     const char* name;
     int ccString, ccKeyOff, ccPedal;
     float trimDb;
-    /** Sensibilidade ao toque fixa (0..1) ou −1 para usar a do arquivo. Splendid,
-        Headroom e CP80 só ligam a sensibilidade por CC no Sforzando. */
+    /** Sensibilidade ao toque fixa (0..1) ou −1 para usar a do arquivo. Splendid e
+        Headroom só ligam a sensibilidade por CC no Sforzando. */
     float velTrack;
     /** Peso do "Dynamic Range": bibliotecas normalizadas (todas as camadas no
         mesmo nível) precisam de mais para soar com a dinâmica do Salamander. */
@@ -45,7 +45,6 @@ constexpr PianoModel kModels[PianoProcessor::kModelCount] = {
     { "Cauda · Steinway",   70, -1, -1, -7.0f, 1.0f, 2.85f, 0.0f, 0.0f, 0.0f },
     { "Cauda · C3",         -1, -1, -1, -2.5f, 1.0f, 2.5f, 1.5f, 3000.0f, 40.0f },
     { "Armário",            -1, -1, -1, -6.0f, 1.0f, 2.5f, 0.0f, 0.0f, 0.0f, 13000.0f },
-    { "Elétrico · CP80",    -1, -1, -1, -11.5f, 1.0f, 2.85f, 0.0f, 0.0f, 0.0f },
 };
 
 /** Divisões do delay em semínimas: 1/16, 1/8T, 1/8, 1/8., 1/4T, 1/4, 1/4., 1/2. */

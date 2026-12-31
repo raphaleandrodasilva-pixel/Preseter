@@ -10,7 +10,7 @@ import organPhoto from '../../assets/instruments/organ.jpg';
 import pianoC5Photo from '../../assets/instruments/piano-c5.jpg';
 import pianoC3Photo from '../../assets/instruments/piano-c3.jpg';
 import pianoUprightPhoto from '../../assets/instruments/piano-upright.jpg';
-import pianoCp80Photo from '../../assets/instruments/piano-cp80.jpg';
+import drumsPhoto from '../../assets/instruments/drums.jpg';
 
 /** Fotos dos instrumentos (recortadas de docs/Virtual Instrument Plugin Showcase.png). */
 export const INSTRUMENT_PHOTOS = {
@@ -18,9 +18,9 @@ export const INSTRUMENT_PHOTOS = {
   pianoC5: pianoC5Photo,
   pianoC3: pianoC3Photo,
   pianoUpright: pianoUprightPhoto,
-  pianoCp80: pianoCp80Photo,
   electricPiano: electricPianoPhoto,
   organ: organPhoto,
+  drums: drumsPhoto,
 } as const;
 
 /** Foto de cada modelo do Preseter Piano (mesma ordem do parâmetro "Piano Model"). */
@@ -29,7 +29,6 @@ export const PIANO_MODEL_PHOTOS = [
   pianoC5Photo,
   pianoC3Photo,
   pianoUprightPhoto,
-  pianoCp80Photo,
 ] as const;
 
 /** Foto do instrumento cobrindo o quadro, com vinheta escura nas bordas. */

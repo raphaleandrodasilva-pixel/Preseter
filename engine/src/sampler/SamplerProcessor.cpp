@@ -85,7 +85,7 @@ public:
     float getDefaultValue() const override
     {
         if (polyphonic)
-            return 0.6f; // 64 vozes
+            return 2.0f / 3.0f; // 64 vozes
         return juce::jlimit (0.0f, 1.0f, (defaultValue - minValue) / (maxValue - minValue));
     }
 
@@ -135,10 +135,10 @@ public:
     bool isDiscrete() const override { return polyphonic; }
 
 private:
-    static constexpr int kVoiceChoices = 6;
+    static constexpr int kVoiceChoices = 4;
     static int voiceChoice (int index)
     {
-        static const int choices[kVoiceChoices] = { 8, 16, 32, 64, 128, 256 };
+        static const int choices[kVoiceChoices] = { 16, 32, 64, 128 };
         return choices[juce::jlimit (0, kVoiceChoices - 1, index)];
     }
 
@@ -276,7 +276,7 @@ SamplerProcessor::SamplerProcessor()
     add (ParamIndex::velocity, "Velocity", 0.0f, 1.0f, 1.0f, "");
     add (ParamIndex::transpose, "Transpose", -24.0f, 24.0f, 0.0f, "st");
     add (ParamIndex::fineTune, "Fine tune", -100.0f, 100.0f, 0.0f, "ct");
-    add (ParamIndex::polyphony, "Vozes", 8.0f, 256.0f, 64.0f, "", true);
+    add (ParamIndex::polyphony, "Vozes", 16.0f, 128.0f, 64.0f, "", true);
     add (ParamIndex::outputGain, "Ganho", kMinDb, kMaxDb, 0.0f, "dB");
 
     voices.resize ((size_t) (kMaxPolyphony + kStealTail));
@@ -479,6 +479,56 @@ void SamplerProcessor::syncParameters()
     maxVoices.store (juce::jlimit (1, kMaxPolyphony, juce::roundToInt (values[ParamIndex::polyphony].load())));
 }
 
+int SamplerProcessor::pickStealVictim() const noexcept
+{
+    // Quem perde a voz, nesta ordem: já em release (tecla e pedal soltos),
+    // depois a que só o pedal segura, por último a tecla segurada. Empate: a mais antiga.
+    const auto rank = [] (const Voice& voice)
+    {
+        if (voice.envelope.stage == Envelope::Stage::release)
+            return 0;
+        return voice.sustained ? 1 : 2;
+    };
+
+    int victim = -1;
+    for (int i = 0; i < (int) voices.size(); ++i)
+    {
+        const auto& voice = voices[(size_t) i];
+        if (! voice.active || voice.stolen)
+            continue;
+        if (victim < 0)
+        {
+            victim = i;
+            continue;
+        }
+        const auto& best = voices[(size_t) victim];
+        const int r = rank (voice), rb = rank (best);
+        if (r < rb || (r == rb && voice.order < best.order))
+            victim = i;
+    }
+    return victim;
+}
+
+int SamplerProcessor::shedVoices (int count) noexcept
+{
+    // Só na thread de áudio (o SGM chama entre os blocos das partes).
+    int shed = 0;
+    while (shed < count)
+    {
+        const int victim = pickStealVictim();
+        if (victim < 0)
+            break;
+        auto& voice = voices[(size_t) victim];
+        voice.stolen = true;
+        voice.sustained = false;
+        voice.envelope.fastRelease (kStealFadeSeconds, currentSampleRate);
+        ++shed;
+    }
+    if (shed > 0)
+        activeVoices.store (juce::jmax (0, activeVoices.load() - shed));
+    return shed;
+}
+
 int SamplerProcessor::findFreeVoice()
 {
     // Roubo de voz (P0, roteiro 2.2): a voz roubada não é cortada seca (clique);
@@ -504,34 +554,7 @@ int SamplerProcessor::findFreeVoice()
     if (playing < limit && firstFree >= 0)
         return firstFree;
 
-    // Quem perde a voz, nesta ordem: já em release (tecla e pedal soltos),
-    // depois a que só o pedal segura, por último a tecla segurada. Empate: a mais antiga.
-    const auto rank = [] (const Voice& voice)
-    {
-        if (voice.envelope.stage == Envelope::Stage::release)
-            return 0;
-        return voice.sustained ? 1 : 2;
-    };
-
-    int victim = -1;
-    if (playing >= limit)
-    {
-        for (int i = 0; i < (int) voices.size(); ++i)
-        {
-            const auto& voice = voices[(size_t) i];
-            if (! voice.active || voice.stolen)
-                continue;
-            if (victim < 0)
-            {
-                victim = i;
-                continue;
-            }
-            const auto& best = voices[(size_t) victim];
-            const int r = rank (voice), rb = rank (best);
-            if (r < rb || (r == rb && voice.order < best.order))
-                victim = i;
-        }
-    }
+    const int victim = playing >= limit ? pickStealVictim() : -1;
 
     if (victim >= 0)
     {
@@ -1154,7 +1177,8 @@ void SamplerProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::Midi
             }
         }
 
-        if (voice.active)
+        // A voz roubada (fade de 5 ms) já não conta para a polifonia.
+        if (voice.active && ! voice.stolen)
             ++active;
     }
 

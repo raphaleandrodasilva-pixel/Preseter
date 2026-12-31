@@ -73,6 +73,13 @@ public:
     void setMasterClock (const MasterClock* clockToUse) noexcept { masterClock = clockToUse; }
 
     static constexpr int kPartCount = 4;
+    /** Polifonia total do SGM e o mínimo garantido a cada parte. */
+    static constexpr int kMaxTotalVoices = 64;
+    static constexpr int kMinPartVoices = 8;
+    /** Libera vozes da parte maior quando o total passa de kMaxTotalVoices (thread de áudio). */
+    void enforceVoiceCeiling() noexcept;
+    /** Cutoff (normalizado) abaixo do qual o programa "tem filtro" e o CC1 o abre. */
+    static constexpr float kFilterModThreshold = 0.97f;
     static constexpr int kSoundParamCount = (int) sampler::sgmParamCount;
 
 private:
@@ -249,6 +256,8 @@ private:
     std::atomic<bool> loaded { false };
     double currentSampleRate = 44100.0;
     float modWheel = 0.0f;
+    /** CC1 suavizado (~30 ms) para o filtro abrir sem degraus. */
+    float modWheelSmoothed = 0.0f;
     double freeBeat = 0.0;
     const MasterClock* masterClock = nullptr;
     juce::MidiBuffer arpInput;

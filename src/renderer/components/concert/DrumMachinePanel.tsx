@@ -19,6 +19,8 @@ interface DrumMachinePanelProps {
   /** Play/Stop do concert, para o botão de transporte da janela. */
   isPlaying?: boolean;
   onToggleTransport?: () => void;
+  /** Foto da bateria no topo (tema novo das janelas). */
+  photo?: string;
 }
 
 type StepsPerBar = 8 | 12 | 16 | 32;
@@ -169,6 +171,7 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
   layerId,
   isPlaying = false,
   onToggleTransport,
+  photo,
 }) => {
   const [pattern, setPattern] = useState<UiPattern>(() => patternFromInfo(null));
   const [enabled, setEnabled] = useState(false);
@@ -564,190 +567,199 @@ export const DrumMachinePanel: React.FC<DrumMachinePanelProps> = ({
 
   return (
     <div className="space-y-3">
-      <section className="hw-inset p-3">
-        <div className="hw-label mb-2">Sequenciador</div>
-        <div className="flex flex-wrap items-end gap-4">
-          <button
-            type="button"
-            className="px-3 py-1 text-[11px]"
-            aria-label={isPlaying ? 'Parar' : 'Tocar'}
-            disabled={!onToggleTransport}
-            onClick={toggleTransport}
-            style={{
-              background: isPlaying ? '#FF453A' : '#30D158',
-              color: '#FFFFFF',
-              border: '1px solid #3A3A3C',
-              borderRadius: 6,
-              opacity: onToggleTransport ? 1 : 0.5,
-            }}
-          >
-            {isPlaying ? '■ Parar' : '▶ Tocar'}
-          </button>
-
-          <button
-            type="button"
-            className="hw-button px-3 py-1 text-[11px]"
-            aria-pressed={enabled}
-            aria-label={`Sequenciador ${enabled ? 'ligado' : 'desligado'}`}
-            onClick={toggleEnabled}
-            style={{
-              background: enabled ? '#0A84FF' : '#2C2C2E',
-              color: enabled ? '#FFFFFF' : '#EDEDEF',
-              border: '1px solid #3A3A3C',
-              borderRadius: 6,
-            }}
-          >
-            {enabled ? 'Ligado' : 'Desligado'}
-          </button>
-
-          <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            Resolução
-            <select
-              aria-label="Resolução"
-              value={pattern.stepsPerBar}
-              onChange={(event) => changeStepsPerBar(Number(event.target.value) as StepsPerBar)}
-              className="rounded px-2 py-1 text-[11px]"
-              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
-            >
-              {[8, 12, 16, 32].map((steps) => (
-                <option key={steps} value={steps}>{steps} passos</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            Compassos
-            <select
-              aria-label="Compassos"
-              value={pattern.bars}
-              onChange={(event) => changeBars(Number(event.target.value) as Bars)}
-              className="rounded px-2 py-1 text-[11px]"
-              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
-            >
-              {[1, 2, 4].map((bars) => (
-                <option key={bars} value={bars}>{bars}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex min-w-[140px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            Padrão de fábrica
-            <select
-              aria-label="Padrão de fábrica"
-              value={selectedFactory}
-              onChange={(event) => loadFactory(event.target.value)}
-              className="rounded px-2 py-1 text-[11px]"
-              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
-            >
-              <option value="">Personalizado</option>
-              {FACTORY_DRUM_PATTERNS.map((factory) => (
-                <option key={factory.id} value={factory.id}>{factory.name}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex min-w-[150px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            <span>Swing · <EditableValue ariaLabel="Swing" display={`${Math.round(pattern.swing)}%`} /></span>
-            <input
-              aria-label="Swing"
-              type="range"
-              min={0}
-              max={75}
-              step={1}
-              value={pattern.swing}
-              data-default={0}
-              onChange={(event) => {
-                markCustom();
-                const value = Number(event.target.value);
-                const next = { ...pattern, swing: value };
-                setPattern(next);
-                queuePattern(next);
+      <div className="flex items-stretch gap-3">
+        <section className="hw-inset min-w-0 flex-1 p-3">
+          <div className="hw-label mb-2">Sequenciador</div>
+          <div className="flex flex-wrap items-end gap-4">
+            <button
+              type="button"
+              className="px-3 py-1 text-[11px]"
+              aria-label={isPlaying ? 'Parar' : 'Tocar'}
+              disabled={!onToggleTransport}
+              onClick={toggleTransport}
+              style={{
+                background: isPlaying ? '#FF453A' : '#30D158',
+                color: '#FFFFFF',
+                border: '1px solid #3A3A3C',
+                borderRadius: 6,
+                opacity: onToggleTransport ? 1 : 0.5,
               }}
-            />
-          </label>
+            >
+              {isPlaying ? '■ Parar' : '▶ Tocar'}
+            </button>
 
-          <label className="flex min-w-[150px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            <span>Volume geral · <EditableValue ariaLabel="Volume geral" display={dbLabel(gainDb)} editText={String(gainDb)} /></span>
-            <input
-              aria-label="Volume geral"
-              type="range"
-              min={-60}
-              max={12}
-              step={1}
-              value={gainDb}
-              data-default={0}
-              onChange={(event) => queueGain(Number(event.target.value))}
-            />
-          </label>
+            <button
+              type="button"
+              className="hw-button px-3 py-1 text-[11px]"
+              aria-pressed={enabled}
+              aria-label={`Sequenciador ${enabled ? 'ligado' : 'desligado'}`}
+              onClick={toggleEnabled}
+              style={{
+                background: enabled ? '#0A84FF' : '#2C2C2E',
+                color: enabled ? '#FFFFFF' : '#EDEDEF',
+                border: '1px solid #3A3A3C',
+                borderRadius: 6,
+              }}
+            >
+              {enabled ? 'Ligado' : 'Desligado'}
+            </button>
 
-          <button
-            type="button"
-            className="px-3 py-1 text-[11px]"
-            onClick={clearPattern}
-            style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C', borderRadius: 6 }}
-          >
-            Limpar padrão
-          </button>
+            <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              Resolução
+              <select
+                aria-label="Resolução"
+                value={pattern.stepsPerBar}
+                onChange={(event) => changeStepsPerBar(Number(event.target.value) as StepsPerBar)}
+                className="rounded px-2 py-1 text-[11px]"
+                style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
+              >
+                {[8, 12, 16, 32].map((steps) => (
+                  <option key={steps} value={steps}>{steps} passos</option>
+                ))}
+              </select>
+            </label>
 
-          <span className="ml-auto max-w-[420px] truncate text-[10px]" style={{ color: error ? '#FF8A8A' : '#8E8E93' }}>
-            {error ?? notice ?? (kit || `${pattern.stepsPerBar} passos × ${pattern.bars} compasso(s)`)}
-          </span>
-        </div>
+            <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              Compassos
+              <select
+                aria-label="Compassos"
+                value={pattern.bars}
+                onChange={(event) => changeBars(Number(event.target.value) as Bars)}
+                className="rounded px-2 py-1 text-[11px]"
+                style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
+              >
+                {[1, 2, 4].map((bars) => (
+                  <option key={bars} value={bars}>{bars}</option>
+                ))}
+              </select>
+            </label>
 
-        <div className="mt-3 flex flex-wrap items-end gap-3 border-t pt-3" style={{ borderColor: '#2C2C2E' }}>
-          <span className="min-w-0 flex-1 truncate text-[10px]" title={kitPath || kit} style={{ color: '#9A9AA0' }}>
-            <span className="hw-label mr-2">Kit</span>
-            {kit || 'Nenhum kit carregado'}
-          </span>
-          <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            Banco
-            <NumberField
-              aria-label="Banco do kit"
-              min={0}
-              max={128}
-              value={kitBank}
-              onCommit={(value) => setKitBank(Math.max(0, Math.min(128, value)))}
-              className="w-[64px] rounded px-2 py-1 text-[11px]"
-              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
-            Programa
-            <NumberField
-              aria-label="Programa do kit"
-              min={0}
-              max={127}
-              value={kitProgram}
-              onCommit={(value) => setKitProgram(Math.max(0, Math.min(127, value)))}
-              className="w-[64px] rounded px-2 py-1 text-[11px]"
-              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
-            />
-          </label>
-          <button
-            type="button"
-            className="px-3 py-1 text-[11px]"
-            onClick={() => void applyKitProgram()}
-            disabled={sampleBusy || !kitPath}
-            style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C', borderRadius: 6, opacity: kitPath ? 1 : 0.5 }}
-          >
-            Aplicar
-          </button>
-          <button
-            type="button"
-            className="hw-button px-3 py-1 text-[11px]"
-            onClick={() => void pickKit()}
-            disabled={sampleBusy}
-          >
-            Trocar kit (SF2/SFZ)…
-          </button>
-        </div>
+            <label className="flex min-w-[140px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              Padrão de fábrica
+              <select
+                aria-label="Padrão de fábrica"
+                value={selectedFactory}
+                onChange={(event) => loadFactory(event.target.value)}
+                className="rounded px-2 py-1 text-[11px]"
+                style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
+              >
+                <option value="">Personalizado</option>
+                {FACTORY_DRUM_PATTERNS.map((factory) => (
+                  <option key={factory.id} value={factory.id}>{factory.name}</option>
+                ))}
+              </select>
+            </label>
 
-        {factoryPattern && (
-          <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
-            {factoryPattern.description}
-          </p>
+            <label className="flex min-w-[150px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              <span>Swing · <EditableValue ariaLabel="Swing" display={`${Math.round(pattern.swing)}%`} /></span>
+              <input
+                aria-label="Swing"
+                type="range"
+                min={0}
+                max={75}
+                step={1}
+                value={pattern.swing}
+                data-default={0}
+                onChange={(event) => {
+                  markCustom();
+                  const value = Number(event.target.value);
+                  const next = { ...pattern, swing: value };
+                  setPattern(next);
+                  queuePattern(next);
+                }}
+              />
+            </label>
+
+            <label className="flex min-w-[150px] flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              <span>Volume geral · <EditableValue ariaLabel="Volume geral" display={dbLabel(gainDb)} editText={String(gainDb)} /></span>
+              <input
+                aria-label="Volume geral"
+                type="range"
+                min={-60}
+                max={12}
+                step={1}
+                value={gainDb}
+                data-default={0}
+                onChange={(event) => queueGain(Number(event.target.value))}
+              />
+            </label>
+
+            <button
+              type="button"
+              className="px-3 py-1 text-[11px]"
+              onClick={clearPattern}
+              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C', borderRadius: 6 }}
+            >
+              Limpar padrão
+            </button>
+
+            <span className="ml-auto max-w-[420px] truncate text-[10px]" style={{ color: error ? '#FF8A8A' : '#8E8E93' }}>
+              {error ?? notice ?? (kit || `${pattern.stepsPerBar} passos × ${pattern.bars} compasso(s)`)}
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-end gap-3 border-t pt-3" style={{ borderColor: '#2C2C2E' }}>
+            <span className="min-w-0 flex-1 truncate text-[10px]" title={kitPath || kit} style={{ color: '#9A9AA0' }}>
+              <span className="hw-label mr-2">Kit</span>
+              {kit || 'Nenhum kit carregado'}
+            </span>
+            <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              Banco
+              <NumberField
+                aria-label="Banco do kit"
+                min={0}
+                max={128}
+                value={kitBank}
+                onCommit={(value) => setKitBank(Math.max(0, Math.min(128, value)))}
+                className="w-[64px] rounded px-2 py-1 text-[11px]"
+                style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[10px]" style={{ color: '#9A9AA0' }}>
+              Programa
+              <NumberField
+                aria-label="Programa do kit"
+                min={0}
+                max={127}
+                value={kitProgram}
+                onCommit={(value) => setKitProgram(Math.max(0, Math.min(127, value)))}
+                className="w-[64px] rounded px-2 py-1 text-[11px]"
+                style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C' }}
+              />
+            </label>
+            <button
+              type="button"
+              className="px-3 py-1 text-[11px]"
+              onClick={() => void applyKitProgram()}
+              disabled={sampleBusy || !kitPath}
+              style={{ background: '#2C2C2E', color: '#EDEDEF', border: '1px solid #3A3A3C', borderRadius: 6, opacity: kitPath ? 1 : 0.5 }}
+            >
+              Aplicar
+            </button>
+            <button
+              type="button"
+              className="hw-button px-3 py-1 text-[11px]"
+              onClick={() => void pickKit()}
+              disabled={sampleBusy}
+            >
+              Trocar kit (SF2/SFZ)…
+            </button>
+          </div>
+
+          {factoryPattern && (
+            <p className="mt-2 text-[9px]" style={{ color: '#8E8E93' }}>
+              {factoryPattern.description}
+            </p>
+          )}
+        </section>
+        {photo && (
+          // Foto ao lado do sequenciador: não empurra a grade das peças para baixo.
+          <div className="relative w-[280px] shrink-0 overflow-hidden rounded-lg" aria-hidden="true" style={{ background: '#151517' }}>
+            <img src={photo} alt="" draggable={false} className="absolute inset-0 h-full w-full select-none object-cover" style={{ objectPosition: '50% 55%' }} />
+            <div className="pi-photo-vignette pointer-events-none absolute inset-0" />
+          </div>
         )}
-      </section>
+      </div>
 
       <section className="hw-inset p-3">
         <div className="mb-2 flex items-center justify-between">

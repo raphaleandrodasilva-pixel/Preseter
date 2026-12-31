@@ -36,6 +36,8 @@ public:
     WurliProcessor& operator= (const WurliProcessor&) = delete;
 
     void prepare (double sampleRate, int maxBlock);
+    /** Cala as vozes em 5 ms (seguro na thread de áudio; `reset` não é: roda 0,6 s de warm-up). */
+    void silence();
     void reset();
     void setParameters (const WurliParameters& parameters);
     void process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);

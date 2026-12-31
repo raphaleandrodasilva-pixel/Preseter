@@ -92,6 +92,15 @@ pub unsafe extern "C" fn ow_all_notes_off(handle: *mut OwEngine) {
     }
 }
 
+/// Cala todas as vozes em 5 ms, sem reacomodar o circuito (leve o bastante
+/// para a thread de áudio, ao contrário de `ow_reset`, que roda o warm-up).
+#[no_mangle]
+pub unsafe extern "C" fn ow_all_sound_off(handle: *mut OwEngine) {
+    if let Some(state) = handle.as_mut() {
+        state.engine.all_sound_off();
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn ow_set_volume(handle: *mut OwEngine, value: f64) {
     if let Some(state) = handle.as_mut() {

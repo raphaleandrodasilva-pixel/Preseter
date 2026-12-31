@@ -240,7 +240,7 @@ describe.skipIf(!ENABLED)('motor (integração)', () => {
     let info = await engine.request('pianoLibrary', { layerId: 'piano' });
     expect(info.pianoModel).toBe(0);
 
-    await engine.request('setParam', { layerId: 'piano', index: indexOf(params, 'Piano Model'), value: 0.25 });
+    await engine.request('setParam', { layerId: 'piano', index: indexOf(params, 'Piano Model'), value: 1 / 3 });
     await engine.request('setParam', { layerId: 'piano', index: indexOf(params, 'Reverb On'), value: 1 });
     await new Promise((resolve) => setTimeout(resolve, 300));
     info = await engine.request('pianoLibrary', { layerId: 'piano', waitMs: 60_000 }, 70_000);
@@ -256,7 +256,7 @@ describe.skipIf(!ENABLED)('motor (integração)', () => {
     }, 120_000);
     await engine.request('setState', { layerId: 'piano2', data: state.data });
     params = await paramsOf(engine, 'piano2');
-    expect(value(params, 'Piano Model')).toBeCloseTo(0.25, 3);
+    expect(value(params, 'Piano Model')).toBeCloseTo(1 / 3, 3);
     expect(value(params, 'Reverb On')).toBe(1);
     info = await engine.request('pianoLibrary', { layerId: 'piano2', waitMs: 60_000 }, 70_000);
     expect(info.pianoModel).toBe(1);
@@ -269,7 +269,7 @@ describe.skipIf(!ENABLED)('motor (integração)', () => {
     await engine.request('setProgram', { layerId: 'piano2', index: 0 });
     params = await paramsOf(engine, 'piano2');
     for (const name of ['Comp On', 'EQ On', 'Mod On', 'Delay On', 'Reverb On']) expect(value(params, name), name).toBe(0);
-    expect(value(params, 'Piano Model')).toBeCloseTo(0.25, 3);
+    expect(value(params, 'Piano Model')).toBeCloseTo(1 / 3, 3);
     await engine.request('unload', { layerId: 'piano' });
     await engine.request('unload', { layerId: 'piano2' });
   }, 300_000);

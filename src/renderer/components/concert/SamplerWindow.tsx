@@ -61,7 +61,8 @@ interface SamplerWindowProps {
 }
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const POLYPHONY_CHOICES = [8, 16, 32, 64, 128, 256];
+/** Mesma ordem do parâmetro "Vozes" do motor (16..128). */
+const POLYPHONY_CHOICES = [16, 32, 64, 128];
 const noteName = (note: number) => `${NOTE_NAMES[note % 12]}${Math.floor(note / 12) - 1}`;
 const isBlack = (note: number) => [1, 3, 6, 8, 10].includes(note % 12);
 
@@ -339,9 +340,12 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
   const polyphonyParam = param('Vozes');
   const polyphonyIndex = polyphonyParam
     ? Math.round(polyphonyParam.value * (POLYPHONY_CHOICES.length - 1))
-    : POLYPHONY_CHOICES.indexOf(
-        assignment.sampler?.polyphony ?? info?.maxVoices ?? 64
-      );
+    : (() => {
+        // Valores livres (12, 24, 48 dos presets) caem na opção igual ou logo acima.
+        const voices = assignment.sampler?.polyphony ?? info?.maxVoices ?? 64;
+        const index = POLYPHONY_CHOICES.findIndex((choice) => choice >= voices);
+        return index < 0 ? POLYPHONY_CHOICES.length - 1 : index;
+      })();
   const polyphonyValue =
     POLYPHONY_CHOICES[Math.max(0, Math.min(POLYPHONY_CHOICES.length - 1, polyphonyIndex))];
 
@@ -805,7 +809,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
           <label className="flex flex-col items-center gap-1.5">
             <span className="pi-ctl-label">Polifonia</span>
             <select aria-label="Polifonia" value={polyphonyValue} onChange={(event) => void changePolyphony(Number(event.target.value))} className="pi-select !min-w-[96px]">
-              {POLYPHONY_CHOICES.map((choice) => <option key={choice} value={choice}>{choice} vozes</option>)}
+              {[...POLYPHONY_CHOICES].reverse().map((choice) => <option key={choice} value={choice}>{choice} vozes</option>)}
             </select>
             <span className="text-[10px]" style={{ color: '#9a9a9e' }}>{info?.voices ?? 0}/{polyphonyValue} em uso</span>
           </label>
@@ -1153,7 +1157,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
                         onChange={(event) => void changePolyphony(Number(event.target.value))}
                         className="pi-select w-full"
                       >
-                        {POLYPHONY_CHOICES.map((choice) => (
+                        {[...POLYPHONY_CHOICES].reverse().map((choice) => (
                           <option key={choice} value={choice}>{choice} vozes</option>
                         ))}
                       </select>
@@ -1200,7 +1204,7 @@ export const SamplerWindow: React.FC<SamplerWindowProps> = ({
                     onChange={(event) => void changePolyphony(Number(event.target.value))}
                     className="hw-inset w-full px-1 py-0.5 text-[10px] text-white outline-none"
                   >
-                    {POLYPHONY_CHOICES.map((choice) => (
+                    {[...POLYPHONY_CHOICES].reverse().map((choice) => (
                       <option key={choice} value={choice}>{choice} vozes</option>
                     ))}
                   </select>

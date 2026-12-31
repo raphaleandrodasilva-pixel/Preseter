@@ -32,7 +32,7 @@ namespace preseter::native
 class PianoProcessor final : public juce::AudioProcessor
 {
 public:
-    static constexpr int kModelCount = 5;
+    static constexpr int kModelCount = 4;
 
     PianoProcessor();
     ~PianoProcessor() override;

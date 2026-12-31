@@ -7,9 +7,12 @@ import {
 } from './sgm-performances';
 
 describe('banco de performances do Preseter SGM', () => {
-  it('tem mais de 300 performances, todas em categorias conhecidas', () => {
+  it('tem um banco curado (40 a 80 performances), todas em categorias conhecidas', () => {
     expect(SGM_PERFORMANCE_COUNT).toBe(SGM_PERFORMANCES.length);
-    expect(SGM_PERFORMANCE_COUNT).toBeGreaterThan(300);
+    expect(SGM_PERFORMANCE_COUNT).toBeGreaterThanOrEqual(40);
+    expect(SGM_PERFORMANCE_COUNT).toBeLessThanOrEqual(80);
+    const names = new Set(SGM_PERFORMANCES.map((perf) => perf.name));
+    expect(names.size).toBe(SGM_PERFORMANCES.length);
     expect(new Set(SGM_PERFORMANCE_CATEGORIES).size).toBe(SGM_PERFORMANCE_CATEGORIES.length);
     for (const perf of SGM_PERFORMANCES) {
       expect(SGM_PERFORMANCE_CATEGORIES).toContain(perf.category);

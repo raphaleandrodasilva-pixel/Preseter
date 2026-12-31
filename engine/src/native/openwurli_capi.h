@@ -16,6 +16,7 @@ void ow_note_on (OwEngine* engine, int note, float velocity);
 void ow_note_off (OwEngine* engine, int note);
 void ow_set_sustain (OwEngine* engine, int held);
 void ow_all_notes_off (OwEngine* engine);
+void ow_all_sound_off (OwEngine* engine);
 
 void ow_set_volume (OwEngine* engine, double value);
 void ow_set_tremolo_depth (OwEngine* engine, double value);

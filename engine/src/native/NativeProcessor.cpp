@@ -25,6 +25,14 @@ namespace
 constexpr double kTwoPi = 6.283185307179586;
 constexpr double kOrganRatios[9] = { 0.5, 1.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0 };
 
+/** Estúdio do órgão (processOrganStudio). */
+constexpr float kOrganSideGain = 0.5f;
+constexpr float kOrganStudioTrim = 1.0f;
+constexpr float kOrganLowShelfDb = 2.5f;
+constexpr float kOrganMudDb = -2.0f;
+constexpr float kOrganPresenceDb = 6.0f;
+constexpr float kOrganRoomGain = 0.5f;
+
 /**
  * D6: padrão de bateria em texto compacto para o XML do estado.
  * Formato: `v1;stepsPerBar;bars;swing*100;trackCount|pad,mute,level*100,steps...`
@@ -446,6 +454,7 @@ void NativeProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
     {
         // Reservado aqui para não alocar na thread de áudio.
         organScratch.setSize (1, juce::jmax (1, samplesPerBlock), false, false, true);
+        prepareOrganStudio (sampleRate, samplesPerBlock);
 
         if (setBfree != nullptr)
         {
@@ -913,7 +922,7 @@ void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             if (lastRhodesModel == 0)
                 mdaEPiano->reset();
             else if (lastRhodesModel == 1 && wurli != nullptr)
-                wurli->reset();
+                wurli->silence(); // reset() roda 0,6 s de warm-up: travava o áudio na troca
             lastRhodesModel = model;
         }
 
@@ -1061,11 +1070,18 @@ void NativeProcessor::renderBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             for (int sample = 0; sample < numSamples; ++sample)
             {
                 gain += step;
-                data[sample] = juce::jlimit (-1.0f, 1.0f, data[sample] * gain);
+                data[sample] *= gain;
             }
         }
 
         organOutputGain = targetGain;
+        processOrganStudio (buffer);
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            auto* data = buffer.getWritePointer (channel);
+            for (int sample = 0; sample < numSamples; ++sample)
+                data[sample] = juce::jlimit (-1.0f, 1.0f, data[sample]);
+        }
 
         const int midiLeslie = setBfree->takePendingLeslieMode();
         if (midiLeslie >= 0)
@@ -1229,6 +1245,95 @@ void NativeProcessor::handleAsyncUpdate()
     setParameterValue ("organ_leslie", (float) mode);
 }
 
+void NativeProcessor::prepareOrganStudio (double rate, int block)
+{
+    using Coefs = juce::dsp::IIR::Coefficients<float>;
+    const auto low = Coefs::makeLowShelf (rate, 110.0, 0.7, juce::Decibels::decibelsToGain (kOrganLowShelfDb));
+    const auto mud = Coefs::makePeakFilter (rate, 380.0, 0.8, juce::Decibels::decibelsToGain (kOrganMudDb));
+    const auto presence = Coefs::makeHighShelf (rate, 2600.0, 0.7, juce::Decibels::decibelsToGain (kOrganPresenceDb));
+    const auto air = Coefs::makeLowPass (rate, juce::jmin (13000.0, rate * 0.45), 0.707);
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        organLowShelf[(size_t) channel].coefficients = low;
+        organMudCut[(size_t) channel].coefficients = mud;
+        organPresence[(size_t) channel].coefficients = presence;
+        organAirCut[(size_t) channel].coefficients = air;
+        organLowShelf[(size_t) channel].reset();
+        organMudCut[(size_t) channel].reset();
+        organPresence[(size_t) channel].reset();
+        organAirCut[(size_t) channel].reset();
+    }
+
+    const juce::dsp::ProcessSpec spec { rate, (juce::uint32) juce::jmax (1, block), 2 };
+    organGlue.prepare (spec);
+    organGlue.setThreshold (-20.0f);
+    organGlue.setRatio (2.0f);
+    organGlue.setAttack (15.0f);
+    organGlue.setRelease (160.0f);
+
+    organRoom.setSampleRate (rate);
+    juce::Reverb::Parameters room;
+    room.roomSize = 0.55f;
+    room.damping = 0.5f;
+    room.wetLevel = 1.0f;
+    room.dryLevel = 0.0f;
+    room.width = 1.0f;
+    organRoom.setParameters (room);
+    organRoom.reset();
+    organRoomBuffer.setSize (2, juce::jmax (1, block) * 2, false, false, true);
+    organRoomMix.reset (rate, 0.05);
+    organRoomMix.setCurrentAndTargetValue (parameter ("organ_reverb"));
+}
+
+void NativeProcessor::processOrganStudio (juce::AudioBuffer<float>& buffer) noexcept
+{
+    const int numSamples = buffer.getNumSamples();
+    if (buffer.getNumChannels() < 2 || numSamples <= 0)
+        return;
+    auto* left = buffer.getWritePointer (0);
+    auto* right = buffer.getWritePointer (1);
+
+    // Centro cheio: os lados da Leslie voltam para perto do centro.
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float mid = 0.5f * (left[i] + right[i]);
+        const float side = 0.5f * (left[i] - right[i]) * kOrganSideGain;
+        left[i] = (mid + side) * kOrganStudioTrim;
+        right[i] = (mid - side) * kOrganStudioTrim;
+    }
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        auto* data = buffer.getWritePointer (channel);
+        auto& lowShelf = organLowShelf[(size_t) channel];
+        auto& mud = organMudCut[(size_t) channel];
+        auto& presence = organPresence[(size_t) channel];
+        auto& air = organAirCut[(size_t) channel];
+        for (int i = 0; i < numSamples; ++i)
+            data[i] = air.processSample (presence.processSample (mud.processSample (lowShelf.processSample (data[i]))));
+    }
+
+    {
+        juce::dsp::AudioBlock<float> block (buffer.getArrayOfWritePointers(), 2, (size_t) numSamples);
+        organGlue.process (juce::dsp::ProcessContextReplacing<float> (block));
+    }
+
+    organRoomMix.setTargetValue (parameter ("organ_reverb"));
+    if (numSamples > organRoomBuffer.getNumSamples())
+        return;
+    auto* wetL = organRoomBuffer.getWritePointer (0);
+    auto* wetR = organRoomBuffer.getWritePointer (1);
+    std::memcpy (wetL, left, sizeof (float) * (size_t) numSamples);
+    std::memcpy (wetR, right, sizeof (float) * (size_t) numSamples);
+    organRoom.processStereo (wetL, wetR, numSamples);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float mix = kOrganRoomGain * organRoomMix.getNextValue();
+        left[i] += mix * wetL[i];
+        right[i] += mix * wetR[i];
+    }
+}
+
 void NativeProcessor::updateOrganParameters()
 {
     if (setBfree == nullptr)
@@ -1265,7 +1370,9 @@ void NativeProcessor::updateOrganParameters()
     }
 
     setBfree->setOverdrive (parameter ("organ_overdrive"));
-    setBfree->setReverb (parameter ("organ_reverb"));
+    // O reverb do setBfree (antes da Leslie) fica desligado: "Reverb" agora é a
+    // sala estéreo depois dos microfones (processOrganStudio).
+    setBfree->setReverb (0.0f);
     setBfree->setKeyClick (parameter ("organ_key_click"));
 
     SetBfreeRotaryTone rotary;

@@ -192,6 +192,7 @@ describe('SamplerWindow', () => {
 
     const select = await screen.findByLabelText('Polifonia') as HTMLSelectElement;
     expect(select.value).toBe('64');
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['128', '64', '32', '16']);
     fireEvent.change(select, { target: { value: '128' } });
     await waitFor(() =>
       expect(onUpdate).toHaveBeenCalledWith(

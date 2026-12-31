@@ -3,7 +3,7 @@ import type { PresetPluginAssignment, ConcertMapping, MidiBinding } from '@share
 import type { EngineParameter } from '@shared/engine-protocol';
 import { useAppContext } from '../../context/AppContext';
 import { ChoiceButton, InstrumentSkinContext, Knob, NumberField, ParamKnob } from './native-controls';
-import { PiBrand, PiKeysArt, PiLevelMeter, PiVoices } from './instrument-ui';
+import { INSTRUMENT_PHOTOS, PiBrand, PiKeysArt, PiLevelMeter, PiVoices } from './instrument-ui';
 import { Synth2Panel } from './Synth2Panel';
 import { MidiLearnProvider } from './midi-learn';
 import { DrumMachinePanel } from './DrumMachinePanel';
@@ -211,7 +211,7 @@ const MdaPanel: React.FC<{
 
         <MdaSection title="Sobre" tone="muted">
           <p className="text-[9px] leading-relaxed" style={{ color: '#8E8E93' }}>
-            Piano por samples com 5 modelos (Salamander, Steinway, C3, armário e CP80), baixados pela Loja
+            Piano por samples com 4 modelos (Salamander, Steinway, C3 e armário), baixados pela Loja
             na pasta de sons do Preseter; troque o modelo e os efeitos no visual novo. Close é o som direto; Room e Amb são duas salas de reverb.
             CC64 segura (e toca o ruído do pedal) e CC7 ajusta o volume. Vozes ativas: {voices}.
           </p>
@@ -515,7 +515,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
   // os caminhos (a Loja pode ter baixado algo) e, enquanto o modelo escolhido
   // não estiver carregado, consulta o estado de novo.
   const pianoWanted = kind === 'piano' && param('Piano Model')
-    ? Math.round(valueOf('Piano Model') * 4)
+    ? Math.round(valueOf('Piano Model') * (PIANO_MODELS.length - 1))
     : -1;
   const pianoAbsent = pianoWanted >= 0 && plugin?.pianoAvailable?.[pianoWanted] === false;
   const pianoPending = pianoWanted >= 0 && !pianoAbsent
@@ -647,9 +647,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
         ? Math.round(1 + 31 * valueOf('Polyphony'))
         : kind === 'synth2'
           ? Math.round(1 + 31 * valueOf('polyphony'))
-          : kind === 'sgm'
-            ? (valueOf('Mode', 0) >= 0.5 ? 128 : 64)
-            : 64;
+          : 64;
 
   const surface = (
     <div className="pointer-events-none fixed inset-0 z-[90]">
@@ -1357,6 +1355,7 @@ export const NativeInstrumentWindow: React.FC<NativeInstrumentWindowProps> = ({
             />
           ) : kind === 'drums' ? (
             <DrumMachinePanel
+              photo={modern ? INSTRUMENT_PHOTOS.drums : undefined}
               layerId={layerId}
               isPlaying={transportPlaying}
               onToggleTransport={onToggleTransport}

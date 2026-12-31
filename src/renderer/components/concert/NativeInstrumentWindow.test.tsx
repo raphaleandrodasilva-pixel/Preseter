@@ -210,7 +210,7 @@ describe('NativeInstrumentWindow — Preseter Piano (painel de palco)', () => {
   ];
   const indexOf = (name: string) => String(STAGE_PARAMS.indexOf(name));
 
-  function renderStage(available = [true, true, false, true, true]) {
+  function renderStage(available = [true, true, false, true]) {
     vi.mocked(window.electronAPI.preferencesGet).mockResolvedValue(createPreferences());
     vi.mocked(window.electronAPI.vstParams).mockResolvedValue(paramsOf(STAGE_PARAMS));
     vi.mocked(window.electronAPI.vstLoaded).mockResolvedValue([
@@ -231,7 +231,8 @@ describe('NativeInstrumentWindow — Preseter Piano (painel de palco)', () => {
     await waitFor(() => expect(window.electronAPI.pianoLibrary).toHaveBeenCalledWith('patch:layer:0'));
 
     fireEvent.click(within(models).getByRole('button', { name: 'Upright' }));
-    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Piano Model'), 0.75));
+    await waitFor(() => expect(window.electronAPI.vstSetParam).toHaveBeenCalledWith('patch:layer:0', indexOf('Piano Model'), 1));
+
 
     // Modelo sem biblioteca: marcado e com o aviso da Loja.
     fireEvent.click(within(models).getByRole('button', { name: 'C3' }));

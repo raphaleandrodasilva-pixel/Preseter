@@ -7,6 +7,7 @@
 #include "drums/DrumPattern.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
 
 #include <array>
 #include <atomic>
@@ -289,6 +290,19 @@ private:
     float tremoloDepthSmoothed = 0.0f;
     bool tremoloDepthInitialized = false;
     juce::AudioBuffer<float> organScratch;
+    /**
+     * Órgão: "gravação de estúdio" depois do setBfree (estilo dos órgãos do
+     * GarageBand). Os microfones da Leslie do setBfree saem quase em oposição
+     * de fase (lados acima do centro) e o som é escuro: aqui o centro volta a
+     * encher, entra brilho de corneta, cola leve e uma sala estéreo.
+     */
+    void prepareOrganStudio (double rate, int block);
+    void processOrganStudio (juce::AudioBuffer<float>& buffer) noexcept;
+    std::array<juce::dsp::IIR::Filter<float>, 2> organLowShelf, organMudCut, organPresence, organAirCut;
+    juce::dsp::Compressor<float> organGlue;
+    juce::Reverb organRoom;
+    juce::AudioBuffer<float> organRoomBuffer;
+    juce::SmoothedValue<float> organRoomMix;
     std::array<Voice, 64> voices;
     int currentProgram = 0;
     double sampleRate = 44100.0;

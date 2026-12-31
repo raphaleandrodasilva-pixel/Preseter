@@ -403,7 +403,9 @@ void DrumKitEngine::startVoice (const sampler::Instrument* source,
 
     const float padTune = pad >= 0
         ? padTuneCents[(size_t) pad].load (std::memory_order_relaxed) : 0.0f;
-    const double semitones = (double) (note - region.rootKey)
+    // SF2 `scaleTuning`: kits de bateria costumam usar 0 (toda tecla na altura
+    // original da amostra); ignorar isso transpunha os sons do kit.
+    const double semitones = (double) (note - region.rootKey) * (region.scaleTuning / 100.0)
                            + (region.tuneCents + padTune) / 100.0;
     voice->ratio = std::pow (2.0, semitones / 12.0)
                  * (region.sampleRate > 0.0 ? region.sampleRate / sampleRate : 1.0);

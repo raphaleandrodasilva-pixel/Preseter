@@ -65,6 +65,9 @@ public:
     int getActiveVoices() const noexcept { return activeVoices.load(); }
     int getMaxVoices() const noexcept { return maxVoices.load(); }
     void setPolyphonyLimit (int voices) noexcept;
+    /** Libera `count` vozes (fade curto), na mesma ordem do roubo de voz; devolve quantas.
+        Só na thread de áudio. Usado pelo SGM para o teto de vozes somando as partes. */
+    int shedVoices (int count) noexcept;
     void setLoopsEnabled (bool enabled) noexcept { loopsEnabled.store (enabled); }
     bool areLoopsEnabled() const noexcept { return loopsEnabled.load(); }
     /**
@@ -204,8 +207,9 @@ private:
     void releaseAll (bool sustainedOnly);
     void syncParameters();
     int findFreeVoice();
+    int pickStealVictim() const noexcept;
     /** Polifonia máxima configurável; o vetor de vozes tem `kStealTail` vozes a mais para os fades de roubo. */
-    static constexpr int kMaxPolyphony = 256;
+    static constexpr int kMaxPolyphony = 128;
     static constexpr int kStealTail = 32;
     /** Duração do fade de uma voz roubada (s). */
     static constexpr float kStealFadeSeconds = 0.005f;

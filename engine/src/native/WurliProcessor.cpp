@@ -47,6 +47,12 @@ void WurliProcessor::reset()
     impl->modWheel = -1.0f;
 }
 
+void WurliProcessor::silence()
+{
+    if (impl->engine != nullptr)
+        ow_all_sound_off (impl->engine);
+}
+
 void WurliProcessor::setParameters (const WurliParameters& p)
 {
     if (impl->engine == nullptr)

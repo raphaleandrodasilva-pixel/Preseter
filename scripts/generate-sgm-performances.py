@@ -18,20 +18,12 @@ CATEGORIES = [
     'Piano Elétrico',
     'Órgãos',
     'Cordas & Orquestra',
-    'Metais',
-    'Sopros',
+    'Metais & Sopros',
     'Leads',
     'Pads & Atmosferas',
-    'Baixo & Guitarra',
-    'Étnicos',
-    'Percussão & Malletes',
-    'Bateria',
-    'FX & Trilha',
-    'Splits & Combos',
-    'Ensembles Clássicos',
-    # Por último para não mudar o índice das performances que já existiam
-    # (concerts salvos guardam o número do preset).
+    'Splits de Palco',
     'Synth · Arp & Gate',
+    'Étnicos & Trilha',
 ]
 
 # Arpejador por parte (igual ao motor): modos e divisões.
@@ -42,24 +34,7 @@ ARP_COUNT = 24
 # Efeitos gerais por categoria: reverb (quantidade, tipo 0 Room/1 Plate/2 Hall)
 # e delay (quantidade, ms, feedback). Piano/cordas/sopros em hall; EP, metais e
 # leads em plate; órgão, baixo e bateria em room curto; leads/pads/FX com eco.
-CATEGORY_FX = {
-    'Piano & Teclados': (0.14, 2, 0.0, 375, 0.3),
-    'Piano Elétrico': (0.12, 1, 0.1, 375, 0.25),
-    'Órgãos': (0.1, 0, 0.0, 375, 0.3),
-    'Cordas & Orquestra': (0.22, 2, 0.0, 375, 0.3),
-    'Metais': (0.14, 1, 0.0, 375, 0.3),
-    'Sopros': (0.16, 2, 0.06, 420, 0.25),
-    'Leads': (0.12, 1, 0.2, 375, 0.35),
-    'Pads & Atmosferas': (0.22, 2, 0.14, 500, 0.4),
-    'Baixo & Guitarra': (0.06, 0, 0.0, 375, 0.3),
-    'Étnicos': (0.16, 2, 0.06, 400, 0.25),
-    'Percussão & Malletes': (0.14, 1, 0.08, 250, 0.25),
-    'Bateria': (0.08, 0, 0.0, 375, 0.3),
-    'FX & Trilha': (0.26, 2, 0.2, 600, 0.45),
-    'Splits & Combos': (0.12, 1, 0.0, 375, 0.3),
-    'Ensembles Clássicos': (0.18, 2, 0.0, 375, 0.3),
-    'Synth · Arp & Gate': (0.14, 1, 0.16, 375, 0.35),
-}
+CATEGORY_FX = {category: (0.14, 1, 0.0, 375, 0.3) for category in CATEGORIES}
 
 PER_CATEGORY = 40
 
@@ -596,66 +571,205 @@ def mix(category, parts):
     return fx
 
 
-GLOBAL_SEEN = set()
+
+# --- Banco curado (substitui o rodízio automático) ---------------------------
+# Menos performances, cada uma pensada para um uso de palco: camadas com o som
+# principal na frente, splits com o baixo na mão esquerda, naipes, camadas por
+# velocity e arpejos. fx = (reverb, tipo 0 Room/1 Plate/2 Hall, delay, ms, feedback).
+LEFT, RIGHT = (0, 54), (55, 127)
+
+
+def N(name):
+    for program in PROGRAMS:
+        if program['name'] == name:
+            return program
+    raise SystemExit(f'programa SGM não encontrado: {name}')
+
+
+CURATED = [
+    # Piano & Teclados
+    ('Grand + Cordas suaves', 'Piano & Teclados', (0.16, 2, 0.0, 375, 0.3), [
+        P(N('Piano 1'), 0), P(N('Slow Strings'), -10, 0.15)]),
+    ('Grand + Pad quente', 'Piano & Teclados', (0.16, 2, 0.0, 375, 0.3), [
+        P(N('Piano 1'), 0), P(N('Warm Pad'), -11, -0.1)]),
+    ('Balada: piano, cordas e coro', 'Piano & Teclados', (0.2, 2, 0.0, 375, 0.3), [
+        P(N('Piano 1'), 0), P(N('Slow Strings'), -10, -0.2), P(N('Choir Aahs'), -15, 0.2)]),
+    ('Piano pop brilhante', 'Piano & Teclados', (0.12, 1, 0.06, 375, 0.25), [
+        P(N('Piano 2'), 0), P(N('E.Piano2'), -13)]),
+    ('Piano + Strings no forte', 'Piano & Teclados', (0.16, 2, 0.0, 375, 0.3), [
+        P(N('Piano 1'), 0), P(N('Strings'), -7, 0, vel=(96, 127))]),
+    ('Cravo barroco + cordas', 'Piano & Teclados', (0.18, 2, 0.0, 375, 0.3), [
+        P(N('Harpsichord'), 0), P(N('Strings'), -11)]),
+    # Piano Elétrico
+    ('Rhodes + Pad', 'Piano Elétrico', (0.12, 1, 0.0, 375, 0.3), [
+        P(N('E.Piano 1'), 0), P(N('Warm Pad'), -13)]),
+    ('Rhodes com eco pontuado', 'Piano Elétrico', (0.12, 1, 0.16, 375, 0.32), [
+        P(N('E.Piano 1'), 0)]),
+    ('DX balada + cordas', 'Piano Elétrico', (0.16, 2, 0.06, 375, 0.25), [
+        P(N('E.Piano2'), 0), P(N('Strings'), -12)]),
+    ('FM EP + Vibrafone (anos 80)', 'Piano Elétrico', (0.14, 1, 0.08, 375, 0.25), [
+        P(N('Hard FM EP'), 0), P(N('Vibraphone'), -8)]),
+    ('Clav funk + Rhodes', 'Piano Elétrico', (0.08, 0, 0.0, 375, 0.3), [
+        P(N('Clav.'), 0, -0.2), P(N('E.Piano 1'), -8, 0.2)]),
+    # Órgãos
+    ('Gospel: órgão + piano', 'Órgãos', (0.12, 1, 0.0, 375, 0.3), [
+        P(N('Organ 2'), 0), P(N('Piano 1'), -6)]),
+    ('Órgão rock rotativo', 'Órgãos', (0.08, 0, 0.0, 375, 0.3), [
+        P(N('Organ 3'), 0), P(N('Rotary Org.S'), -9, 0, 12)]),
+    ('Igreja: tubos + coro', 'Órgãos', (0.3, 2, 0.0, 375, 0.3), [
+        P(N('Pipe Organ'), 0), P(N('Choir Aahs'), -10)]),
+    ('Tango: bandoneon + pizzicato', 'Órgãos', (0.14, 2, 0.0, 375, 0.3), [
+        P(N('Bandoneon'), 0), P(N('Pizzicato Strings'), -7)]),
+    # Cordas & Orquestra
+    ('Orquestra: cordas, trompas, flauta e baixos', 'Cordas & Orquestra', (0.24, 2, 0.0, 375, 0.3), [
+        P(N('Strings'), 0), P(N('French Horns'), -7, -0.3), P(N('Contrabass'), -6, 0.2, key=(0, 55)),
+        P(N('Flute'), -10, 0.3, key=(72, 127))]),
+    ('Cordas épicas + impacto no forte', 'Cordas & Orquestra', (0.26, 2, 0.0, 375, 0.3), [
+        P(N('Strings'), 0), P(N('Impact Hit'), -4, 0, vel=(112, 127))]),
+    ('Trilha: cordas, coro e atmosfera', 'Cordas & Orquestra', (0.28, 2, 0.08, 500, 0.35), [
+        P(N('Slow Strings'), 0), P(N('Choir Aahs'), -6), P(N('Soundtrack'), -14)]),
+    ('Pizzicato + harpa', 'Cordas & Orquestra', (0.2, 2, 0.0, 375, 0.3), [
+        P(N('Pizzicato Strings'), 0, -0.2), P(N('Harp'), -6, 0.25)]),
+    ('Quarteto: cello, viola e violino', 'Cordas & Orquestra', (0.2, 2, 0.0, 375, 0.3), [
+        P(N('Cello'), 0, -0.3, key=(0, 54)), P(N('Viola'), -1, 0, key=(55, 66)),
+        P(N('Violin'), -1, 0.3, key=(67, 127))]),
+    # Metais & Sopros
+    ('Naipe pop: trompete, trombone e sax', 'Metais & Sopros', (0.12, 1, 0.0, 375, 0.3), [
+        P(N('Trumpet'), 0, 0.25), P(N('Trombone'), -3, -0.25, -12), P(N('Alto Sax'), -5, 0.0)]),
+    ('Metais + cordas', 'Metais & Sopros', (0.18, 2, 0.0, 375, 0.3), [
+        P(N('Brass 1'), 0), P(N('Strings'), -8)]),
+    ('Synth Brass anos 80', 'Metais & Sopros', (0.14, 1, 0.08, 375, 0.3), [
+        P(N('Synth Brass 1'), 0, -0.2), P(N('Synth Brass 2'), -4, 0.2), P(N('OB Strings'), -12)]),
+    ('Madeiras: flauta + clarinete', 'Metais & Sopros', (0.18, 2, 0.0, 375, 0.3), [
+        P(N('Flute'), 0, 0.2), P(N('Clarinet'), -4, -0.2, -12)]),
+    ('Sax solo', 'Metais & Sopros', (0.14, 1, 0.08, 375, 0.25), [
+        P(N('Alto Sax'), 0)]),
+    # Leads
+    ('Lead Mini com eco', 'Leads', (0.1, 1, 0.22, 375, 0.35), [
+        P(N('MG Square'), 0)]),
+    ('Lead em oitavas', 'Leads', (0.12, 1, 0.18, 375, 0.3), [
+        P(N('Saw Wave'), 0), P(N('Square Wave'), -6, 0, 12)]),
+    ('Sync Lead rock', 'Leads', (0.08, 0, 0.14, 375, 0.3), [
+        P(N('P5 Sync Lead'), 0), P(N('Charang'), -8)]),
+    ('Lead suave de sine', 'Leads', (0.16, 2, 0.2, 500, 0.35), [
+        P(N('2600 Sine'), 0), P(N('Pure PanLead'), -8)]),
+    ('Lead quintas + pad', 'Leads', (0.14, 1, 0.16, 375, 0.3), [
+        P(N('5th Saw Wave'), 0), P(N('Polysynth'), -12)]),
+    # Pads & Atmosferas
+    ('Halo + sinos', 'Pads & Atmosferas', (0.28, 2, 0.14, 500, 0.4), [
+        P(N('Halo Pad'), 0), P(N('Music Bell'), -9)]),
+    ('Pad anos 80: JP + OB', 'Pads & Atmosferas', (0.22, 2, 0.08, 500, 0.35), [
+        P(N('JP8 Sqr Pad'), 0, -0.25), P(N('OB Strings'), -5, 0.25)]),
+    ('Atmosfera: voz, vidro e chuva', 'Pads & Atmosferas', (0.3, 2, 0.16, 600, 0.45), [
+        P(N('Space Voice'), 0), P(N('Bowed Glass'), -4), P(N('Ice Rain'), -11)]),
+    ('Sweep + cristal', 'Pads & Atmosferas', (0.26, 2, 0.18, 600, 0.4), [
+        P(N('Sweep Pad'), 0), P(N('Crystal'), -10)]),
+    # Splits de Palco
+    ('Split: baixo + piano', 'Splits de Palco', (0.12, 2, 0.0, 375, 0.3), [
+        P(N('Fingered Bass'), 0, 0, key=LEFT), P(N('Piano 1'), 0, 0, key=RIGHT)]),
+    ('Split: fretless + Rhodes', 'Splits de Palco', (0.12, 1, 0.0, 375, 0.3), [
+        P(N('Fretless Bass'), 0, 0, key=LEFT), P(N('E.Piano 1'), 0, 0, key=RIGHT)]),
+    ('Split: synth bass + lead', 'Splits de Palco', (0.1, 1, 0.16, 375, 0.3), [
+        P(N('Synth Bass 1'), 0, 0, key=LEFT), P(N('JP-8 Square'), 0, 0, key=RIGHT)]),
+    ('Split: baixo + órgão', 'Splits de Palco', (0.08, 0, 0.0, 375, 0.3), [
+        P(N('Picked Bass'), 0, 0, key=LEFT), P(N('Organ 1'), 0, 0, key=RIGHT)]),
+    ('Split: pad + piano', 'Splits de Palco', (0.18, 2, 0.0, 375, 0.3), [
+        P(N('Warm Pad'), -3, 0, key=LEFT), P(N('Piano 1'), 0, 0, key=RIGHT)]),
+    ('Violão + cordas', 'Splits de Palco', (0.16, 2, 0.0, 375, 0.3), [
+        P(N('Steel-str.Gt'), 0), P(N('Strings'), -11)]),
+    # Synth · Arp & Gate
+    ('Arp: sequência 1/16', 'Synth · Arp & Gate', (0.1, 1, 0.14, 375, 0.3), [
+        P(N('SequencedSaw (1)'), 0, arp=('Up', '1/16', 1))]),
+    ('Arp sobre pad', 'Synth · Arp & Gate', (0.2, 2, 0.12, 375, 0.3), [
+        P(N('Warm Pad'), 0), P(N('Square Wave'), -6, 0, 12, arp=('Up/Down', '1/8', 2))]),
+    ('Gate: cordas JP 1/16', 'Synth · Arp & Gate', (0.16, 1, 0.1, 375, 0.3), [
+        P(N('JP Strings'), 0, arp=('Gate', '1/16', 1))]),
+    ('Split: baixo + arpejo', 'Synth · Arp & Gate', (0.12, 1, 0.12, 375, 0.3), [
+        P(N('Synth Bass 2'), 0, 0, key=LEFT), P(N('Saw Wave'), -3, 0, key=RIGHT, arp=('Up', '1/16', 2))]),
+    ('Arp aleatório de sinos', 'Synth · Arp & Gate', (0.24, 2, 0.18, 500, 0.4), [
+        P(N('Crystal'), 0, arp=('Random', '1/16', 2)), P(N('Halo Pad'), -10)]),
+    # Étnicos & Trilha
+    ('Sitar + pad', 'Étnicos & Trilha', (0.18, 2, 0.08, 400, 0.25), [
+        P(N('Sitar'), 0), P(N('Warm Pad'), -12)]),
+    ('Celta: fiddle + gaita de foles', 'Étnicos & Trilha', (0.18, 2, 0.0, 375, 0.3), [
+        P(N('Fiddle'), 0, 0.2), P(N('Bagpipe'), -9, -0.2)]),
+    ('Kalimba + marimba', 'Étnicos & Trilha', (0.14, 1, 0.1, 375, 0.25), [
+        P(N('Kalimba'), 0, -0.2), P(N('Marimba'), -6, 0.2)]),
+    ('Trilha: Echo Drops + atmosfera', 'Étnicos & Trilha', (0.3, 2, 0.2, 600, 0.45), [
+        P(N('Echo Drops'), 0), P(N('Atmosphere'), -6)]),
+]
+
+
+# Ajuste de volume (dB, em todas as partes) para as performances ficarem perto
+# de -17 dBFS num acorde de velocity 100 (medido com scripts de teste do motor).
+LEVEL_TRIM = {
+    "Grand + Cordas suaves": 1.5,
+    "Grand + Pad quente": 1.0,
+    "Balada: piano, cordas e coro": 1.5,
+    "Piano pop brilhante": 2.0,
+    "Piano + Strings no forte": 1.0,
+    "Cravo barroco + cordas": 3.5,
+    "Rhodes + Pad": 2.5,
+    "Rhodes com eco pontuado": 3.0,
+    "DX balada + cordas": 6.0,
+    "FM EP + Vibrafone (anos 80)": 1.0,
+    "Clav funk + Rhodes": 5.5,
+    "Gospel: órgão + piano": -4.0,
+    "Órgão rock rotativo": 2.0,
+    "Igreja: tubos + coro": -1.5,
+    "Orquestra: cordas, trompas, flauta e baixos": -1.0,
+    "Pizzicato + harpa": 4.5,
+    "Naipe pop: trompete, trombone e sax": 1.5,
+    "Metais + cordas": 2.0,
+    "Synth Brass anos 80": -1.5,
+    "Madeiras: flauta + clarinete": -1.5,
+    "Lead Mini com eco": -8.5,
+    "Lead em oitavas": -2.0,
+    "Sync Lead rock": -7.0,
+    "Lead suave de sine": -6.0,
+    "Lead quintas + pad": -6.0,
+    "Halo + sinos": -1.5,
+    "Atmosfera: voz, vidro e chuva": -2.0,
+    "Sweep + cristal": -2.0,
+    "Split: baixo + piano": 2.0,
+    "Split: fretless + Rhodes": 3.0,
+    "Split: synth bass + lead": -6.5,
+    "Split: baixo + órgão": 3.5,
+    "Split: pad + piano": -1.0,
+    "Violão + cordas": 3.5,
+    "Arp sobre pad": -2.0,
+    "Gate: cordas JP 1/16": 6.0,
+    "Split: baixo + arpejo": 3.5,
+    "Arp aleatório de sinos": 5.0,
+    "Sitar + pad": 2.5,
+    "Celta: fiddle + gaita de foles": 1.0,
+    "Kalimba + marimba": 4.0,
+    "Trilha: Echo Drops + atmosfera": -2.5,
+}
 
 
 def build():
     performances = []
-    for category in CATEGORIES:
-        used = set()
-        count = len(ENSEMBLES) if category == 'Ensembles Clássicos' else PER_CATEGORY
-        if category == 'Synth · Arp & Gate':
-            count = ARP_COUNT
-        if category == 'Bateria':
-            count = len(BY_FAMILY['drums'])
-        seen = set()
-        made = 0
-        i = -1
-        # Pula combinações repetidas (mesmos programas, transposição e
-        # faixa): o rodízio dos geradores às vezes cai na mesma.
-        while made < count and i < count * 6:
-            i += 1
-            parts = parts_for(category, i)
-            signature = tuple((x['program'], x['transpose'], x['keyLow'], x['keyHigh'], x['velLow'], x['velHigh'])
-                              + ((x['arpMode'], x['arpRate'], x['arpOctaves']) if x['arpMode'] else ())
-                              for x in parts)
-            if signature in seen or (category != 'Ensembles Clássicos' and signature in GLOBAL_SEEN):
-                continue
-            seen.add(signature)
-            GLOBAL_SEEN.add(signature)
-            made += 1
-            if not parts or len(parts) > 4:
-                raise SystemExit(f'{category} #{i}: partes invalidas ({len(parts)})')
-            names = [PROGRAMS[p['program']]['name'] for p in parts]
-            if category == 'Ensembles Clássicos':
-                base = THEMES[category] + ENSEMBLES[i][0]
-            else:
-                base = THEMES[category] + ' + '.join(names[:2])
-                if len(parts) >= 3:
-                    base += f' ({len(parts)} camadas)'
-                if arp_label(parts):
-                    base += f' · {arp_label(parts)}'
-            name = base.strip()
-            if name in used:
-                base = f'{THEMES[category]}{names[0]}'
-                name = base
-                k = 2
-                while name in used:
-                    name = f'{base} {k}'
-                    k += 1
-            used.add(name)
-            key = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
-            pid = f'perf:{key}'
-            # ensure globally unique id
-            if any(x['id'] == pid for x in performances):
-                pid = f'{pid}-{i + 1}'
-            performances.append({
-                'id': pid,
-                'name': name,
-                'category': category,
-                'parts': parts,
-                'fx': mix(category, parts),
-            })
+    used = set()
+    for name, category, fx_values, parts in CURATED:
+        if category not in CATEGORIES:
+            raise SystemExit(f'categoria desconhecida: {category}')
+        if not parts or len(parts) > 4:
+            raise SystemExit(f'{name}: partes invalidas ({len(parts)})')
+        if name in used:
+            raise SystemExit(f'nome repetido: {name}')
+        used.add(name)
+        parts = [dict(part) for part in parts]
+        trim = LEVEL_TRIM.get(name, 0.0)
+        for part in parts:
+            part['volumeDb'] = round(max(-24.0, min(6.0, part['volumeDb'] + trim)), 1)
+        fx = mix(category, parts)
+        reverb, reverb_type, delay, delay_ms, feedback = fx_values
+        fx.update({'reverb': reverb, 'reverbType': reverb_type, 'delay': delay,
+                   'delayMs': float(delay_ms), 'delayFeedback': feedback})
+        key = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+        performances.append({'id': f'perf:{key}', 'name': name, 'category': category,
+                             'parts': parts, 'fx': fx})
     return performances
 
 

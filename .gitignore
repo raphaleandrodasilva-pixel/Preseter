@@ -27,3 +27,6 @@ engine/third_party/openwurli/target/
 
 # Testes
 coverage/
+
+# SF2 de referência (só análise local, não vai para o git)
+/sf2/

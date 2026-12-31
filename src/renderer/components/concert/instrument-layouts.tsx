@@ -998,7 +998,7 @@ const ABOUT: Record<LayoutKind, { title: string; text: React.ReactNode }> = {
     title: 'Sobre o Preseter Piano',
     text: (
       <>
-        <p>Piano de palco com cinco modelos, cada um tocado por uma biblioteca livre baixada pela Loja: cauda Salamander (Yamaha C5, Alexander Holm, CC BY 3.0), cauda Steinway (Splendid Grand, AKAI, domínio público), cauda C3 (Headroom Piano, Bengt Nilsson, CC BY 4.0), armário (LivingRoom Upright, Anders Eklöv / KeyPleezer, CC BY-SA 4.0) e elétrico de cauda (CP80, Greg Sullivan, CC BY 3.0).</p>
+        <p>Piano de palco com quatro modelos, cada um tocado por uma biblioteca livre baixada pela Loja: cauda Salamander (Yamaha C5, Alexander Holm, CC BY 3.0), cauda Steinway (Splendid Grand, AKAI, domínio público), cauda C3 (Headroom Piano, Bengt Nilsson, CC BY 4.0) e armário (LivingRoom Upright, Anders Eklöv / KeyPleezer, CC BY-SA 4.0).</p>
         <p>Timbre muda o caráter (Soft, Mid, Bright) e Toque muda a resposta ao teclado. Close é o som direto; Room e Amb são duas salas. A página FX tem EQ, compressor, modulação, delay no BPM do app e reverb, nessa ordem, todos opcionais. CC64 segura e CC7 ajusta o volume.</p>
         <p>Sem compressão nenhuma por padrão: o piano sai com toda a dinâmica e por isso mais baixo que os outros instrumentos. “Proteção de pico” (em Master) soma 8 dB e comprime só os picos.</p>
       </>

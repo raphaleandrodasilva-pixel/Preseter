@@ -347,6 +347,7 @@ void SgmProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     masterReverbDsp.prepare (spec);
     masterReverbDsp.reset();
     modWheel = 0.0f;
+    modWheelSmoothed = 0.0f;
     arpInput.ensureSize (4096);
     for (auto& part : parts)
     {
@@ -752,22 +753,62 @@ void SgmProcessor::syncPartSamplerParameters (int part)
     const float partFine = partSoundValue (part, sampler::sgmFine) * 200.0f - 100.0f;
     const float fine = juce::jlimit (-100.0f, 100.0f, masterFine + partFine);
     setSampler (SamplerProcessor::fineTune, (fine + 100.0f) / 200.0f);
-    // Programa (canal único): 64 vozes; Performance: 32 por parte (4×32 = 128).
-    const float polyphonyNorm = globalValue (GlobalParam::mode) >= 0.5f ? 0.4f : 0.6f;
-    setSampler (SamplerProcessor::polyphony, polyphonyNorm);
+    // Polifonia: 64 vozes no total, divididas conforme a demanda entre as partes
+    // (como uma workstation). Cada parte pode usar o que as outras não estão usando,
+    // com um mínimo garantido; acima do limite, a parte rouba das próprias vozes
+    // (primeiro as soltas, depois as do pedal, por último as teclas seguradas).
+    {
+        int others = 0;
+        for (int q = 0; q < kPartCount; ++q)
+            if (q != part && parts[(size_t) q].sampler != nullptr)
+                others += parts[(size_t) q].sampler->getActiveVoices();
+        P.sampler->setPolyphonyLimit (juce::jmax (kMinPartVoices, kMaxTotalVoices - others));
+    }
     setSampler (SamplerProcessor::outputGain, 24.0f / 36.0f); // 0 dB
 
     P.sampler->setPitchBendRangeSemitones (partSoundValue (part, sampler::sgmBendRange) * 12.0f);
 
     const int family = P.family.load();
     float vibrato = partSoundValue (part, sampler::sgmVibrato);
-    if (family == (int) sampler::SgmFamily::strings
-        || family == (int) sampler::SgmFamily::brass
-        || family == (int) sampler::SgmFamily::winds)
+    // Cordas/metais/sopros acústicos: CC1 = vibrato. Os sintéticos (cutoff abaixo
+    // do máximo) usam o CC1 para abrir o filtro.
+    const bool hasFilter = partSoundValue (part, sampler::sgmCutoff) < kFilterModThreshold;
+    if (! hasFilter
+        && (family == (int) sampler::SgmFamily::strings
+            || family == (int) sampler::SgmFamily::brass
+            || family == (int) sampler::SgmFamily::winds))
     {
         vibrato += modWheel * 0.45f;
     }
     P.sampler->setBaseVibrato (juce::jlimit (0.0f, 1.5f, vibrato) * 35.0f, 5.2f);
+}
+
+void SgmProcessor::enforceVoiceCeiling() noexcept
+{
+    int counts[kPartCount] {};
+    int total = 0;
+    for (int q = 0; q < kPartCount; ++q)
+    {
+        if (parts[(size_t) q].sampler != nullptr)
+            counts[q] = parts[(size_t) q].sampler->getActiveVoices();
+        total += counts[q];
+    }
+    int excess = total - kMaxTotalVoices;
+    while (excess > 0)
+    {
+        int largest = -1;
+        for (int q = 0; q < kPartCount; ++q)
+            if (counts[q] > kMinPartVoices && (largest < 0 || counts[q] > counts[largest]))
+                largest = q;
+        if (largest < 0)
+            break;
+        const int take = juce::jmin (excess, counts[largest] - kMinPartVoices);
+        const int shed = parts[(size_t) largest].sampler->shedVoices (take);
+        if (shed <= 0)
+            break;
+        counts[largest] -= shed;
+        excess -= shed;
+    }
 }
 
 int SgmProcessor::getActiveVoices() const noexcept
@@ -1015,18 +1056,17 @@ void SgmProcessor::processPartEffects (int part, juce::AudioBuffer<float>& audio
         }
     }
 
-    // 1) Filtro (Cutoff/Resonance). Nos synths o CC1 abre o cutoff até o máximo.
+    // 1) Filtro (Cutoff/Resonance). Em todo programa com filtro (cutoff abaixo do
+    //    máximo: synths, pads, synth bass/brass/strings) o CC1 abre o cutoff do
+    //    ponto de repouso até o fim; a roda é suavizada para não dar degraus.
+    const float cutoffNorm = partSoundValue (part, sampler::sgmCutoff);
+    const bool hasFilter = cutoffNorm < kFilterModThreshold && family != (int) sampler::SgmFamily::drums;
     {
-        const float cutoffNorm = partSoundValue (part, sampler::sgmCutoff);
         const float resonanceNorm = partSoundValue (part, sampler::sgmResonance);
         float effectiveCutoff = cutoffNorm;
-        const bool synthFilterMod = family == (int) sampler::SgmFamily::leads
-                                 || family == (int) sampler::SgmFamily::pads
-                                 || family == (int) sampler::SgmFamily::bass
-                                 || family == (int) sampler::SgmFamily::fx;
-        if (synthFilterMod && modWheel > 0.001f)
+        if (hasFilter && modWheelSmoothed > 0.001f)
             effectiveCutoff = juce::jlimit (0.0f, 1.0f,
-                                            cutoffNorm + (1.0f - cutoffNorm) * modWheel);
+                                            cutoffNorm + (1.0f - cutoffNorm) * modWheelSmoothed);
         const float cutoffHz = 100.0f * std::pow (200.0f, effectiveCutoff);
         const float q = 0.707f + juce::jlimit (0.0f, 1.0f, resonanceNorm) * 5.5f;
         P.filterL.set (cutoffHz, q, currentSampleRate);
@@ -1042,7 +1082,7 @@ void SgmProcessor::processPartEffects (int part, juce::AudioBuffer<float>& audio
     // 2) Drive. No baixo/guitarra o CC1 soma drive.
     {
         float drive = partSoundValue (part, sampler::sgmDrive);
-        if (family == (int) sampler::SgmFamily::bass)
+        if (family == (int) sampler::SgmFamily::bass && ! hasFilter)
             drive = juce::jlimit (0.0f, 1.0f, drive + modWheel * 0.5f);
         if (drive > 0.001f)
         {
@@ -1330,6 +1370,11 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
         }
     }
 
+    {
+        const float coef = 1.0f - std::exp (-(float) numSamples / (float) (0.03 * juce::jmax (1.0, currentSampleRate)));
+        modWheelSmoothed += (modWheel - modWheelSmoothed) * coef;
+    }
+
     if (partBuffer.getNumChannels() < 2 || partBuffer.getNumSamples() < numSamples)
         partBuffer.setSize (2, juce::jmax (numSamples, partBuffer.getNumSamples()), false, false, true);
 
@@ -1375,6 +1420,11 @@ void SgmProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuff
     freeBeat += beatsPerSample * (double) numSamples;
     if (freeBeat > 1.0e9)
         freeBeat = 0.0;
+
+    // Teto de vozes somando as partes: se as notas do bloco anterior passaram de
+    // kMaxTotalVoices (uma parte que entrou usou o mínimo garantido), a parte com
+    // mais vozes libera o excesso (soltas e mais antigas primeiro, fade curto).
+    enforceVoiceCeiling();
 
     for (int p = 0; p < kPartCount; ++p)
     {

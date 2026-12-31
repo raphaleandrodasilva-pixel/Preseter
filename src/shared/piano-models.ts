@@ -43,13 +43,6 @@ export const PIANO_MODELS: PianoModel[] = [
     storeId: 'livingroom-upright',
     paths: ['LivingRoom/KeyPleezer LivingRoom Upright - Free Micro SFZ - vel XFades.sfz'],
   },
-  {
-    name: 'Elétrico · CP80',
-    short: 'CP80',
-    detail: 'Piano elétrico de cauda · Greg Sullivan CP80 (CC BY 3.0)',
-    storeId: 'greg-cp80',
-    paths: ['GregSullivan/GregSullivan.E-Pianos-master/CP80/CP80.sfz'],
-  },
 ];
 
 /** Caminhos absolutos dos modelos, na ordem do motor. */
