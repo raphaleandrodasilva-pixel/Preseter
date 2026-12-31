@@ -1073,6 +1073,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         currentPresetId: presetId,
         currentProgramNumber: targetPreset.programNumber,
       }));
+      void window.electronAPI.appStatusChange({
+        currentPresetId: presetId,
+        currentProgramNumber: targetPreset.programNumber,
+      });
     }
     if (!options.silent) {
       setLoadProgress({
@@ -1130,15 +1134,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
         setCurrentPreset(materialized);
         setLayoutState((previous) => previous ?? materialized.layout);
-        if (targetPreset.changeTempoOnSelect) {
-          setAppStatus((prev) => ({ ...prev, tempo: targetPreset.layout.tempo }));
-          void window.electronAPI.appStatusChange({ tempo: targetPreset.layout.tempo });
-        }
-        setAppStatus((prev) => ({
-          ...prev,
+        // O processo principal devolve o status inteiro a cada mudança (ex.: o
+        // tempo). Sem o patch atual lá, a resposta voltava com o patch velho e
+        // o visor mostrava "001" e o BPM do patch deixava de valer.
+        const status: Partial<AppStatus> = {
           currentPresetId: presetId,
           currentProgramNumber: targetPreset.programNumber,
-        }));
+          ...(targetPreset.changeTempoOnSelect ? { tempo: targetPreset.layout.tempo } : {}),
+        };
+        setAppStatus((prev) => ({ ...prev, ...status }));
+        void window.electronAPI.appStatusChange(status);
       }
     }
     setLoadProgress(null);

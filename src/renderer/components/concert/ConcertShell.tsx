@@ -3100,7 +3100,11 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
     const previous = lastDraftTempoRef.current;
     lastDraftTempoRef.current = { id: draft.id, tempo: draft.layout.tempo };
     if (!previous || previous.id !== draft.id || previous.tempo === draft.layout.tempo) return;
-    if (draft.changeTempoOnSelect && draft.id === appStatus.currentPresetId) {
+    // O patch tocando é o do visor (`currentPreset`); `appStatus.currentPresetId`
+    // pode ficar para trás (ex.: visor "001 synth" com o synth no programa 6),
+    // e aí o BPM digitado não valia.
+    const playing = draft.id === currentPreset?.id || draft.id === appStatus.currentPresetId;
+    if (draft.changeTempoOnSelect && playing) {
       void setAppStatus({ tempo: draft.layout.tempo });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3328,6 +3332,12 @@ export const ConcertShell: React.FC<ConcertShellProps> = ({
           }, 600);
           return;
         }
+        return;
+      }
+      // Edit: ↑ ↓ trocam de patch, como no Perform (Ctrl/Cmd pula os marcados com Skip).
+      if (mode === 'edit' && !e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        const next = neighbourPatch(presets, currentPreset?.id, e.key === 'ArrowDown' ? 1 : -1, e.ctrlKey || e.metaKey);
+        if (next) { e.preventDefault(); onSelectPreset(next); }
         return;
       }
       if (mode === 'layout' && draft) {

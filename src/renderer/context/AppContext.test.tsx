@@ -292,7 +292,11 @@ describe('AppProvider preset and concert actions', () => {
     expect(loaded).toBe(true);
     expect(latest.currentPreset?.id).toBe('p1');
     expect(latest.appStatus.tempo).toBe(99);
-    expect(window.electronAPI.appStatusChange).toHaveBeenCalledWith({ tempo: 99 });
+    // O patch atual também vai para o processo principal, senão a resposta
+    // do status voltava com o patch velho e o BPM do patch deixava de valer.
+    expect(window.electronAPI.appStatusChange).toHaveBeenCalledWith(
+      expect.objectContaining({ tempo: 99, currentPresetId: 'p1', currentProgramNumber: 4 })
+    );
   });
 
   it('updates the master sends of a patch without saving the file', async () => {
